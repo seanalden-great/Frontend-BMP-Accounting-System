@@ -921,6 +921,331 @@
 //   );
 // }
 
+// // src/pages/purchases/PurchaseDeliveryPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Truck, CheckSquare, Eye, CornerUpRight, X } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type Warehouse = { id: number; code?: string; name: string };
+// type PurchaseItem = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   sub_total: number;
+//   product?: { name: string; unit?: string };
+// };
+// type PurchaseDoc = {
+//   id: number;
+//   date: string;
+//   reference_no?: string | null;
+//   total: number;
+//   notes?: string;
+//   contact?: { name: string };
+//   items: PurchaseItem[];
+// };
+
+// const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const formatDate = (s?: string) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
+
+// export default function PurchaseDeliveryPage() {
+//   const [deliveries, setDeliveries] = useState<PurchaseDoc[]>([]);
+//   const [pendingOrders, setPendingOrders] = useState<PurchaseDoc[]>([]);
+//   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+
+//   const [detailDoc, setDetailDoc] = useState<PurchaseDoc | null>(null);
+//   const [showReceiveModal, setShowReceiveModal] = useState(false);
+//   const [receivePoId, setReceivePoId] = useState("");
+//   const [receiveWhId, setReceiveWhId] = useState("");
+
+//   const [returnTarget, setReturnTarget] = useState<PurchaseDoc | null>(null);
+//   const [returnWhId, setReturnWhId] = useState("");
+//   const [returnReason, setReturnReason] = useState("");
+
+//   const fetchData = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/purchases/deliveries");
+//       const d = res.data?.data;
+//       setDeliveries(d?.deliveries ?? []);
+//       setPendingOrders(d?.pendingOrders ?? []);
+//       setWarehouses(d?.warehouses ?? []);
+//     } catch (err) {
+//       setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data penerimaan.") });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData();
+//   }, [fetchData]);
+
+//   const handleReceive = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!receivePoId || !receiveWhId || !window.confirm("Simpan barang ke gudang dan catat Jurnal Hutang?")) return;
+//     setSubmitting(true);
+//     try {
+//       const res = await api.post(`/purchases/${receivePoId}/receive`, {
+//         warehouse_id: Number(receiveWhId),
+//       });
+//       setFeedback({ type: "success", msg: res.data?.message || "Penerimaan berhasil diproses." });
+//       setShowReceiveModal(false);
+//       setReceivePoId("");
+//       setReceiveWhId("");
+//       await fetchData();
+//     } catch (err) {
+//       setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses penerimaan.") });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleReturn = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!returnTarget || !window.confirm("Proses retur barang ke Supplier? Tindakan tidak dapat dibatalkan.")) return;
+//     setSubmitting(true);
+//     try {
+//       const res = await api.post(`/purchases/${returnTarget.id}/return`, {
+//         warehouse_id: Number(returnWhId),
+//         reason: returnReason,
+//       });
+//       setFeedback({ type: "success", msg: res.data?.message || "Retur berhasil diproses." });
+//       setReturnTarget(null);
+//       setReturnWhId("");
+//       setReturnReason("");
+//       await fetchData();
+//     } catch (err) {
+//       setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses retur.") });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+//             feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+//         </div>
+//       )}
+
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold flex items-center gap-3">
+//             <Truck className="text-emerald-600 w-7 h-7" /> Penerimaan Pembelian
+//           </h1>
+//           <p className="text-slate-500 mt-1">Pilih Gudang Penyimpanan untuk PO yang datang dari Pemasok</p>
+//         </div>
+//         <button
+//           onClick={() => setShowReceiveModal(true)}
+//           className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm w-full sm:w-auto justify-center"
+//         >
+//           <CheckSquare className="w-4 h-4" /> Proses Penerimaan
+//         </button>
+//       </div>
+
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 border-b text-sm text-slate-600">
+//               <tr>
+//                 <th className="p-4 w-32 font-semibold">Tanggal PO</th>
+//                 <th className="p-4 w-48 font-semibold">Supplier</th>
+//                 <th className="p-4 font-semibold">Produk</th>
+//                 <th className="p-4 font-semibold">Catatan Gudang Penerima</th>
+//                 <th className="p-4 w-32 text-center font-semibold">Status</th>
+//                 <th className="p-4 text-center font-semibold">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr key={i} className="border-b animate-pulse">
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-32" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-36" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-48" /></td>
+//                     <td className="p-4"><div className="h-6 bg-slate-200 rounded-full w-20 mx-auto" /></td>
+//                     <td className="p-4"><div className="h-6 bg-slate-200 rounded w-16 mx-auto" /></td>
+//                   </tr>
+//                 ))
+//               ) : deliveries.length === 0 ? (
+//                 <tr><td colSpan={6} className="p-10 text-center text-slate-500">Belum ada riwayat penerimaan barang.</td></tr>
+//               ) : (
+//                 deliveries.map((del) => (
+//                   <tr key={del.id} className="border-b hover:bg-slate-50">
+//                     <td className="p-4 text-sm font-medium">{formatDate(del.date)}</td>
+//                     <td className="p-4 font-bold text-sm">{del.contact?.name || "-"}</td>
+//                     <td className="p-4 text-xs max-w-[230px]">
+//                       {del.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold truncate">{del.items[0].product?.name || del.items[0].product_sku}</div>
+//                           <span className="text-[11px] text-slate-500">
+//                             {del.items[0].quantity.toLocaleString("id-ID")} {del.items[0].product?.unit || "Unit"}
+//                           </span>
+//                         </div>
+//                       ) : (
+//                         <ul className="space-y-1">
+//                           {del.items.map((item, i) => (
+//                             <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-1 rounded border">
+//                               <span className="truncate">• {item.product?.name || item.product_sku}</span>
+//                               <span className="text-[10px] font-bold text-emerald-600 shrink-0">
+//                                 {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+//                               </span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-xs text-slate-600 whitespace-pre-wrap">{del.notes || "Tidak ada catatan"}</td>
+//                     <td className="p-4 text-center">
+//                       <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold border border-emerald-200">Diterima</span>
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-2">
+//                         <button onClick={() => setDetailDoc(del)} className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg" title="Lihat Detail">
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                         <button onClick={() => setReturnTarget(del)} className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg" title="Retur Barang">
+//                           <CornerUpRight className="w-4 h-4" />
+//                         </button>
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL DETAIL */}
+//       {detailDoc && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
+//           <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-emerald-600" onClick={(e) => e.stopPropagation()}>
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold">Rincian Penerimaan: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
+//               <button onClick={() => setDetailDoc(null)}><X className="w-5 h-5 text-slate-400" /></button>
+//             </div>
+//             <div className="p-6">
+//               <table className="w-full text-left border border-slate-200 text-sm">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th className="p-3">Produk</th>
+//                     <th className="p-3 text-center">Qty Diterima</th>
+//                     <th className="p-3 text-right">Harga Beli</th>
+//                     <th className="p-3 text-right">Subtotal</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {detailDoc.items.map((item, i) => (
+//                     <tr key={i} className="border-t">
+//                       <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
+//                       <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
+//                       <td className="p-3 text-right">{formatRp(item.price)}</td>
+//                       <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+//                     </tr>
+//                   ))}
+//                 </tbody>
+//                 <tfoot className="bg-slate-50 border-t">
+//                   <tr>
+//                     <th colSpan={3} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
+//                     <th className="p-3 text-right font-black text-emerald-700 text-lg">{formatRp(detailDoc.total)}</th>
+//                   </tr>
+//                 </tfoot>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL TERIMA BARANG */}
+//       {showReceiveModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+//           <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-emerald-600 shadow-2xl">
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold">Terima Barang dari PO</h3>
+//               <button onClick={() => setShowReceiveModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+//             </div>
+//             <form onSubmit={handleReceive} className="p-6 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Dokumen Pesanan (PO)</label>
+//                 <select required value={receivePoId} onChange={(e) => setReceivePoId(e.target.value)} className="w-full border border-emerald-200 rounded-lg p-3 font-semibold">
+//                   <option value="" disabled>-- Pilih PO yang Diterima --</option>
+//                   {pendingOrders.map((po) => (
+//                     <option key={po.id} value={po.id}>[{po.reference_no || `PO #${po.id}`}] {po.contact?.name}</option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Bongkar Muat di Gudang</label>
+//                 <select required value={receiveWhId} onChange={(e) => setReceiveWhId(e.target.value)} className="w-full border rounded-lg p-3 font-bold text-indigo-700 bg-slate-50">
+//                   <option value="" disabled>-- Pilih Lokasi Gudang --</option>
+//                   {warehouses.map((w) => (
+//                     <option key={w.id} value={w.id}>{w.name}</option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button type="button" onClick={() => setShowReceiveModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+//                 <button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+//                   <CheckSquare className="w-4 h-4" /> Simpan ke Gudang
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL RETUR */}
+//       {returnTarget && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+//           <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600 shadow-2xl">
+//             <div className="flex justify-between items-center p-5 border-b bg-rose-50">
+//               <h3 className="text-lg font-bold text-rose-800 flex items-center gap-2">
+//                 <CornerUpRight className="w-5 h-5" /> Retur Pembelian (Debit Note)
+//               </h3>
+//               <button onClick={() => setReturnTarget(null)}><X className="w-5 h-5 text-slate-400" /></button>
+//             </div>
+//             <form onSubmit={handleReturn} className="p-6 space-y-4">
+//               <p className="text-sm bg-slate-50 p-3 rounded-lg border">
+//                 Supplier: <b>{returnTarget.contact?.name}</b> ({returnTarget.reference_no || `PO #${returnTarget.id}`})
+//               </p>
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Keluarkan dari Gudang</label>
+//                 <select required value={returnWhId} onChange={(e) => setReturnWhId(e.target.value)} className="w-full border rounded-lg p-3">
+//                   <option value="" disabled>-- Pilih Gudang Asal Retur --</option>
+//                   {warehouses.map((w) => (
+//                     <option key={w.id} value={w.id}>{w.code ? `[${w.code}] ` : ""}{w.name}</option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Alasan Retur</label>
+//                 <textarea required rows={2} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Cth: Barang cacat pabrik..." className="w-full border rounded-lg p-3" />
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button type="button" onClick={() => setReturnTarget(null)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+//                 <button type="submit" disabled={submitting} className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+//                   <CornerUpRight className="w-4 h-4" /> Keluarkan & Retur
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/purchases/PurchaseDeliveryPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import { Truck, CheckSquare, Eye, CornerUpRight, X } from "lucide-react";
@@ -944,8 +1269,10 @@ type PurchaseDoc = {
   items: PurchaseItem[];
 };
 
-const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
-const formatDate = (s?: string) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string) =>
+  s ? new Date(s).toLocaleDateString("id-ID") : "-";
 
 export default function PurchaseDeliveryPage() {
   const [deliveries, setDeliveries] = useState<PurchaseDoc[]>([]);
@@ -953,7 +1280,10 @@ export default function PurchaseDeliveryPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
   const [detailDoc, setDetailDoc] = useState<PurchaseDoc | null>(null);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
@@ -973,7 +1303,10 @@ export default function PurchaseDeliveryPage() {
       setPendingOrders(d?.pendingOrders ?? []);
       setWarehouses(d?.warehouses ?? []);
     } catch (err) {
-      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data penerimaan.") });
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data penerimaan."),
+      });
     } finally {
       setLoading(false);
     }
@@ -985,19 +1318,31 @@ export default function PurchaseDeliveryPage() {
 
   const handleReceive = async (e: FormEvent) => {
     e.preventDefault();
-    if (!receivePoId || !receiveWhId || !window.confirm("Simpan barang ke gudang dan catat Jurnal Hutang?")) return;
+    if (
+      !receivePoId ||
+      !receiveWhId ||
+      !window.confirm("Simpan barang ke gudang dan catat Jurnal Hutang?")
+    )
+      return;
     setSubmitting(true);
     try {
       const res = await api.post(`/purchases/${receivePoId}/receive`, {
         warehouse_id: Number(receiveWhId),
       });
-      setFeedback({ type: "success", msg: res.data?.message || "Penerimaan berhasil diproses." });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Penerimaan berhasil diproses.",
+      });
       setShowReceiveModal(false);
       setReceivePoId("");
       setReceiveWhId("");
       await fetchData();
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
-      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses penerimaan.") });
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memproses penerimaan."),
+      });
     } finally {
       setSubmitting(false);
     }
@@ -1005,57 +1350,84 @@ export default function PurchaseDeliveryPage() {
 
   const handleReturn = async (e: FormEvent) => {
     e.preventDefault();
-    if (!returnTarget || !window.confirm("Proses retur barang ke Supplier? Tindakan tidak dapat dibatalkan.")) return;
+    if (
+      !returnTarget ||
+      !window.confirm(
+        "Proses retur barang ke Supplier? Tindakan tidak dapat dibatalkan."
+      )
+    )
+      return;
     setSubmitting(true);
     try {
       const res = await api.post(`/purchases/${returnTarget.id}/return`, {
         warehouse_id: Number(returnWhId),
         reason: returnReason,
       });
-      setFeedback({ type: "success", msg: res.data?.message || "Retur berhasil diproses." });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Retur berhasil diproses.",
+      });
       setReturnTarget(null);
       setReturnWhId("");
       setReturnReason("");
       await fetchData();
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
-      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses retur.") });
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memproses retur."),
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
-            feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+            feedback.type === "success"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
+      {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold flex items-center gap-3">
-            <Truck className="text-emerald-600 w-7 h-7" /> Penerimaan Pembelian
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+            <Truck className="text-emerald-600 dark:text-emerald-400 w-7 h-7" />{" "}
+            Penerimaan Pembelian
           </h1>
-          <p className="text-slate-500 mt-1">Pilih Gudang Penyimpanan untuk PO yang datang dari Pemasok</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Pilih Gudang Penyimpanan untuk PO yang datang dari Pemasok
+          </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowReceiveModal(true)}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm w-full sm:w-auto justify-center"
+          className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm w-full sm:w-auto justify-center transition-colors"
         >
           <CheckSquare className="w-4 h-4" /> Proses Penerimaan
         </button>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      {/* TABEL PENERIMAAN */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
-            <thead className="bg-slate-50 border-b text-sm text-slate-600">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="p-4 w-32 font-semibold">Tanggal PO</th>
                 <th className="p-4 w-48 font-semibold">Supplier</th>
@@ -1068,53 +1440,107 @@ export default function PurchaseDeliveryPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b animate-pulse">
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-20" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-32" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-36" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-48" /></td>
-                    <td className="p-4"><div className="h-6 bg-slate-200 rounded-full w-20 mx-auto" /></td>
-                    <td className="p-4"><div className="h-6 bg-slate-200 rounded w-16 mx-auto" /></td>
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36 mb-1" />
+                      <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-48" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-20 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+                    </td>
                   </tr>
                 ))
               ) : deliveries.length === 0 ? (
-                <tr><td colSpan={6} className="p-10 text-center text-slate-500">Belum ada riwayat penerimaan barang.</td></tr>
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="p-10 text-center text-slate-500 dark:text-slate-400"
+                  >
+                    Belum ada riwayat penerimaan barang.
+                  </td>
+                </tr>
               ) : (
                 deliveries.map((del) => (
-                  <tr key={del.id} className="border-b hover:bg-slate-50">
-                    <td className="p-4 text-sm font-medium">{formatDate(del.date)}</td>
-                    <td className="p-4 font-bold text-sm">{del.contact?.name || "-"}</td>
+                  <tr
+                    key={del.id}
+                    className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                  >
+                    <td className="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
+                      {formatDate(del.date)}
+                    </td>
+                    <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                      {del.contact?.name || "-"}
+                    </td>
                     <td className="p-4 text-xs max-w-[230px]">
                       {del.items.length === 1 ? (
                         <div>
-                          <div className="font-semibold truncate">{del.items[0].product?.name || del.items[0].product_sku}</div>
-                          <span className="text-[11px] text-slate-500">
-                            {del.items[0].quantity.toLocaleString("id-ID")} {del.items[0].product?.unit || "Unit"}
+                          <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {del.items[0].product?.name ||
+                              del.items[0].product_sku}
+                          </div>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {del.items[0].quantity.toLocaleString("id-ID")}{" "}
+                            {del.items[0].product?.unit || "Unit"}
                           </span>
                         </div>
                       ) : (
                         <ul className="space-y-1">
                           {del.items.map((item, i) => (
-                            <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-1 rounded border">
-                              <span className="truncate">• {item.product?.name || item.product_sku}</span>
-                              <span className="text-[10px] font-bold text-emerald-600 shrink-0">
-                                {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+                            <li
+                              key={i}
+                              className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-100 dark:border-slate-600/50"
+                            >
+                              <span className="truncate text-slate-700 dark:text-slate-200">
+                                • {item.product?.name || item.product_sku}
+                              </span>
+                              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                {item.quantity.toLocaleString("id-ID")}{" "}
+                                {item.product?.unit || ""}
                               </span>
                             </li>
                           ))}
                         </ul>
                       )}
                     </td>
-                    <td className="p-4 text-xs text-slate-600 whitespace-pre-wrap">{del.notes || "Tidak ada catatan"}</td>
+                    <td className="p-4 text-xs text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+                      {del.notes || "Tidak ada catatan"}
+                    </td>
                     <td className="p-4 text-center">
-                      <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold border border-emerald-200">Diterima</span>
+                      <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold border border-emerald-200 dark:border-emerald-800/40">
+                        Diterima
+                      </span>
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button onClick={() => setDetailDoc(del)} className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg" title="Lihat Detail">
+                        <button
+                          type="button"
+                          onClick={() => setDetailDoc(del)}
+                          className="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 p-2 rounded-lg transition-colors"
+                          title="Lihat Detail"
+                        >
                           <Eye className="w-4 h-4" />
                         </button>
-                        <button onClick={() => setReturnTarget(del)} className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg" title="Retur Barang">
+                        <button
+                          type="button"
+                          onClick={() => setReturnTarget(del)}
+                          className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
+                          title="Retur Barang"
+                        >
                           <CornerUpRight className="w-4 h-4" />
                         </button>
                       </div>
@@ -1129,39 +1555,73 @@ export default function PurchaseDeliveryPage() {
 
       {/* MODAL DETAIL */}
       {detailDoc && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-emerald-600" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold">Rincian Penerimaan: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
-              <button onClick={() => setDetailDoc(null)}><X className="w-5 h-5 text-slate-400" /></button>
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setDetailDoc(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-emerald-600 dark:border-emerald-500 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                Rincian Penerimaan: {detailDoc.reference_no || `#${detailDoc.id}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDetailDoc(null)}
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
-            <div className="p-6">
-              <table className="w-full text-left border border-slate-200 text-sm">
-                <thead className="bg-slate-100">
-                  <tr>
-                    <th className="p-3">Produk</th>
-                    <th className="p-3 text-center">Qty Diterima</th>
-                    <th className="p-3 text-right">Harga Beli</th>
-                    <th className="p-3 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detailDoc.items.map((item, i) => (
-                    <tr key={i} className="border-t">
-                      <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
-                      <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
-                      <td className="p-3 text-right">{formatRp(item.price)}</td>
-                      <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+            <div className="p-6 max-h-[75vh] overflow-y-auto">
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+                    <tr>
+                      <th className="p-3">Produk</th>
+                      <th className="p-3 text-center">Qty Diterima</th>
+                      <th className="p-3 text-right">Harga Beli</th>
+                      <th className="p-3 text-right">Subtotal</th>
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot className="bg-slate-50 border-t">
-                  <tr>
-                    <th colSpan={3} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
-                    <th className="p-3 text-right font-black text-emerald-700 text-lg">{formatRp(detailDoc.total)}</th>
-                  </tr>
-                </tfoot>
-              </table>
+                  </thead>
+                  <tbody>
+                    {detailDoc.items.map((item, i) => (
+                      <tr
+                        key={i}
+                        className="border-t border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/30"
+                      >
+                        <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+                          {item.product?.name || item.product_sku}
+                        </td>
+                        <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+                          {item.quantity.toLocaleString("id-ID")}
+                        </td>
+                        <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+                          {formatRp(item.price)}
+                        </td>
+                        <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+                          {formatRp(item.sub_total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th
+                        colSpan={3}
+                        className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+                      >
+                        Grand Total
+                      </th>
+                      <th className="p-3 text-right font-black text-emerald-700 dark:text-emerald-400 text-lg">
+                        {formatRp(detailDoc.total)}
+                      </th>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1169,35 +1629,87 @@ export default function PurchaseDeliveryPage() {
 
       {/* MODAL TERIMA BARANG */}
       {showReceiveModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-emerald-600 shadow-2xl">
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold">Terima Barang dari PO</h3>
-              <button onClick={() => setShowReceiveModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setShowReceiveModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-emerald-600 dark:border-emerald-500 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                Terima Barang dari PO
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowReceiveModal(false)}
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <form onSubmit={handleReceive} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-bold mb-1">Dokumen Pesanan (PO)</label>
-                <select required value={receivePoId} onChange={(e) => setReceivePoId(e.target.value)} className="w-full border border-emerald-200 rounded-lg p-3 font-semibold">
-                  <option value="" disabled>-- Pilih PO yang Diterima --</option>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Dokumen Pesanan (PO)
+                </label>
+                <select
+                  required
+                  value={receivePoId}
+                  onChange={(e) => setReceivePoId(e.target.value)}
+                  className="w-full border border-emerald-200 dark:border-emerald-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="" disabled>
+                    -- Pilih PO yang Diterima --
+                  </option>
                   {pendingOrders.map((po) => (
-                    <option key={po.id} value={po.id}>[{po.reference_no || `PO #${po.id}`}] {po.contact?.name}</option>
+                    <option key={po.id} value={po.id}>
+                      [{po.reference_no || `PO #${po.id}`}] {po.contact?.name}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold mb-1">Bongkar Muat di Gudang</label>
-                <select required value={receiveWhId} onChange={(e) => setReceiveWhId(e.target.value)} className="w-full border rounded-lg p-3 font-bold text-indigo-700 bg-slate-50">
-                  <option value="" disabled>-- Pilih Lokasi Gudang --</option>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Bongkar Muat di Gudang
+                </label>
+                <select
+                  required
+                  value={receiveWhId}
+                  onChange={(e) => setReceiveWhId(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-bold text-indigo-700 dark:text-indigo-400 bg-slate-50 dark:bg-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="" disabled>
+                    -- Pilih Lokasi Gudang --
+                  </option>
                   {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>{w.name}</option>
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
                   ))}
                 </select>
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button type="button" onClick={() => setShowReceiveModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
-                <button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
-                  <CheckSquare className="w-4 h-4" /> Simpan ke Gudang
+              <div className="p-4 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-900/30 rounded-lg text-sm text-orange-900 dark:text-orange-300">
+                <b>Info Sistem Stok:</b> Sistem akan otomatis menambahkan stok
+                ke Gudang terpilih, memperbarui HPP (Moving Average), dan
+                mencatat Jurnal Hutang Usaha.
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setShowReceiveModal(false)}
+                  className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <CheckSquare className="w-4 h-4" />{" "}
+                  {submitting ? "Menyimpan..." : "Simpan ke Gudang"}
                 </button>
               </div>
             </form>
@@ -1207,35 +1719,84 @@ export default function PurchaseDeliveryPage() {
 
       {/* MODAL RETUR */}
       {returnTarget && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600 shadow-2xl">
-            <div className="flex justify-between items-center p-5 border-b bg-rose-50">
-              <h3 className="text-lg font-bold text-rose-800 flex items-center gap-2">
-                <CornerUpRight className="w-5 h-5" /> Retur Pembelian (Debit Note)
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setReturnTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600 dark:border-rose-500 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-rose-50 dark:bg-rose-900/20">
+              <h3 className="text-lg font-bold text-rose-800 dark:text-rose-400 flex items-center gap-2">
+                <CornerUpRight className="w-5 h-5" /> Retur Pembelian (Debit
+                Note)
               </h3>
-              <button onClick={() => setReturnTarget(null)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="text-slate-400 dark:text-slate-500 hover:text-rose-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <form onSubmit={handleReturn} className="p-6 space-y-4">
-              <p className="text-sm bg-slate-50 p-3 rounded-lg border">
-                Supplier: <b>{returnTarget.contact?.name}</b> ({returnTarget.reference_no || `PO #${returnTarget.id}`})
+              <p className="text-sm bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+                Supplier:{" "}
+                <b className="text-slate-800 dark:text-white">
+                  {returnTarget.contact?.name}
+                </b>{" "}
+                ({returnTarget.reference_no || `PO #${returnTarget.id}`})
               </p>
               <div>
-                <label className="block text-sm font-bold mb-1">Keluarkan dari Gudang</label>
-                <select required value={returnWhId} onChange={(e) => setReturnWhId(e.target.value)} className="w-full border rounded-lg p-3">
-                  <option value="" disabled>-- Pilih Gudang Asal Retur --</option>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Keluarkan dari Gudang
+                </label>
+                <select
+                  required
+                  value={returnWhId}
+                  onChange={(e) => setReturnWhId(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500"
+                >
+                  <option value="" disabled>
+                    -- Pilih Gudang Asal Retur --
+                  </option>
                   {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>{w.code ? `[${w.code}] ` : ""}{w.name}</option>
+                    <option key={w.id} value={w.id}>
+                      {w.code ? `[${w.code}] ` : ""}
+                      {w.name}
+                    </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-bold mb-1">Alasan Retur</label>
-                <textarea required rows={2} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Cth: Barang cacat pabrik..." className="w-full border rounded-lg p-3" />
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Alasan Retur
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  placeholder="Cth: Barang cacat pabrik..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                />
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button type="button" onClick={() => setReturnTarget(null)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
-                <button type="submit" disabled={submitting} className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
-                  <CornerUpRight className="w-4 h-4" /> Keluarkan & Retur
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setReturnTarget(null)}
+                  className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <CornerUpRight className="w-4 h-4" />{" "}
+                  {submitting ? "Memproses..." : "Keluarkan & Retur"}
                 </button>
               </div>
             </form>

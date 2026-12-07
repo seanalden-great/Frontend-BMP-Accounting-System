@@ -1208,9 +1208,480 @@
 //   );
 // }
 
+// // src/pages/purchases/PurchaseBillPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { FileText, PlusCircle, DollarSign, Eye, X, CheckCircle } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type BankAccount = { code: string; name: string };
+// type PurchaseItem = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   discount?: number;
+//   sub_total: number;
+//   product?: { name: string; unit?: string };
+// };
+// type PurchasePayment = {
+//   id: number;
+//   date: string;
+//   payment_type: string;
+//   payment_account_code: string;
+//   amount: number;
+//   reference_no?: string;
+//   payment_account?: { name: string };
+// };
+// type PurchaseDoc = {
+//   id: number;
+//   reference_no?: string | null;
+//   due_date?: string | null;
+//   total: number;
+//   paid_amount?: number;
+//   status: string;
+//   contact?: { name: string };
+//   payment_account?: { name: string };
+//   items: PurchaseItem[];
+//   payments?: PurchasePayment[];
+// };
+
+// const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const formatDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function PurchaseBillPage() {
+//   const [readyDeliveries, setReadyDeliveries] = useState<PurchaseDoc[]>([]);
+//   const [bills, setBills] = useState<PurchaseDoc[]>([]);
+//   const [banks, setBanks] = useState<BankAccount[]>([]);
+//   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+
+//   const [detailDoc, setDetailDoc] = useState<PurchaseDoc | null>(null);
+//   const [showPayModal, setShowPayModal] = useState(false);
+
+//   // Form Payment
+//   const [selectedPoId, setSelectedPoId] = useState("");
+//   const [paymentType, setPaymentType] = useState<"DP" | "Cicilan" | "Pelunasan">("Pelunasan");
+//   const [amount, setAmount] = useState<number>(0);
+//   const [remainingHint, setRemainingHint] = useState<number>(0);
+//   const [paymentAccount, setPaymentAccount] = useState("");
+//   const [paymentDate, setPaymentDate] = useState(todayStr());
+//   const [paymentNotes, setPaymentNotes] = useState("");
+
+//   const fetchData = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/purchases/bills");
+//       const d = res.data?.data;
+//       setReadyDeliveries(d?.readyDeliveries ?? []);
+//       setBills(d?.bills ?? []);
+//       setBanks(d?.banks ?? []);
+//     } catch (err) {
+//       setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data tagihan pembelian.") });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData();
+//   }, [fetchData]);
+
+//   const handleSelectPo = (idStr: string) => {
+//     setSelectedPoId(idStr);
+//     const found = readyDeliveries.find((p) => String(p.id) === idStr);
+//     if (found) {
+//       const rem = Math.max(0, Number(found.total) - Number(found.paid_amount ?? 0));
+//       setRemainingHint(rem);
+//       setAmount(Math.round(rem));
+//     } else {
+//       setRemainingHint(0);
+//       setAmount(0);
+//     }
+//   };
+
+//   const openPayModal = (poId?: number) => {
+//     if (poId) handleSelectPo(String(poId));
+//     else {
+//       setSelectedPoId("");
+//       setRemainingHint(0);
+//       setAmount(0);
+//     }
+//     setPaymentDate(todayStr());
+//     setPaymentNotes("");
+//     setShowPayModal(true);
+//   };
+
+//   const handlePaySubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!selectedPoId) return;
+//     if (!window.confirm(`Bayar ${paymentType} sebesar ${formatRp(amount)} ke Supplier?`)) return;
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(`/purchases/${selectedPoId}/bill`, {
+//         due_date: paymentDate,
+//         payment_account: paymentAccount,
+//         amount,
+//         payment_type: paymentType,
+//         payment_notes: paymentNotes,
+//       });
+//       setFeedback({ type: "success", msg: res.data?.message || "Pembayaran hutang berhasil dicatat." });
+//       setShowPayModal(false);
+//       await fetchData();
+//     } catch (err) {
+//       setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses pembayaran hutang.") });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const renderProducts = (items: PurchaseItem[], bgClass: string) => {
+//     if (items.length === 1) {
+//       const first = items[0];
+//       return (
+//         <div>
+//           <div className="font-semibold text-slate-800 truncate">{first.product?.name || first.product_sku}</div>
+//           <span className="text-[11px] text-slate-500">
+//             {first.quantity.toLocaleString("id-ID")} {first.product?.unit || "Unit"}
+//           </span>
+//         </div>
+//       );
+//     }
+//     if (items.length > 1) {
+//       return (
+//         <ul className="space-y-1">
+//           {items.map((item, i) => (
+//             <li key={i} className={`flex justify-between gap-2 px-2 py-1 rounded border border-slate-200/70 ${bgClass}`}>
+//               <span className="truncate">• {item.product?.name || item.product_sku}</span>
+//               <span className="text-[10px] font-bold text-blue-600 shrink-0">
+//                 {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+//               </span>
+//             </li>
+//           ))}
+//         </ul>
+//       );
+//     }
+//     return <span className="text-slate-400">-</span>;
+//   };
+
+//   const showUnpaid = filter === "all" || filter === "unpaid";
+//   const showPaid = filter === "all" || filter === "paid";
+//   const visibleCount = (showUnpaid ? readyDeliveries.length : 0) + (showPaid ? bills.length : 0);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+//             feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold flex items-center gap-3">
+//             <FileText className="text-blue-600 w-7 h-7" /> Tagihan & Pembayaran (Bill)
+//           </h1>
+//           <p className="text-slate-500 mt-1">Kelola DP, cicilan multi-bank, dan pelunasan hutang ke Pemasok</p>
+//         </div>
+//         <button
+//           onClick={() => openPayModal()}
+//           className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm"
+//         >
+//           <PlusCircle className="w-4 h-4" /> Proses Pembayaran / DP
+//         </button>
+//       </div>
+
+//       {/* FILTER TAB */}
+//       <div className="flex flex-wrap items-center gap-2">
+//         <button
+//           onClick={() => setFilter("all")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+//             filter === "all" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+//           }`}
+//         >
+//           Semua <span className="px-2 py-0.5 text-xs rounded-full bg-black/10">{readyDeliveries.length + bills.length}</span>
+//         </button>
+//         <button
+//           onClick={() => setFilter("unpaid")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+//             filter === "unpaid" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+//           }`}
+//         >
+//           Belum Lunas / DP <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-700">{readyDeliveries.length}</span>
+//         </button>
+//         <button
+//           onClick={() => setFilter("paid")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+//             filter === "paid" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+//           }`}
+//         >
+//           Lunas <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">{bills.length}</span>
+//         </button>
+//       </div>
+
+//       {/* TABEL */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[980px]">
+//             <thead className="bg-slate-50 border-b text-sm text-slate-600">
+//               <tr>
+//                 <th className="p-4 font-semibold">No. Referensi</th>
+//                 <th className="p-4 font-semibold">Supplier</th>
+//                 <th className="p-4 font-semibold">Produk</th>
+//                 <th className="p-4 font-semibold">Tgl Lunas / Tempo</th>
+//                 <th className="p-4 font-semibold text-right">Total Tagihan</th>
+//                 <th className="p-4 font-semibold text-right">Sudah Dibayar</th>
+//                 <th className="p-4 font-semibold text-right">Sisa Hutang</th>
+//                 <th className="p-4 font-semibold text-center">Status</th>
+//                 <th className="p-4 font-semibold text-center">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr key={i} className="border-b animate-pulse">
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-36" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-20 ml-auto" /></td>
+//                     <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
+//                     <td className="p-4"><div className="h-6 bg-slate-200 rounded-full w-20 mx-auto" /></td>
+//                     <td className="p-4"><div className="h-7 bg-slate-200 rounded w-20 mx-auto" /></td>
+//                   </tr>
+//                 ))
+//               ) : visibleCount === 0 ? (
+//                 <tr><td colSpan={9} className="p-10 text-center text-slate-500">Tidak ada data tagihan untuk filter ini.</td></tr>
+//               ) : (
+//                 <>
+//                   {showUnpaid && readyDeliveries.map((po) => {
+//                     const paid = Number(po.paid_amount ?? 0);
+//                     const rem = Math.max(0, Number(po.total) - paid);
+//                     return (
+//                       <tr key={`u-${po.id}`} className="border-b bg-amber-50/40 hover:bg-amber-50">
+//                         <td className="p-4 font-bold text-sm">{po.reference_no || `PO #${po.id}`}</td>
+//                         <td className="p-4 font-bold text-sm text-blue-700">{po.contact?.name || "-"}</td>
+//                         <td className="p-4 text-xs max-w-[230px]">{renderProducts(po.items, "bg-white/70")}</td>
+//                         <td className="p-4 text-sm italic text-slate-400">{po.due_date ? `Tempo: ${formatDate(po.due_date)}` : "-"}</td>
+//                         <td className="p-4 font-bold text-sm text-right">{formatRp(po.total)}</td>
+//                         <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(paid)}</td>
+//                         <td className="p-4 font-black text-sm text-amber-700 text-right">{formatRp(rem)}</td>
+//                         <td className="p-4 text-center">
+//                           <span className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
+//                             paid > 0 ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-amber-100 text-amber-700 border-amber-200"
+//                           }`}>
+//                             {paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar"}
+//                           </span>
+//                         </td>
+//                         <td className="p-4 text-center">
+//                           <div className="flex items-center justify-center gap-1.5">
+//                             <button
+//                               onClick={() => openPayModal(po.id)}
+//                               className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1"
+//                             >
+//                               <DollarSign className="w-3.5 h-3.5" /> {paid > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
+//                             </button>
+//                             <button onClick={() => setDetailDoc(po)} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg">
+//                               <Eye className="w-4 h-4" />
+//                             </button>
+//                           </div>
+//                         </td>
+//                       </tr>
+//                     );
+//                   })}
+
+//                   {showPaid && bills.map((bill) => (
+//                     <tr key={`p-${bill.id}`} className="border-b hover:bg-slate-50">
+//                       <td className="p-4 font-bold text-sm">{bill.reference_no || `PO #${bill.id}`}</td>
+//                       <td className="p-4 font-bold text-sm text-blue-700">{bill.contact?.name || "-"}</td>
+//                       <td className="p-4 text-xs max-w-[230px]">{renderProducts(bill.items, "bg-slate-50")}</td>
+//                       <td className="p-4 text-sm font-medium text-slate-700">{formatDate(bill.due_date)}</td>
+//                       <td className="p-4 font-bold text-sm text-right">{formatRp(bill.total)}</td>
+//                       <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(bill.total)}</td>
+//                       <td className="p-4 font-bold text-sm text-slate-400 text-right">Rp 0</td>
+//                       <td className="p-4 text-center">
+//                         <span className="px-3 py-1 bg-green-100 text-green-700 border border-green-200 rounded-full text-xs font-bold">Lunas</span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <button onClick={() => setDetailDoc(bill)} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg">
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                       </td>
+//                     </tr>
+//                   ))}
+//                 </>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL DETAIL & RIWAYAT MULTI-BANK */}
+//       {detailDoc && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
+//           <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600" onClick={(e) => e.stopPropagation()}>
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold">Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
+//               <button onClick={() => setDetailDoc(null)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
+//             </div>
+//             <div className="p-6 overflow-y-auto space-y-6">
+//               <div>
+//                 <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Rincian Barang</h4>
+//                 <table className="w-full text-left border border-slate-200 text-sm">
+//                   <thead className="bg-slate-100">
+//                     <tr>
+//                       <th className="p-3">Produk</th>
+//                       <th className="p-3 text-center">Qty</th>
+//                       <th className="p-3 text-right">Harga Beli</th>
+//                       <th className="p-3 text-right">Diskon</th>
+//                       <th className="p-3 text-right">Subtotal</th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {detailDoc.items.map((item, i) => (
+//                       <tr key={i} className="border-t">
+//                         <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
+//                         <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
+//                         <td className="p-3 text-right">{formatRp(item.price)}</td>
+//                         <td className="p-3 text-right text-rose-600">{(item.discount ?? 0) > 0 ? `-${formatRp(item.discount!)}` : "-"}</td>
+//                         <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                   <tfoot className="bg-slate-50 border-t">
+//                     <tr>
+//                       <th colSpan={4} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
+//                       <th className="p-3 text-right font-black text-blue-700 text-lg">{formatRp(detailDoc.total)}</th>
+//                     </tr>
+//                   </tfoot>
+//                 </table>
+//               </div>
+
+//               <div>
+//                 <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Riwayat Pembayaran ke Supplier (Multi-Bank)</h4>
+//                 <table className="w-full text-left border border-slate-200 text-sm">
+//                   <thead className="bg-slate-100 text-xs">
+//                     <tr>
+//                       <th className="p-3">Tanggal</th>
+//                       <th className="p-3">Tipe</th>
+//                       <th className="p-3">Rekening Pembayar</th>
+//                       <th className="p-3">No. Ref</th>
+//                       <th className="p-3 text-right">Nominal Keluar</th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {detailDoc.payments && detailDoc.payments.length > 0 ? (
+//                       detailDoc.payments.map((pay) => (
+//                         <tr key={pay.id} className="border-t">
+//                           <td className="p-3">{formatDate(pay.date)}</td>
+//                           <td className="p-3"><span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">{pay.payment_type}</span></td>
+//                           <td className="p-3 font-semibold">{pay.payment_account?.name || pay.payment_account_code}</td>
+//                           <td className="p-3 font-mono text-xs text-slate-500">{pay.reference_no || "-"}</td>
+//                           <td className="p-3 text-right font-bold text-rose-600">{formatRp(pay.amount)}</td>
+//                         </tr>
+//                       ))
+//                     ) : (
+//                       <tr><td colSpan={5} className="p-4 text-center text-xs text-slate-400">Belum ada riwayat pembayaran multi-bank.</td></tr>
+//                     )}
+//                   </tbody>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BAYAR TAGIHAN */}
+//       {showPayModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+//           <div className="bg-white rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-blue-600 shadow-2xl">
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold">Proses Pembayaran / DP Tagihan</h3>
+//               <button onClick={() => setShowPayModal(false)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
+//             </div>
+//             <form onSubmit={handlePaySubmit} className="p-6 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Pilih Penerimaan Barang (Hutang Belum Lunas)</label>
+//                 <select required value={selectedPoId} onChange={(e) => handleSelectPo(e.target.value)} className="w-full border border-blue-200 rounded-lg p-3 font-semibold">
+//                   <option value="" disabled>-- Pilih Dokumen Pengiriman --</option>
+//                   {readyDeliveries.map((po) => {
+//                     const rem = Math.max(0, Number(po.total) - Number(po.paid_amount ?? 0));
+//                     return (
+//                       <option key={po.id} value={po.id}>
+//                         [{po.reference_no || `PO #${po.id}`}] {po.contact?.name} - Sisa: {formatRp(rem)}
+//                       </option>
+//                     );
+//                   })}
+//                 </select>
+//               </div>
+//               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">Tipe Pembayaran</label>
+//                   <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as "DP" | "Cicilan" | "Pelunasan")} className="w-full border rounded-lg p-3 font-bold">
+//                     <option value="DP">DP / Uang Muka</option>
+//                     <option value="Cicilan">Cicilan / Termin</option>
+//                     <option value="Pelunasan">Pelunasan</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">Nominal Dibayar (Rp)</label>
+//                   <input type="number" required min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="w-full border rounded-lg p-3 font-black text-right" />
+//                   <p className="text-[11px] text-slate-500 mt-1 text-right">Sisa hutang: {formatRp(remainingHint)}</p>
+//                 </div>
+//               </div>
+//               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">Bayar Dari Rekening (Kas/Bank)</label>
+//                   <select required value={paymentAccount} onChange={(e) => setPaymentAccount(e.target.value)} className="w-full border rounded-lg p-3 font-bold bg-slate-50">
+//                     <option value="" disabled>-- Pilih Sumber Dana --</option>
+//                     {banks.map((b) => (
+//                       <option key={b.code} value={b.code}>[{b.code}] {b.name}</option>
+//                     ))}
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">Tanggal Pembayaran</label>
+//                   <input type="date" required value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="w-full border rounded-lg p-3" />
+//                 </div>
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-bold mb-1">Catatan (Opsional)</label>
+//                 <input type="text" value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} placeholder="Cth: Transfer DP tahap 1 via Mandiri..." className="w-full border rounded-lg p-2.5 text-sm" />
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button type="button" onClick={() => setShowPayModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+//                 <button type="submit" disabled={submitting} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+//                   <CheckCircle className="w-4 h-4" /> Bayar & Catat Jurnal
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/purchases/PurchaseBillPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
-import { FileText, PlusCircle, DollarSign, Eye, X, CheckCircle } from "lucide-react";
+import {
+  FileText,
+  PlusCircle,
+  DollarSign,
+  Eye,
+  X,
+  CheckCircle,
+} from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 
 type BankAccount = { code: string; name: string };
@@ -1244,8 +1715,10 @@ type PurchaseDoc = {
   payments?: PurchasePayment[];
 };
 
-const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
-const formatDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string | null) =>
+  s ? new Date(s).toLocaleDateString("id-ID") : "-";
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function PurchaseBillPage() {
@@ -1255,14 +1728,19 @@ export default function PurchaseBillPage() {
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
   const [detailDoc, setDetailDoc] = useState<PurchaseDoc | null>(null);
   const [showPayModal, setShowPayModal] = useState(false);
 
   // Form Payment
   const [selectedPoId, setSelectedPoId] = useState("");
-  const [paymentType, setPaymentType] = useState<"DP" | "Cicilan" | "Pelunasan">("Pelunasan");
+  const [paymentType, setPaymentType] = useState<
+    "DP" | "Cicilan" | "Pelunasan"
+  >("Pelunasan");
   const [amount, setAmount] = useState<number>(0);
   const [remainingHint, setRemainingHint] = useState<number>(0);
   const [paymentAccount, setPaymentAccount] = useState("");
@@ -1278,7 +1756,10 @@ export default function PurchaseBillPage() {
       setBills(d?.bills ?? []);
       setBanks(d?.banks ?? []);
     } catch (err) {
-      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data tagihan pembelian.") });
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data tagihan pembelian."),
+      });
     } finally {
       setLoading(false);
     }
@@ -1292,7 +1773,10 @@ export default function PurchaseBillPage() {
     setSelectedPoId(idStr);
     const found = readyDeliveries.find((p) => String(p.id) === idStr);
     if (found) {
-      const rem = Math.max(0, Number(found.total) - Number(found.paid_amount ?? 0));
+      const rem = Math.max(
+        0,
+        Number(found.total) - Number(found.paid_amount ?? 0)
+      );
       setRemainingHint(rem);
       setAmount(Math.round(rem));
     } else {
@@ -1316,7 +1800,12 @@ export default function PurchaseBillPage() {
   const handlePaySubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedPoId) return;
-    if (!window.confirm(`Bayar ${paymentType} sebesar ${formatRp(amount)} ke Supplier?`)) return;
+    if (
+      !window.confirm(
+        `Bayar ${paymentType} sebesar ${formatRp(amount)} ke Supplier?`
+      )
+    )
+      return;
 
     setSubmitting(true);
     setFeedback(null);
@@ -1328,11 +1817,18 @@ export default function PurchaseBillPage() {
         payment_type: paymentType,
         payment_notes: paymentNotes,
       });
-      setFeedback({ type: "success", msg: res.data?.message || "Pembayaran hutang berhasil dicatat." });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Pembayaran hutang berhasil dicatat.",
+      });
       setShowPayModal(false);
       await fetchData();
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
-      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses pembayaran hutang.") });
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memproses pembayaran hutang."),
+      });
     } finally {
       setSubmitting(false);
     }
@@ -1343,9 +1839,12 @@ export default function PurchaseBillPage() {
       const first = items[0];
       return (
         <div>
-          <div className="font-semibold text-slate-800 truncate">{first.product?.name || first.product_sku}</div>
-          <span className="text-[11px] text-slate-500">
-            {first.quantity.toLocaleString("id-ID")} {first.product?.unit || "Unit"}
+          <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+            {first.product?.name || first.product_sku}
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            {first.quantity.toLocaleString("id-ID")}{" "}
+            {first.product?.unit || "Unit"}
           </span>
         </div>
       );
@@ -1354,10 +1853,16 @@ export default function PurchaseBillPage() {
       return (
         <ul className="space-y-1">
           {items.map((item, i) => (
-            <li key={i} className={`flex justify-between gap-2 px-2 py-1 rounded border border-slate-200/70 ${bgClass}`}>
-              <span className="truncate">• {item.product?.name || item.product_sku}</span>
-              <span className="text-[10px] font-bold text-blue-600 shrink-0">
-                {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+            <li
+              key={i}
+              className={`flex justify-between gap-2 px-2 py-1 rounded border border-slate-200/70 dark:border-slate-600/50 ${bgClass}`}
+            >
+              <span className="truncate text-slate-700 dark:text-slate-200">
+                • {item.product?.name || item.product_sku}
+              </span>
+              <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0">
+                {item.quantity.toLocaleString("id-ID")}{" "}
+                {item.product?.unit || ""}
               </span>
             </li>
           ))}
@@ -1369,32 +1874,45 @@ export default function PurchaseBillPage() {
 
   const showUnpaid = filter === "all" || filter === "unpaid";
   const showPaid = filter === "all" || filter === "paid";
-  const visibleCount = (showUnpaid ? readyDeliveries.length : 0) + (showPaid ? bills.length : 0);
+  const visibleCount =
+    (showUnpaid ? readyDeliveries.length : 0) + (showPaid ? bills.length : 0);
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
-            feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+            feedback.type === "success"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold flex items-center gap-3">
-            <FileText className="text-blue-600 w-7 h-7" /> Tagihan & Pembayaran (Bill)
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+            <FileText className="text-blue-600 dark:text-blue-400 w-7 h-7" />{" "}
+            Tagihan &amp; Pembayaran (Bill)
           </h1>
-          <p className="text-slate-500 mt-1">Kelola DP, cicilan multi-bank, dan pelunasan hutang ke Pemasok</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Kelola DP, cicilan multi-bank, dan pelunasan hutang ke Pemasok
+          </p>
         </div>
         <button
+          type="button"
           onClick={() => openPayModal()}
-          className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm"
+          className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
         >
           <PlusCircle className="w-4 h-4" /> Proses Pembayaran / DP
         </button>
@@ -1403,36 +1921,54 @@ export default function PurchaseBillPage() {
       {/* FILTER TAB */}
       <div className="flex flex-wrap items-center gap-2">
         <button
+          type="button"
           onClick={() => setFilter("all")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
-            filter === "all" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+            filter === "all"
+              ? "bg-blue-600 text-white shadow-sm"
+              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Semua <span className="px-2 py-0.5 text-xs rounded-full bg-black/10">{readyDeliveries.length + bills.length}</span>
+          Semua{" "}
+          <span className="px-2 py-0.5 text-xs rounded-full bg-black/15 dark:bg-white/15">
+            {loading ? "..." : readyDeliveries.length + bills.length}
+          </span>
         </button>
         <button
+          type="button"
           onClick={() => setFilter("unpaid")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
-            filter === "unpaid" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+            filter === "unpaid"
+              ? "bg-blue-600 text-white shadow-sm"
+              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Belum Lunas / DP <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-700">{readyDeliveries.length}</span>
+          Belum Lunas / DP{" "}
+          <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400">
+            {loading ? "..." : readyDeliveries.length}
+          </span>
         </button>
         <button
+          type="button"
           onClick={() => setFilter("paid")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
-            filter === "paid" ? "bg-blue-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+            filter === "paid"
+              ? "bg-blue-600 text-white shadow-sm"
+              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Lunas <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">{bills.length}</span>
+          Lunas{" "}
+          <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400">
+            {loading ? "..." : bills.length}
+          </span>
         </button>
       </div>
 
       {/* TABEL */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[980px]">
-            <thead className="bg-slate-50 border-b text-sm text-slate-600">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="p-4 font-semibold">No. Referensi</th>
                 <th className="p-4 font-semibold">Supplier</th>
@@ -1448,77 +1984,165 @@ export default function PurchaseBillPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b animate-pulse">
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-28" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-36" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-20 ml-auto" /></td>
-                    <td className="p-4"><div className="h-4 bg-slate-200 rounded w-24 ml-auto" /></td>
-                    <td className="p-4"><div className="h-6 bg-slate-200 rounded-full w-20 mx-auto" /></td>
-                    <td className="p-4"><div className="h-7 bg-slate-200 rounded w-20 mx-auto" /></td>
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-24 mx-auto" />
+                    </td>
                   </tr>
                 ))
               ) : visibleCount === 0 ? (
-                <tr><td colSpan={9} className="p-10 text-center text-slate-500">Tidak ada data tagihan untuk filter ini.</td></tr>
+                <tr>
+                  <td
+                    colSpan={9}
+                    className="p-10 text-center text-slate-500 dark:text-slate-400"
+                  >
+                    Tidak ada data tagihan untuk filter ini.
+                  </td>
+                </tr>
               ) : (
                 <>
-                  {showUnpaid && readyDeliveries.map((po) => {
-                    const paid = Number(po.paid_amount ?? 0);
-                    const rem = Math.max(0, Number(po.total) - paid);
-                    return (
-                      <tr key={`u-${po.id}`} className="border-b bg-amber-50/40 hover:bg-amber-50">
-                        <td className="p-4 font-bold text-sm">{po.reference_no || `PO #${po.id}`}</td>
-                        <td className="p-4 font-bold text-sm text-blue-700">{po.contact?.name || "-"}</td>
-                        <td className="p-4 text-xs max-w-[230px]">{renderProducts(po.items, "bg-white/70")}</td>
-                        <td className="p-4 text-sm italic text-slate-400">{po.due_date ? `Tempo: ${formatDate(po.due_date)}` : "-"}</td>
-                        <td className="p-4 font-bold text-sm text-right">{formatRp(po.total)}</td>
-                        <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(paid)}</td>
-                        <td className="p-4 font-black text-sm text-amber-700 text-right">{formatRp(rem)}</td>
+                  {showUnpaid &&
+                    readyDeliveries.map((po) => {
+                      const paid = Number(po.paid_amount ?? 0);
+                      const rem = Math.max(0, Number(po.total) - paid);
+                      return (
+                        <tr
+                          key={`u-${po.id}`}
+                          className="border-b border-slate-100 dark:border-slate-700 bg-amber-50/40 dark:bg-amber-900/10 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+                        >
+                          <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                            {po.reference_no || `PO #${po.id}`}
+                          </td>
+                          <td className="p-4 font-bold text-sm text-blue-700 dark:text-blue-400">
+                            {po.contact?.name || "-"}
+                          </td>
+                          <td className="p-4 text-xs max-w-[230px]">
+                            {renderProducts(
+                              po.items,
+                              "bg-white/70 dark:bg-slate-700/50"
+                            )}
+                          </td>
+                          <td className="p-4 text-sm italic text-slate-400 dark:text-slate-500">
+                            {po.due_date
+                              ? `Tempo: ${formatDate(po.due_date)}`
+                              : "-"}
+                          </td>
+                          <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
+                            {formatRp(po.total)}
+                          </td>
+                          <td className="p-4 font-bold text-sm text-emerald-600 dark:text-emerald-400 text-right">
+                            {formatRp(paid)}
+                          </td>
+                          <td className="p-4 font-black text-sm text-amber-700 dark:text-amber-400 text-right">
+                            {formatRp(rem)}
+                          </td>
+                          <td className="p-4 text-center">
+                            <span
+                              className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
+                                paid > 0
+                                  ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40"
+                                  : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40"
+                              }`}
+                            >
+                              {paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar"}
+                            </span>
+                          </td>
+                          <td className="p-4 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openPayModal(po.id)}
+                                className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors"
+                              >
+                                <DollarSign className="w-3.5 h-3.5" />{" "}
+                                {paid > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDetailDoc(po)}
+                                className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                  {showPaid &&
+                    bills.map((bill) => (
+                      <tr
+                        key={`p-${bill.id}`}
+                        className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                      >
+                        <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                          {bill.reference_no || `PO #${bill.id}`}
+                        </td>
+                        <td className="p-4 font-bold text-sm text-blue-700 dark:text-blue-400">
+                          {bill.contact?.name || "-"}
+                        </td>
+                        <td className="p-4 text-xs max-w-[230px]">
+                          {renderProducts(
+                            bill.items,
+                            "bg-slate-50 dark:bg-slate-700/50"
+                          )}
+                        </td>
+                        <td className="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
+                          {formatDate(bill.due_date)}
+                        </td>
+                        <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
+                          {formatRp(bill.total)}
+                        </td>
+                        <td className="p-4 font-bold text-sm text-emerald-600 dark:text-emerald-400 text-right">
+                          {formatRp(bill.total)}
+                        </td>
+                        <td className="p-4 font-bold text-sm text-slate-400 dark:text-slate-500 text-right">
+                          Rp 0
+                        </td>
                         <td className="p-4 text-center">
-                          <span className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
-                            paid > 0 ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-amber-100 text-amber-700 border-amber-200"
-                          }`}>
-                            {paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar"}
+                          <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800/40 rounded-full text-xs font-bold">
+                            Lunas
                           </span>
                         </td>
                         <td className="p-4 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => openPayModal(po.id)}
-                              className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1"
-                            >
-                              <DollarSign className="w-3.5 h-3.5" /> {paid > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
-                            </button>
-                            <button onClick={() => setDetailDoc(po)} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg">
-                              <Eye className="w-4 h-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDetailDoc(bill)}
+                            className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
                         </td>
                       </tr>
-                    );
-                  })}
-
-                  {showPaid && bills.map((bill) => (
-                    <tr key={`p-${bill.id}`} className="border-b hover:bg-slate-50">
-                      <td className="p-4 font-bold text-sm">{bill.reference_no || `PO #${bill.id}`}</td>
-                      <td className="p-4 font-bold text-sm text-blue-700">{bill.contact?.name || "-"}</td>
-                      <td className="p-4 text-xs max-w-[230px]">{renderProducts(bill.items, "bg-slate-50")}</td>
-                      <td className="p-4 text-sm font-medium text-slate-700">{formatDate(bill.due_date)}</td>
-                      <td className="p-4 font-bold text-sm text-right">{formatRp(bill.total)}</td>
-                      <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(bill.total)}</td>
-                      <td className="p-4 font-bold text-sm text-slate-400 text-right">Rp 0</td>
-                      <td className="p-4 text-center">
-                        <span className="px-3 py-1 bg-green-100 text-green-700 border border-green-200 rounded-full text-xs font-bold">Lunas</span>
-                      </td>
-                      <td className="p-4 text-center">
-                        <button onClick={() => setDetailDoc(bill)} className="text-blue-600 hover:bg-blue-50 p-2 rounded-lg">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                    ))}
                 </>
               )}
             </tbody>
@@ -1528,73 +2152,140 @@ export default function PurchaseBillPage() {
 
       {/* MODAL DETAIL & RIWAYAT MULTI-BANK */}
       {detailDoc && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold">Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
-              <button onClick={() => setDetailDoc(null)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setDetailDoc(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDetailDoc(null)}
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <div className="p-6 overflow-y-auto space-y-6">
               <div>
-                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Rincian Barang</h4>
-                <table className="w-full text-left border border-slate-200 text-sm">
-                  <thead className="bg-slate-100">
-                    <tr>
-                      <th className="p-3">Produk</th>
-                      <th className="p-3 text-center">Qty</th>
-                      <th className="p-3 text-right">Harga Beli</th>
-                      <th className="p-3 text-right">Diskon</th>
-                      <th className="p-3 text-right">Subtotal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailDoc.items.map((item, i) => (
-                      <tr key={i} className="border-t">
-                        <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
-                        <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
-                        <td className="p-3 text-right">{formatRp(item.price)}</td>
-                        <td className="p-3 text-right text-rose-600">{(item.discount ?? 0) > 0 ? `-${formatRp(item.discount!)}` : "-"}</td>
-                        <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+                <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
+                  Rincian Barang
+                </h4>
+                <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+                      <tr>
+                        <th className="p-3">Produk</th>
+                        <th className="p-3 text-center">Qty</th>
+                        <th className="p-3 text-right">Harga Beli</th>
+                        <th className="p-3 text-right">Diskon</th>
+                        <th className="p-3 text-right">Subtotal</th>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot className="bg-slate-50 border-t">
-                    <tr>
-                      <th colSpan={4} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
-                      <th className="p-3 text-right font-black text-blue-700 text-lg">{formatRp(detailDoc.total)}</th>
-                    </tr>
-                  </tfoot>
-                </table>
+                    </thead>
+                    <tbody>
+                      {detailDoc.items.map((item, i) => (
+                        <tr
+                          key={i}
+                          className="border-t border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/30"
+                        >
+                          <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+                            {item.product?.name || item.product_sku}
+                          </td>
+                          <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+                            {item.quantity.toLocaleString("id-ID")}
+                          </td>
+                          <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+                            {formatRp(item.price)}
+                          </td>
+                          <td className="p-3 text-right text-rose-600 dark:text-rose-400">
+                            {(item.discount ?? 0) > 0
+                              ? `-${formatRp(item.discount!)}`
+                              : "-"}
+                          </td>
+                          <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+                            {formatRp(item.sub_total)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+                      <tr>
+                        <th
+                          colSpan={4}
+                          className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+                        >
+                          Grand Total
+                        </th>
+                        <th className="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">
+                          {formatRp(detailDoc.total)}
+                        </th>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Riwayat Pembayaran ke Supplier (Multi-Bank)</h4>
-                <table className="w-full text-left border border-slate-200 text-sm">
-                  <thead className="bg-slate-100 text-xs">
-                    <tr>
-                      <th className="p-3">Tanggal</th>
-                      <th className="p-3">Tipe</th>
-                      <th className="p-3">Rekening Pembayar</th>
-                      <th className="p-3">No. Ref</th>
-                      <th className="p-3 text-right">Nominal Keluar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailDoc.payments && detailDoc.payments.length > 0 ? (
-                      detailDoc.payments.map((pay) => (
-                        <tr key={pay.id} className="border-t">
-                          <td className="p-3">{formatDate(pay.date)}</td>
-                          <td className="p-3"><span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">{pay.payment_type}</span></td>
-                          <td className="p-3 font-semibold">{pay.payment_account?.name || pay.payment_account_code}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">{pay.reference_no || "-"}</td>
-                          <td className="p-3 text-right font-bold text-rose-600">{formatRp(pay.amount)}</td>
+                <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
+                  Riwayat Pembayaran ke Supplier (Multi-Bank)
+                </h4>
+                <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-xs">
+                      <tr>
+                        <th className="p-3">Tanggal</th>
+                        <th className="p-3">Tipe</th>
+                        <th className="p-3">Rekening Pembayar</th>
+                        <th className="p-3">No. Ref</th>
+                        <th className="p-3 text-right">Nominal Keluar</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailDoc.payments && detailDoc.payments.length > 0 ? (
+                        detailDoc.payments.map((pay) => (
+                          <tr
+                            key={pay.id}
+                            className="border-t border-slate-100 dark:border-slate-700"
+                          >
+                            <td className="p-3 text-slate-700 dark:text-slate-300">
+                              {formatDate(pay.date)}
+                            </td>
+                            <td className="p-3">
+                              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                                {pay.payment_type}
+                              </span>
+                            </td>
+                            <td className="p-3 font-semibold text-slate-800 dark:text-white">
+                              {pay.payment_account?.name ||
+                                pay.payment_account_code}
+                            </td>
+                            <td className="p-3 font-mono text-xs text-slate-500 dark:text-slate-400">
+                              {pay.reference_no || "-"}
+                            </td>
+                            <td className="p-3 text-right font-bold text-rose-600 dark:text-rose-400">
+                              {formatRp(pay.amount)}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="p-4 text-center text-xs text-slate-400 dark:text-slate-500"
+                          >
+                            Belum ada riwayat pembayaran multi-bank.
+                          </td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr><td colSpan={5} className="p-4 text-center text-xs text-slate-400">Belum ada riwayat pembayaran multi-bank.</td></tr>
-                    )}
-                  </tbody>
-                </table>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -1603,22 +2294,49 @@ export default function PurchaseBillPage() {
 
       {/* MODAL BAYAR TAGIHAN */}
       {showPayModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-blue-600 shadow-2xl">
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold">Proses Pembayaran / DP Tagihan</h3>
-              <button onClick={() => setShowPayModal(false)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setShowPayModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                Proses Pembayaran / DP Tagihan
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPayModal(false)}
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
             <form onSubmit={handlePaySubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-bold mb-1">Pilih Penerimaan Barang (Hutang Belum Lunas)</label>
-                <select required value={selectedPoId} onChange={(e) => handleSelectPo(e.target.value)} className="w-full border border-blue-200 rounded-lg p-3 font-semibold">
-                  <option value="" disabled>-- Pilih Dokumen Pengiriman --</option>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Pilih Penerimaan Barang (Hutang Belum Lunas)
+                </label>
+                <select
+                  required
+                  value={selectedPoId}
+                  onChange={(e) => handleSelectPo(e.target.value)}
+                  className="w-full border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-semibold outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="" disabled>
+                    -- Pilih Dokumen Pengiriman --
+                  </option>
                   {readyDeliveries.map((po) => {
-                    const rem = Math.max(0, Number(po.total) - Number(po.paid_amount ?? 0));
+                    const rem = Math.max(
+                      0,
+                      Number(po.total) - Number(po.paid_amount ?? 0)
+                    );
                     return (
                       <option key={po.id} value={po.id}>
-                        [{po.reference_no || `PO #${po.id}`}] {po.contact?.name} - Sisa: {formatRp(rem)}
+                        [{po.reference_no || `PO #${po.id}`}] {po.contact?.name}{" "}
+                        - Sisa: {formatRp(rem)}
                       </option>
                     );
                   })}
@@ -1626,42 +2344,101 @@ export default function PurchaseBillPage() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold mb-1">Tipe Pembayaran</label>
-                  <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as "DP" | "Cicilan" | "Pelunasan")} className="w-full border rounded-lg p-3 font-bold">
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Tipe Pembayaran
+                  </label>
+                  <select
+                    value={paymentType}
+                    onChange={(e) =>
+                      setPaymentType(
+                        e.target.value as "DP" | "Cicilan" | "Pelunasan"
+                      )
+                    }
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                  >
                     <option value="DP">DP / Uang Muka</option>
                     <option value="Cicilan">Cicilan / Termin</option>
                     <option value="Pelunasan">Pelunasan</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-bold mb-1">Nominal Dibayar (Rp)</label>
-                  <input type="number" required min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="w-full border rounded-lg p-3 font-black text-right" />
-                  <p className="text-[11px] text-slate-500 mt-1 text-right">Sisa hutang: {formatRp(remainingHint)}</p>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Nominal Dibayar (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={amount}
+                    onChange={(e) => setAmount(Number(e.target.value))}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-black text-right outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 text-right">
+                    Sisa hutang: {formatRp(remainingHint)}
+                  </p>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold mb-1">Bayar Dari Rekening (Kas/Bank)</label>
-                  <select required value={paymentAccount} onChange={(e) => setPaymentAccount(e.target.value)} className="w-full border rounded-lg p-3 font-bold bg-slate-50">
-                    <option value="" disabled>-- Pilih Sumber Dana --</option>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Bayar Dari Rekening (Kas/Bank)
+                  </label>
+                  <select
+                    required
+                    value={paymentAccount}
+                    onChange={(e) => setPaymentAccount(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-bold bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Sumber Dana --
+                    </option>
                     {banks.map((b) => (
-                      <option key={b.code} value={b.code}>[{b.code}] {b.name}</option>
+                      <option key={b.code} value={b.code}>
+                        [{b.code}] {b.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-bold mb-1">Tanggal Pembayaran</label>
-                  <input type="date" required value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="w-full border rounded-lg p-3" />
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Tanggal Pembayaran
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={paymentDate}
+                    onChange={(e) => setPaymentDate(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+                  />
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-bold mb-1">Catatan (Opsional)</label>
-                <input type="text" value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} placeholder="Cth: Transfer DP tahap 1 via Mandiri..." className="w-full border rounded-lg p-2.5 text-sm" />
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Catatan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  placeholder="Cth: Transfer DP tahap 1 via Mandiri..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                />
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button type="button" onClick={() => setShowPayModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
-                <button type="submit" disabled={submitting} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4" /> Bayar & Catat Jurnal
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setShowPayModal(false)}
+                  className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <CheckCircle className="w-4 h-4" />{" "}
+                  {submitting ? "Menyimpan..." : "Bayar & Catat Jurnal"}
                 </button>
               </div>
             </form>
