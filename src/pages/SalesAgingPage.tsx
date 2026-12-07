@@ -420,6 +420,186 @@
 //   );
 // }
 
+// // src/pages/sales/SalesAgingPage.tsx
+// import { useEffect, useState } from "react";
+// import { PieChart, Printer } from "lucide-react";
+// import api from "../lib/api";
+
+// type AgingData = {
+//   belum_jatuh_tempo: number;
+//   "1_30_hari": number;
+//   "31_60_hari": number;
+//   "61_90_hari": number;
+//   lebih_90_hari: number;
+// };
+
+// type AgingRow = {
+//   id: number;
+//   reference_no: string;
+//   customer: string;
+//   phone?: string;
+//   due_date: string;
+//   total: number;
+//   category: string;
+//   days_overdue: number;
+//   items?: { product_sku: string; quantity: number; product?: { name: string; unit?: string } }[];
+// };
+
+// const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// export default function SalesAgingPage() {
+//   const [agingData, setAgingData] = useState<AgingData>({
+//     belum_jatuh_tempo: 0,
+//     "1_30_hari": 0,
+//     "31_60_hari": 0,
+//     "61_90_hari": 0,
+//     lebih_90_hari: 0,
+//   });
+//   const [details, setDetails] = useState<AgingRow[]>([]);
+//   const [totalPiutang, setTotalPiutang] = useState(0);
+//   const [loading, setLoading] = useState(true);
+
+//   useEffect(() => {
+//     api.get("/sales/aging").then((res) => {
+//       const d = res.data?.data;
+//       if (d?.agingData) setAgingData(d.agingData);
+//       setDetails(d?.details ?? []);
+//       setTotalPiutang(Number(d?.totalPiutang ?? 0));
+//     }).finally(() => setLoading(false));
+//   }, []);
+
+//   const pct = (val: number) => (totalPiutang > 0 ? (val / totalPiutang) * 100 : 0);
+
+//   if (loading) return <div className="p-10 text-center text-slate-500">Memuat laporan umur piutang...</div>;
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold flex items-center gap-3">
+//             <PieChart className="text-indigo-600 w-7 h-7" /> Laporan Umur Piutang
+//           </h1>
+//           <p className="text-slate-500 mt-1">Account Receivable (AR) Aging - Ringkasan Tagihan Pelanggan</p>
+//         </div>
+//         <button
+//           onClick={() => window.print()}
+//           className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden"
+//         >
+//           <Printer className="w-4 h-4" /> Cetak Laporan Penagihan
+//         </button>
+//       </div>
+
+//       {/* 5 KOTAK METRIK */}
+//       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+//         <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-xl text-center">
+//           <h4 className="text-emerald-800 font-bold text-xs uppercase mb-1">Belum Jatuh Tempo</h4>
+//           <p className="text-lg font-black text-emerald-600">{formatRp(agingData.belum_jatuh_tempo)}</p>
+//         </div>
+//         <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center">
+//           <h4 className="text-amber-800 font-bold text-xs uppercase mb-1">Menunggak 1-30 Hari</h4>
+//           <p className="text-lg font-black text-amber-600">{formatRp(agingData["1_30_hari"])}</p>
+//         </div>
+//         <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl text-center">
+//           <h4 className="text-orange-800 font-bold text-xs uppercase mb-1">Menunggak 31-60 Hari</h4>
+//           <p className="text-lg font-black text-orange-600">{formatRp(agingData["31_60_hari"])}</p>
+//         </div>
+//         <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-center">
+//           <h4 className="text-rose-800 font-bold text-xs uppercase mb-1">Menunggak 61-90 Hari</h4>
+//           <p className="text-lg font-black text-rose-600">{formatRp(agingData["61_90_hari"])}</p>
+//         </div>
+//         <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-center">
+//           <h4 className="text-red-900 font-bold text-xs uppercase mb-1">Macet &gt; 90 Hari</h4>
+//           <p className="text-lg font-black text-red-700">{formatRp(agingData.lebih_90_hari)}</p>
+//         </div>
+//       </div>
+
+//       {/* PROGRESS BAR */}
+//       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm print:hidden">
+//         <div className="flex justify-between items-center mb-3">
+//           <h3 className="font-bold text-slate-700">Rasio Kesehatan Piutang Usaha (AR Health)</h3>
+//           <span className="font-black text-indigo-700 text-lg">Total: {formatRp(totalPiutang)}</span>
+//         </div>
+//         <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200">
+//           {totalPiutang > 0 ? (
+//             <>
+//               <div style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }} className="bg-emerald-500 h-full" />
+//               <div style={{ width: `${pct(agingData["1_30_hari"])}%` }} className="bg-amber-400 h-full" />
+//               <div style={{ width: `${pct(agingData["31_60_hari"])}%` }} className="bg-orange-500 h-full" />
+//               <div style={{ width: `${pct(agingData["61_90_hari"])}%` }} className="bg-rose-500 h-full" />
+//               <div style={{ width: `${pct(agingData.lebih_90_hari)}%` }} className="bg-red-700 h-full" />
+//             </>
+//           ) : (
+//             <div className="w-full bg-slate-100 h-full flex items-center justify-center text-xs font-bold text-slate-400">
+//               SELURUH PIUTANG TELAH LUNAS
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL RINCIAN */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="p-4 border-b bg-slate-50 font-bold">Daftar Tagihan Belum Lunas (Prioritas Penagihan)</div>
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse">
+//             <thead className="bg-slate-100 border-b text-sm text-slate-600">
+//               <tr>
+//                 <th className="p-4">Pelanggan</th>
+//                 <th className="p-4">Telepon</th>
+//                 <th className="p-4">No. Referensi (SO)</th>
+//                 <th className="p-4">Produk</th>
+//                 <th className="p-4">Jatuh Tempo</th>
+//                 <th className="p-4 text-center">Status</th>
+//                 <th className="p-4 text-right">Sisa Tagihan (Rp)</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {details.length === 0 ? (
+//                 <tr><td colSpan={7} className="p-10 text-center text-slate-500 font-bold">Tidak ada piutang yang belum tertagih saat ini.</td></tr>
+//               ) : (
+//                 details.map((row) => (
+//                   <tr key={row.id} className="border-b hover:bg-slate-50 text-sm">
+//                     <td className="p-4 font-bold">{row.customer}</td>
+//                     <td className="p-4 text-slate-600">{row.phone || "Tidak ada nomor"}</td>
+//                     <td className="p-4 font-bold text-indigo-700">{row.reference_no}</td>
+//                     <td className="p-4 text-xs max-w-[220px]">
+//                       {row.items && row.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold truncate">{row.items[0].product?.name || row.items[0].product_sku}</div>
+//                           <span className="text-[11px] text-slate-500">{row.items[0].quantity} {row.items[0].product?.unit || "Unit"}</span>
+//                         </div>
+//                       ) : row.items && row.items.length > 1 ? (
+//                         <ul className="space-y-1">
+//                           {row.items.map((it, i) => (
+//                             <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-0.5 rounded border">
+//                               <span className="truncate">• {it.product?.name || it.product_sku}</span>
+//                               <span className="text-[10px] font-bold text-indigo-600 shrink-0">{it.quantity}</span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       ) : "-"}
+//                     </td>
+//                     <td className="p-4 text-slate-600">{new Date(row.due_date).toLocaleDateString("id-ID")}</td>
+//                     <td className="p-4 text-center">
+//                       {row.category === "belum_jatuh_tempo" ? (
+//                         <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Aman</span>
+//                       ) : (
+//                         <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">
+//                           Telat {row.days_overdue} Hari
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 font-black text-right">{row.total.toLocaleString("id-ID")}</td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+//     </div>
+//   );
+// }
+
 // src/pages/sales/SalesAgingPage.tsx
 import { useEffect, useState } from "react";
 import { PieChart, Printer } from "lucide-react";
@@ -442,10 +622,15 @@ type AgingRow = {
   total: number;
   category: string;
   days_overdue: number;
-  items?: { product_sku: string; quantity: number; product?: { name: string; unit?: string } }[];
+  items?: {
+    product_sku: string;
+    quantity: number;
+    product?: { name: string; unit?: string };
+  }[];
 };
 
-const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
 export default function SalesAgingPage() {
   const [agingData, setAgingData] = useState<AgingData>({
@@ -460,30 +645,60 @@ export default function SalesAgingPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get("/sales/aging").then((res) => {
-      const d = res.data?.data;
-      if (d?.agingData) setAgingData(d.agingData);
-      setDetails(d?.details ?? []);
-      setTotalPiutang(Number(d?.totalPiutang ?? 0));
-    }).finally(() => setLoading(false));
+    api
+      .get("/sales/aging")
+      .then((res) => {
+        const d = res.data?.data;
+        if (d?.agingData) setAgingData(d.agingData);
+        setDetails(d?.details ?? []);
+        setTotalPiutang(Number(d?.totalPiutang ?? 0));
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const pct = (val: number) => (totalPiutang > 0 ? (val / totalPiutang) * 100 : 0);
+  const pct = (val: number) =>
+    totalPiutang > 0 ? (val / totalPiutang) * 100 : 0;
 
-  if (loading) return <div className="p-10 text-center text-slate-500">Memuat laporan umur piutang...</div>;
+  if (loading) {
+    return (
+      <div className="space-y-6 pb-10 animate-pulse">
+        <div className="flex justify-between items-center">
+          <div className="space-y-2">
+            <div className="h-9 bg-slate-200 dark:bg-slate-700 rounded-lg w-64" />
+            <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-80" />
+          </div>
+          <div className="h-10 bg-slate-200 dark:bg-slate-700 rounded-lg w-48" />
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl"
+            />
+          ))}
+        </div>
+        <div className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+        <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold flex items-center gap-3">
-            <PieChart className="text-indigo-600 w-7 h-7" /> Laporan Umur Piutang
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+            <PieChart className="text-indigo-600 dark:text-indigo-400 w-7 h-7" />{" "}
+            Laporan Umur Piutang
           </h1>
-          <p className="text-slate-500 mt-1">Account Receivable (AR) Aging - Ringkasan Tagihan Pelanggan</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Account Receivable (AR) Aging - Ringkasan Tagihan Pelanggan
+          </p>
         </div>
         <button
+          type="button"
           onClick={() => window.print()}
-          className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden"
+          className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden transition-colors"
         >
           <Printer className="w-4 h-4" /> Cetak Laporan Penagihan
         </button>
@@ -491,45 +706,84 @@ export default function SalesAgingPage() {
 
       {/* 5 KOTAK METRIK */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-xl text-center">
-          <h4 className="text-emerald-800 font-bold text-xs uppercase mb-1">Belum Jatuh Tempo</h4>
-          <p className="text-lg font-black text-emerald-600">{formatRp(agingData.belum_jatuh_tempo)}</p>
+        <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 p-4 rounded-xl text-center transition-colors">
+          <h4 className="text-emerald-800 dark:text-emerald-400 font-bold text-xs uppercase mb-1">
+            Belum Jatuh Tempo
+          </h4>
+          <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+            {formatRp(agingData.belum_jatuh_tempo)}
+          </p>
         </div>
-        <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center">
-          <h4 className="text-amber-800 font-bold text-xs uppercase mb-1">Menunggak 1-30 Hari</h4>
-          <p className="text-lg font-black text-amber-600">{formatRp(agingData["1_30_hari"])}</p>
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 p-4 rounded-xl text-center transition-colors">
+          <h4 className="text-amber-800 dark:text-amber-400 font-bold text-xs uppercase mb-1">
+            Menunggak 1-30 Hari
+          </h4>
+          <p className="text-lg font-black text-amber-600 dark:text-amber-400">
+            {formatRp(agingData["1_30_hari"])}
+          </p>
         </div>
-        <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl text-center">
-          <h4 className="text-orange-800 font-bold text-xs uppercase mb-1">Menunggak 31-60 Hari</h4>
-          <p className="text-lg font-black text-orange-600">{formatRp(agingData["31_60_hari"])}</p>
+        <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-900/40 p-4 rounded-xl text-center transition-colors">
+          <h4 className="text-orange-800 dark:text-orange-400 font-bold text-xs uppercase mb-1">
+            Menunggak 31-60 Hari
+          </h4>
+          <p className="text-lg font-black text-orange-600 dark:text-orange-400">
+            {formatRp(agingData["31_60_hari"])}
+          </p>
         </div>
-        <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-center">
-          <h4 className="text-rose-800 font-bold text-xs uppercase mb-1">Menunggak 61-90 Hari</h4>
-          <p className="text-lg font-black text-rose-600">{formatRp(agingData["61_90_hari"])}</p>
+        <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-900/40 p-4 rounded-xl text-center transition-colors">
+          <h4 className="text-rose-800 dark:text-rose-400 font-bold text-xs uppercase mb-1">
+            Menunggak 61-90 Hari
+          </h4>
+          <p className="text-lg font-black text-rose-600 dark:text-rose-400">
+            {formatRp(agingData["61_90_hari"])}
+          </p>
         </div>
-        <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-center">
-          <h4 className="text-red-900 font-bold text-xs uppercase mb-1">Macet &gt; 90 Hari</h4>
-          <p className="text-lg font-black text-red-700">{formatRp(agingData.lebih_90_hari)}</p>
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 p-4 rounded-xl text-center transition-colors">
+          <h4 className="text-red-900 dark:text-red-400 font-bold text-xs uppercase mb-1">
+            Macet &gt; 90 Hari
+          </h4>
+          <p className="text-lg font-black text-red-700 dark:text-red-400">
+            {formatRp(agingData.lebih_90_hari)}
+          </p>
         </div>
       </div>
 
       {/* PROGRESS BAR */}
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm print:hidden">
+      <div className="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm print:hidden transition-colors">
         <div className="flex justify-between items-center mb-3">
-          <h3 className="font-bold text-slate-700">Rasio Kesehatan Piutang Usaha (AR Health)</h3>
-          <span className="font-black text-indigo-700 text-lg">Total: {formatRp(totalPiutang)}</span>
+          <h3 className="font-bold text-slate-700 dark:text-slate-200">
+            Rasio Kesehatan Piutang Usaha (AR Health)
+          </h3>
+          <span className="font-black text-indigo-700 dark:text-indigo-400 text-lg">
+            Total: {formatRp(totalPiutang)}
+          </span>
         </div>
-        <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200">
+        <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200 dark:border-slate-700">
           {totalPiutang > 0 ? (
             <>
-              <div style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }} className="bg-emerald-500 h-full" />
-              <div style={{ width: `${pct(agingData["1_30_hari"])}%` }} className="bg-amber-400 h-full" />
-              <div style={{ width: `${pct(agingData["31_60_hari"])}%` }} className="bg-orange-500 h-full" />
-              <div style={{ width: `${pct(agingData["61_90_hari"])}%` }} className="bg-rose-500 h-full" />
-              <div style={{ width: `${pct(agingData.lebih_90_hari)}%` }} className="bg-red-700 h-full" />
+              <div
+                style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }}
+                className="bg-emerald-500 h-full"
+              />
+              <div
+                style={{ width: `${pct(agingData["1_30_hari"])}%` }}
+                className="bg-amber-400 h-full"
+              />
+              <div
+                style={{ width: `${pct(agingData["31_60_hari"])}%` }}
+                className="bg-orange-500 h-full"
+              />
+              <div
+                style={{ width: `${pct(agingData["61_90_hari"])}%` }}
+                className="bg-rose-500 h-full"
+              />
+              <div
+                style={{ width: `${pct(agingData.lebih_90_hari)}%` }}
+                className="bg-red-700 h-full"
+              />
             </>
           ) : (
-            <div className="w-full bg-slate-100 h-full flex items-center justify-center text-xs font-bold text-slate-400">
+            <div className="w-full bg-slate-100 dark:bg-slate-700 h-full flex items-center justify-center text-xs font-bold text-slate-400">
               SELURUH PIUTANG TELAH LUNAS
             </div>
           )}
@@ -537,11 +791,13 @@ export default function SalesAgingPage() {
       </div>
 
       {/* TABEL RINCIAN */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b bg-slate-50 font-bold">Daftar Tagihan Belum Lunas (Prioritas Penagihan)</div>
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+        <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white">
+          Daftar Tagihan Belum Lunas (Prioritas Penagihan)
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-slate-100 border-b text-sm text-slate-600">
+            <thead className="bg-slate-100 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
                 <th className="p-4">Pelanggan</th>
                 <th className="p-4">Telepon</th>
@@ -554,41 +810,78 @@ export default function SalesAgingPage() {
             </thead>
             <tbody>
               {details.length === 0 ? (
-                <tr><td colSpan={7} className="p-10 text-center text-slate-500 font-bold">Tidak ada piutang yang belum tertagih saat ini.</td></tr>
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-10 text-center text-slate-500 dark:text-slate-400 font-bold"
+                  >
+                    Tidak ada piutang yang belum tertagih saat ini.
+                  </td>
+                </tr>
               ) : (
                 details.map((row) => (
-                  <tr key={row.id} className="border-b hover:bg-slate-50 text-sm">
-                    <td className="p-4 font-bold">{row.customer}</td>
-                    <td className="p-4 text-slate-600">{row.phone || "Tidak ada nomor"}</td>
-                    <td className="p-4 font-bold text-indigo-700">{row.reference_no}</td>
+                  <tr
+                    key={row.id}
+                    className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-sm transition-colors"
+                  >
+                    <td className="p-4 font-bold text-slate-800 dark:text-slate-200">
+                      {row.customer}
+                    </td>
+                    <td className="p-4 text-slate-600 dark:text-slate-400">
+                      {row.phone || "Tidak ada nomor"}
+                    </td>
+                    <td className="p-4 font-bold text-indigo-700 dark:text-indigo-400">
+                      {row.reference_no}
+                    </td>
                     <td className="p-4 text-xs max-w-[220px]">
                       {row.items && row.items.length === 1 ? (
                         <div>
-                          <div className="font-semibold truncate">{row.items[0].product?.name || row.items[0].product_sku}</div>
-                          <span className="text-[11px] text-slate-500">{row.items[0].quantity} {row.items[0].product?.unit || "Unit"}</span>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {row.items[0].product?.name ||
+                              row.items[0].product_sku}
+                          </div>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {row.items[0].quantity}{" "}
+                            {row.items[0].product?.unit || "Unit"}
+                          </span>
                         </div>
                       ) : row.items && row.items.length > 1 ? (
                         <ul className="space-y-1">
                           {row.items.map((it, i) => (
-                            <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-0.5 rounded border">
-                              <span className="truncate">• {it.product?.name || it.product_sku}</span>
-                              <span className="text-[10px] font-bold text-indigo-600 shrink-0">{it.quantity}</span>
+                            <li
+                              key={i}
+                              className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-600/50"
+                            >
+                              <span className="truncate text-slate-700 dark:text-slate-200">
+                                • {it.product?.name || it.product_sku}
+                              </span>
+                              <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                                {it.quantity}
+                              </span>
                             </li>
                           ))}
                         </ul>
-                      ) : "-"}
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
                     </td>
-                    <td className="p-4 text-slate-600">{new Date(row.due_date).toLocaleDateString("id-ID")}</td>
+                    <td className="p-4 text-slate-600 dark:text-slate-400">
+                      {new Date(row.due_date).toLocaleDateString("id-ID")}
+                    </td>
                     <td className="p-4 text-center">
                       {row.category === "belum_jatuh_tempo" ? (
-                        <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Aman</span>
+                        <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold">
+                          Aman
+                        </span>
                       ) : (
-                        <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">
+                        <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 rounded-full text-xs font-bold">
                           Telat {row.days_overdue} Hari
                         </span>
                       )}
                     </td>
-                    <td className="p-4 font-black text-right">{row.total.toLocaleString("id-ID")}</td>
+                    <td className="p-4 font-black text-slate-800 dark:text-white text-right">
+                      {row.total.toLocaleString("id-ID")}
+                    </td>
                   </tr>
                 ))
               )}
