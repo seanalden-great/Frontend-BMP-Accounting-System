@@ -3,8 +3,8 @@ import axios from 'axios';
 
 const api = axios.create({
   // baseURL: 'https://backend-bmp-internal-system.vercel.app/api',
-  baseURL: 'https://backend-mpm-accounting-system.vercel.app/api',
-  // baseURL: 'https://backend-bmp-internal-system.vercel.app/api',
+  // baseURL: 'https://backend-mpm-accounting-system.vercel.app/api',
+  baseURL: 'https://backend-berlianmandiriperkasa.vercel.app/api/api/web',
 
   headers: {
     'Content-Type': 'application/json',
