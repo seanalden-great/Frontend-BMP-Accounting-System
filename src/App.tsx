@@ -419,6 +419,7 @@ import PayrollPage from "./pages/PayrollPage";
 import PrintPurchaseQuotationPage from "./pages/PrintPurchaseQuotationPage";
 import PrintSaleQuotationPage from "./pages/PrintSaleQuotationPage";
 import PrintDeliveryNotePage from "./pages/PrintDeliveryNotePage";
+import AuditLogPage from "./pages/AuditLogPage";
 
 // TODO: Uncomment setelah halaman Activity Log selesai dibuat
 // import AuditLogPage from "./pages/AuditLogPage";
@@ -521,7 +522,7 @@ export default function App() {
                 />
 
                 {/* Activity Log (Aktifkan setelah AuditLogPage dibuat) */}
-                {/* <Route path="audit-logs" element={<AuditLogPage />} /> */}
+                <Route path="audit-logs" element={<AuditLogPage />} />
 
                 {/* Pengaturan, Profil & Bantuan */}
                 <Route path="settings" element={<SettingPage />} />
