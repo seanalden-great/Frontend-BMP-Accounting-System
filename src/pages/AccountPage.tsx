@@ -1016,6 +1016,773 @@
 // }
 
 // src/pages/AccountPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   Book,
+//   Printer,
+//   Plus,
+//   Search,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   CheckCircle,
+//   AlertCircle,
+// } from "lucide-react";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type AccountRow = {
+//   code: string;
+//   name: string;
+//   isHeader: boolean;
+//   pos: "D" | "K" | "-";
+//   level: number;
+//   debit: number | null;
+//   kredit: number | null;
+//   sisa: number;
+// };
+
+// type FormState = {
+//   code: string;
+//   name: string;
+//   isHeader: boolean;
+//   pos: "D" | "K" | "-";
+//   level: number;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// export default function AccountPage() {
+//   const { locale, t } = useLanguage();
+//   const [accounts, setAccounts] = useState<AccountRow[]>([]);
+//   const [grandTotalDebit, setGrandTotalDebit] = useState(0);
+//   const [grandTotalKredit, setGrandTotalKredit] = useState(0);
+//   const [loading, setLoading] = useState(true);
+//   const [searchQuery, setSearchQuery] = useState("");
+
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     message: string;
+//   } | null>(null);
+
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [saving, setSaving] = useState(false);
+//   const [form, setForm] = useState<FormState>({
+//     code: "",
+//     name: "",
+//     isHeader: false,
+//     pos: "-",
+//     level: 0,
+//   });
+
+//   const getAuthHeaders = (): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   };
+
+//   const fetchAccounts = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await fetch(`${API_BASE}/accounts`, {
+//         headers: getAuthHeaders(),
+//       });
+//       if (!res.ok) throw new Error(t("account.errFetch"));
+//       const json = await res.json();
+//       setAccounts(json.data || []);
+//       setGrandTotalDebit(Number(json.grandTotalDebit || 0));
+//       setGrandTotalKredit(Number(json.grandTotalKredit || 0));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         message: err instanceof Error ? err.message : t("account.errGeneral"),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, [t]);
+
+//   useEffect(() => {
+//     fetchAccounts();
+//   }, [fetchAccounts]);
+
+//   const openCreateModal = () => {
+//     setForm({ code: "", name: "", isHeader: false, pos: "-", level: 0 });
+//     setModalMode("create");
+//   };
+
+//   const openEditModal = (acc: AccountRow) => {
+//     setForm({
+//       code: acc.code,
+//       name: acc.name,
+//       isHeader: Boolean(acc.isHeader),
+//       pos: acc.pos,
+//       level: acc.level,
+//     });
+//     setModalMode("edit");
+//   };
+
+//   const closeModal = () => {
+//     setModalMode(null);
+//   };
+
+//   const handleSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSaving(true);
+//     setFeedback(null);
+
+//     try {
+//       const isEdit = modalMode === "edit";
+//       const url = isEdit
+//         ? `${API_BASE}/accounts/${encodeURIComponent(form.code)}`
+//         : `${API_BASE}/accounts`;
+
+//       const res = await fetch(url, {
+//         method: isEdit ? "PUT" : "POST",
+//         headers: getAuthHeaders(),
+//         body: JSON.stringify({
+//           code: form.code.trim(),
+//           name: form.name.trim(),
+//           isHeader: form.isHeader,
+//           pos: form.pos,
+//           level: Number(form.level),
+//         }),
+//       });
+
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || json.message || t("account.errSave"));
+//       }
+
+//       setFeedback({
+//         type: "success",
+//         message:
+//           json.message ||
+//           (isEdit ? t("account.successUpdate") : t("account.successCreate")),
+//       });
+//       closeModal();
+//       await fetchAccounts();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         message: err instanceof Error ? err.message : t("account.errSave"),
+//       });
+//     } finally {
+//       setSaving(false);
+//     }
+//   };
+
+//   const handleDelete = async (acc: AccountRow) => {
+//     const confirmed = window.confirm(
+//       t("account.confirmDelete", { code: acc.code, name: acc.name })
+//     );
+//     if (!confirmed) return;
+
+//     setFeedback(null);
+//     try {
+//       const res = await fetch(
+//         `${API_BASE}/accounts/${encodeURIComponent(acc.code)}`,
+//         {
+//           method: "DELETE",
+//           headers: getAuthHeaders(),
+//         }
+//       );
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || json.message || t("account.errDelete"));
+//       }
+
+//       setFeedback({
+//         type: "success",
+//         message: json.message || t("account.successDelete"),
+//       });
+//       await fetchAccounts();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         message: err instanceof Error ? err.message : t("account.errDelete"),
+//       });
+//     }
+//   };
+
+//   // --- EKSPOR EXCEL (.xls) & CETAK PDF / LAYAR ---
+//   const buildExportHtml = (type: "internal" | "pajak", forPrint: boolean) => {
+//     const reportName =
+//       type === "pajak"
+//         ? "CHART OF ACCOUNTS (PAJAK)"
+//         : "CHART OF ACCOUNTS (INTERNAL)";
+//     const isBalanced =
+//       Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
+//     const statusText = isBalanced
+//       ? t("account.balanced")
+//       : t("account.unbalanced");
+//     const statusColor = isBalanced ? "#10b981" : "#ef4444";
+
+//     const rowsHtml = accounts
+//       .map((acc) => {
+//         const fw = acc.isHeader ? "font-weight:bold;" : "font-weight:normal;";
+//         const indent = `${acc.level * 15}px`;
+//         const debit = acc.debit && acc.debit > 0 ? formatRp(acc.debit) : "";
+//         const kredit = acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : "";
+//         const balColor = acc.sisa < 0 ? "#dc2626" : "#1d4ed8";
+//         let balStr = "";
+//         if (acc.sisa > 0) balStr = formatRp(acc.sisa);
+//         else if (acc.sisa < 0) balStr = `(${formatRp(Math.abs(acc.sisa))})`;
+
+//         return `<tr>
+//           <td style="padding:6px; text-align:center; ${fw}">${acc.code}</td>
+//           <td style="padding:6px; padding-left:${indent}; ${fw}">${acc.name}</td>
+//           <td style="padding:6px; text-align:center;">${acc.pos}</td>
+//           <td style="padding:6px; text-align:right;">${debit}</td>
+//           <td style="padding:6px; text-align:right;">${kredit}</td>
+//           <td style="padding:6px; text-align:right; font-weight:bold; color:${balColor};">${balStr}</td>
+//         </tr>`;
+//       })
+//       .join("");
+
+//     return `<!DOCTYPE html>
+// <html lang="${locale}" ${!forPrint ? 'xmlns:x="urn:schemas-microsoft-com:office:excel"' : ""}>
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>Cetak Chart of Accounts</title>
+//   <style>
+//     body { font-family: Arial, sans-serif; padding: 20px; font-size: 12px; }
+//     .header { text-align: center; margin-bottom: 20px; }
+//     .title { font-size: 18px; font-weight: bold; }
+//     .subtitle { font-size: 14px; font-weight: bold; margin-top: 4px; }
+//     table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+//     th, td { border: 1px solid #333; padding: 6px; }
+//     th { background-color: #f1f5f9; text-align: center; font-weight: bold; }
+//     .grand-total { background-color: #1e293b; color: white; font-weight: bold; }
+//     @media print { .no-print { display: none; } }
+//   </style>
+// </head>
+// <body ${forPrint ? 'onload="window.print()"' : ""}>
+//   ${forPrint ? '<button class="no-print" onclick="window.print()" style="padding:8px 14px; margin-bottom:16px; cursor:pointer;">🖨️ Cetak Dokumen</button>' : ""}
+//   <div class="header">
+//     <div class="title">PT. MEKATATA PERKASA MAKMUR</div>
+//     <div class="subtitle">${reportName}</div>
+//   </div>
+//   <table>
+//     <thead>
+//       <tr>
+//         <th rowspan="2" style="width:80px;">${t("account.colCoa")}</th>
+//         <th rowspan="2">${t("account.colName")}</th>
+//         <th rowspan="2" style="width:50px;">${t("account.colPos")}</th>
+//         <th colspan="2">${t("account.colBalance")}</th>
+//         <th rowspan="2" style="width:130px;">${t("account.colRemaining")}</th>
+//       </tr>
+//       <tr>
+//         <th style="width:120px;">D</th>
+//         <th style="width:120px;">K</th>
+//       </tr>
+//     </thead>
+//     <tbody>${rowsHtml}</tbody>
+//     <tfoot>
+//       <tr class="grand-total">
+//         <td colspan="3" style="text-align:right;">${t("account.totalTrialBalance")}</td>
+//         <td style="text-align:right;">${formatRp(grandTotalDebit)}</td>
+//         <td style="text-align:right;">${formatRp(grandTotalKredit)}</td>
+//         <td style="text-align:center; color:${statusColor};">${statusText}</td>
+//       </tr>
+//     </tfoot>
+//   </table>
+// </body>
+// </html>`;
+//   };
+
+//   const handleExportExcel = (type: "internal" | "pajak") => {
+//     const html = buildExportHtml(type, false);
+//     const blob = new Blob([html], {
+//       type: "application/vnd.ms-excel;charset=utf-8;",
+//     });
+//     const url = URL.createObjectURL(blob);
+//     const a = document.createElement("a");
+//     a.href = url;
+//     a.download = `CoA_${type}.xls`;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   };
+
+//   const handleExportPrint = (type: "internal" | "pajak") => {
+//     const html = buildExportHtml(type, true);
+//     const win = window.open("", "_blank");
+//     if (win) {
+//       win.document.open();
+//       win.document.write(html);
+//       win.document.close();
+//     }
+//   };
+
+//   const filteredAccounts = accounts.filter((acc) => {
+//     const q = searchQuery.trim().toLowerCase();
+//     if (!q) return true;
+//     return `${acc.code} ${acc.name}`.toLowerCase().includes(q);
+//   });
+
+//   const isBalanced =
+//     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
+//   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
+
+//   return (
+//     <div className="space-y-6 pb-10 relative text-slate-800">
+//       {/* NOTIFIKASI FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border font-medium shadow-sm flex items-center justify-between ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <div className="flex items-center gap-2 text-sm">
+//             {feedback.type === "success" ? (
+//               <CheckCircle className="w-5 h-5" />
+//             ) : (
+//               <AlertCircle className="w-5 h-5" />
+//             )}
+//             <span>{feedback.message}</span>
+//           </div>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <Book className="w-7 h-7 text-blue-600" /> {t("account.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("account.subtitle")}</p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* Dropdown Ekspor Laporan CoA */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> {t("account.exportBtn")}
+//             </button>
+//             <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
+//               <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-xs text-slate-500 uppercase">
+//                 {t("expense.internalReport")}
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportExcel("internal")}
+//                 className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 {t("product.downloadXls")}
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportPrint("internal")}
+//                 className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b border-slate-200"
+//               >
+//                 {t("expense.printPdf")}
+//               </button>
+
+//               <div className="px-3 py-2 bg-purple-50 border-b border-slate-200 font-bold text-xs text-purple-600 uppercase">
+//                 {t("expense.taxReport")}
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportExcel("pajak")}
+//                 className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 {t("product.downloadXls")}
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportPrint("pajak")}
+//                 className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 {t("expense.printPdf")}
+//               </button>
+//             </div>
+//           </div>
+
+//           {/* Tombol Tambah Akun */}
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold shadow-sm transition-colors flex items-center gap-2 text-sm"
+//           >
+//             <Plus className="w-4 h-4" /> {t("account.addBtn")}
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* TABEL COA */}
+//       <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-300 overflow-x-auto">
+//         <div className="mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+//           <div className="text-center sm:text-left">
+//             <h2 className="text-xl font-bold text-slate-800">
+//               PT. MEKATATA PERKASA MAKMUR
+//             </h2>
+//             <p className="text-lg font-semibold mt-1 text-slate-700">
+//               {t("account.tableSubtitle")}
+//             </p>
+//           </div>
+
+//           {/* Pencarian Cepat */}
+//           <div className="relative w-full sm:w-72">
+//             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+//               <Search className="w-4 h-4" />
+//             </div>
+//             <input
+//               type="text"
+//               value={searchQuery}
+//               onChange={(e) => setSearchQuery(e.target.value)}
+//               placeholder={t("account.searchPlaceholder")}
+//               className="w-full pl-9 pr-8 py-2 border border-slate-300 bg-slate-50 text-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+//             />
+//             {searchQuery && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearchQuery("")}
+//                 className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </div>
+
+//         <table className="w-full text-sm border-collapse border border-slate-400 min-w-[900px]">
+//           <thead className="bg-slate-200 text-slate-800">
+//             <tr>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 p-2 text-center w-24"
+//               >
+//                 {t("account.colCoa")}
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 p-2 text-center"
+//               >
+//                 {t("account.colName")}
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 p-2 text-center w-16"
+//               >
+//                 {t("account.colPos")}
+//               </th>
+//               <th
+//                 colSpan={2}
+//                 className="border border-slate-400 p-2 text-center"
+//               >
+//                 {t("account.colBalance")}
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 p-2 text-center w-40"
+//               >
+//                 {t("account.colRemaining")}
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 p-2 text-center w-24"
+//               >
+//                 {t("account.colAction")}
+//               </th>
+//             </tr>
+//             <tr>
+//               <th className="border border-slate-400 p-2 text-center w-36 bg-slate-100">
+//                 D
+//               </th>
+//               <th className="border border-slate-400 p-2 text-center w-36 bg-slate-100">
+//                 K
+//               </th>
+//             </tr>
+//           </thead>
+
+//           <tbody className="text-slate-800 bg-white">
+//             {loading ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 font-medium animate-pulse"
+//                 >
+//                   {t("account.loading")}
+//                 </td>
+//               </tr>
+//             ) : filteredAccounts.length > 0 ? (
+//               filteredAccounts.map((acc) => (
+//                 <tr
+//                   key={acc.code}
+//                   className="hover:bg-slate-50 transition-colors"
+//                 >
+//                   <td
+//                     className={`border border-slate-400 p-2 ${
+//                       acc.isHeader ? "font-bold" : ""
+//                     }`}
+//                   >
+//                     {acc.code}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 p-2 ${
+//                       acc.isHeader ? "font-bold text-slate-900" : ""
+//                     }`}
+//                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+//                   >
+//                     {acc.name}
+//                   </td>
+//                   <td className="border border-slate-400 p-2 text-center font-medium">
+//                     {acc.pos}
+//                   </td>
+//                   <td className="border border-slate-400 p-2 text-right font-medium text-slate-700">
+//                     {acc.debit && acc.debit > 0 ? formatRp(acc.debit) : ""}
+//                   </td>
+//                   <td className="border border-slate-400 p-2 text-right font-medium text-slate-700">
+//                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 p-2 text-right ${
+//                       acc.sisa > 0
+//                         ? "font-black text-blue-700"
+//                         : acc.sisa < 0
+//                         ? "font-black text-red-600"
+//                         : "font-bold text-slate-500"
+//                     }`}
+//                   >
+//                     {acc.sisa > 0
+//                       ? formatRp(acc.sisa)
+//                       : acc.sisa < 0
+//                       ? `(${formatRp(Math.abs(acc.sisa))})`
+//                       : "-"}
+//                   </td>
+//                   <td className="border border-slate-400 p-2 text-center">
+//                     <div className="flex items-center justify-center gap-2">
+//                       <button
+//                         type="button"
+//                         onClick={() => openEditModal(acc)}
+//                         title={t("account.editTitle")}
+//                         className="text-blue-600 hover:bg-blue-100 p-2 rounded-lg transition-colors border border-transparent hover:border-blue-200 shadow-sm"
+//                       >
+//                         <Edit className="w-4 h-4" />
+//                       </button>
+//                       <button
+//                         type="button"
+//                         onClick={() => handleDelete(acc)}
+//                         title={t("account.deleteTitle")}
+//                         className="text-red-500 hover:bg-red-100 p-2 rounded-lg transition-colors border border-transparent hover:border-red-200 shadow-sm"
+//                       >
+//                         <Trash2 className="w-4 h-4" />
+//                       </button>
+//                     </div>
+//                   </td>
+//                 </tr>
+//               ))
+//             ) : (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 font-medium"
+//                 >
+//                   {accounts.length === 0
+//                     ? t("account.empty")
+//                     : t("account.notFound")}
+//                 </td>
+//               </tr>
+//             )}
+//           </tbody>
+
+//           {/* BARIS TOTAL NERACA SALDO */}
+//           {accounts.length > 0 && (
+//             <tfoot className="bg-slate-800 text-white font-bold border-t-4 border-slate-600">
+//               <tr>
+//                 <td
+//                   colSpan={3}
+//                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
+//                 >
+//                   {t("account.totalTrialBalance")}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalDebit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalKredit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-center">
+//                   {isBalanced ? (
+//                     <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold tracking-wide shadow-sm">
+//                       {t("account.balanced")}
+//                     </span>
+//                   ) : (
+//                     <span
+//                       className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold shadow-sm"
+//                       title={t("account.diffTooltip", {
+//                         amount: formatRp(selisih),
+//                       })}
+//                     >
+//                       {t("account.unbalanced")}
+//                     </span>
+//                   )}
+//                 </td>
+//                 <td className="border border-slate-600 p-3"></td>
+//               </tr>
+//             </tfoot>
+//           )}
+//         </table>
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT AKUN */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={closeModal}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-blue-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-lg font-bold text-slate-800">
+//                 {modalMode === "edit"
+//                   ? t("account.modalEditTitle")
+//                   : t("account.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={closeModal}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form
+//               onSubmit={handleSubmit}
+//               className="p-6 overflow-y-auto space-y-5"
+//             >
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("account.codeLabel")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   readOnly={modalMode === "edit"}
+//                   value={form.code}
+//                   onChange={(e) => setForm({ ...form, code: e.target.value })}
+//                   placeholder={t("account.codePlaceholder")}
+//                   className="w-full border border-slate-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-800 bg-slate-50 read-only:bg-slate-200 read-only:text-slate-500 read-only:cursor-not-allowed"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("account.nameLabel")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={form.name}
+//                   onChange={(e) => setForm({ ...form, name: e.target.value })}
+//                   placeholder={t("account.namePlaceholder")}
+//                   className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-800"
+//                 />
+//               </div>
+
+//               <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
+//                 <input
+//                   type="checkbox"
+//                   id="inputIsHeader"
+//                   checked={form.isHeader}
+//                   onChange={(e) =>
+//                     setForm({ ...form, isHeader: e.target.checked })
+//                   }
+//                   className="w-5 h-5 text-blue-600 bg-white border-gray-300 rounded cursor-pointer focus:ring-blue-500"
+//                 />
+//                 <label
+//                   htmlFor="inputIsHeader"
+//                   className="text-sm font-bold text-slate-700 cursor-pointer"
+//                 >
+//                   {t("account.isHeaderLabel")}
+//                 </label>
+//               </div>
+
+//               <div className="grid grid-cols-2 gap-5">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("account.posLabel")}
+//                   </label>
+//                   <select
+//                     value={form.pos}
+//                     onChange={(e) =>
+//                       setForm({
+//                         ...form,
+//                         pos: e.target.value as "D" | "K" | "-",
+//                       })
+//                     }
+//                     className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700"
+//                   >
+//                     <option value="-">{t("expense.posNeutral")}</option>
+//                     <option value="D">{t("expense.posDebit")}</option>
+//                     <option value="K">{t("expense.posCredit")}</option>
+//                   </select>
+//                 </div>
+
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("account.levelLabel")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={form.level}
+//                     onChange={(e) =>
+//                       setForm({ ...form, level: Number(e.target.value) })
+//                     }
+//                     className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-center text-slate-700"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="pt-5 flex justify-end gap-3 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={closeModal}
+//                   className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("expense.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={saving}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />
+//                   {saving ? t("expense.saving") : t("account.saveBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/AccountPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   Book,
@@ -1026,10 +1793,8 @@ import {
   Edit,
   Trash2,
   Save,
-  CheckCircle,
-  AlertCircle,
 } from "lucide-react";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api, { extractApiError } from "../lib/api";
 
 type AccountRow = {
   code: string;
@@ -1042,414 +1807,306 @@ type AccountRow = {
   sisa: number;
 };
 
-type FormState = {
-  code: string;
-  name: string;
-  isHeader: boolean;
-  pos: "D" | "K" | "-";
-  level: number;
+type ExportPrintPayload = {
+  reportName: string;
+  accounts: AccountRow[];
+  grandTotalDebit: number;
+  grandTotalKredit: number;
 };
-
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
 export default function AccountPage() {
-  const { locale, t } = useLanguage();
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [grandTotalDebit, setGrandTotalDebit] = useState(0);
   const [grandTotalKredit, setGrandTotalKredit] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
-
-  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<FormState>({
-    code: "",
-    name: "",
-    isHeader: false,
-    pos: "-",
-    level: 0,
+  const [permissions, setPermissions] = useState({
+    can_create: true,
+    can_update: true,
+    can_delete: true,
   });
 
-  const getAuthHeaders = (): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
+  const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
+
+  // Modal Create / Edit
+  const [showModal, setShowModal] = useState(false);
+  const [editingCode, setEditingCode] = useState<string | null>(null);
+  const [formCode, setFormCode] = useState("");
+  const [formName, setFormName] = useState("");
+  const [formIsHeader, setFormIsHeader] = useState(false);
+  const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
+  const [formLevel, setFormLevel] = useState<number>(0);
+
+  // Print Preview Overlay (Pengganti export_print.blade.php)
+  const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/accounts`, {
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) throw new Error(t("account.errFetch"));
-      const json = await res.json();
-      setAccounts(json.data || []);
-      setGrandTotalDebit(Number(json.grandTotalDebit || 0));
-      setGrandTotalKredit(Number(json.grandTotalKredit || 0));
+      const res = await api.get("/accounts");
+      const d = res.data?.data;
+      setAccounts(d?.accounts ?? []);
+      setGrandTotalDebit(Number(d?.grandTotalDebit ?? 0));
+      setGrandTotalKredit(Number(d?.grandTotalKredit ?? 0));
+      if (d?.permissions) setPermissions(d.permissions);
     } catch (err) {
       setFeedback({
         type: "error",
-        message: err instanceof Error ? err.message : t("account.errGeneral"),
+        msg: extractApiError(err, "Gagal memuat data Chart of Accounts."),
       });
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, []);
 
   useEffect(() => {
     fetchAccounts();
   }, [fetchAccounts]);
 
   const openCreateModal = () => {
-    setForm({ code: "", name: "", isHeader: false, pos: "-", level: 0 });
-    setModalMode("create");
+    setEditingCode(null);
+    setFormCode("");
+    setFormName("");
+    setFormIsHeader(false);
+    setFormPos("-");
+    setFormLevel(0);
+    setShowModal(true);
   };
 
   const openEditModal = (acc: AccountRow) => {
-    setForm({
-      code: acc.code,
-      name: acc.name,
-      isHeader: Boolean(acc.isHeader),
-      pos: acc.pos,
-      level: acc.level,
-    });
-    setModalMode("edit");
+    setEditingCode(acc.code);
+    setFormCode(acc.code);
+    setFormName(acc.name);
+    setFormIsHeader(Boolean(acc.isHeader));
+    setFormPos(acc.pos);
+    setFormLevel(acc.level);
+    setShowModal(true);
   };
 
-  const closeModal = () => {
-    setModalMode(null);
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setSubmitting(true);
     setFeedback(null);
 
     try {
-      const isEdit = modalMode === "edit";
-      const url = isEdit
-        ? `${API_BASE}/accounts/${encodeURIComponent(form.code)}`
-        : `${API_BASE}/accounts`;
-
-      const res = await fetch(url, {
-        method: isEdit ? "PUT" : "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          code: form.code.trim(),
-          name: form.name.trim(),
-          isHeader: form.isHeader,
-          pos: form.pos,
-          level: Number(form.level),
-        }),
-      });
-
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || json.message || t("account.errSave"));
-      }
+      const res = editingCode
+        ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+            name: formName.trim(),
+            is_header: formIsHeader,
+            normal_balance: formPos,
+            level: formLevel,
+          })
+        : await api.post("/accounts", {
+            code: formCode.trim(),
+            name: formName.trim(),
+            is_header: formIsHeader,
+            normal_balance: formPos,
+            level: formLevel,
+          });
 
       setFeedback({
         type: "success",
-        message:
-          json.message ||
-          (isEdit ? t("account.successUpdate") : t("account.successCreate")),
+        msg: res.data?.message || "Akun berhasil disimpan.",
       });
-      closeModal();
+      setShowModal(false);
       await fetchAccounts();
     } catch (err) {
       setFeedback({
         type: "error",
-        message: err instanceof Error ? err.message : t("account.errSave"),
+        msg: extractApiError(err, "Gagal menyimpan akun CoA."),
       });
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
   const handleDelete = async (acc: AccountRow) => {
     const confirmed = window.confirm(
-      t("account.confirmDelete", { code: acc.code, name: acc.name })
+      `Hapus Akun [${acc.code}] ${acc.name} secara permanen?\nPastikan belum ada transaksi Buku Besar yang menggunakan akun ini.`
     );
     if (!confirmed) return;
 
     setFeedback(null);
     try {
-      const res = await fetch(
-        `${API_BASE}/accounts/${encodeURIComponent(acc.code)}`,
-        {
-          method: "DELETE",
-          headers: getAuthHeaders(),
-        }
+      const res = await api.delete(
+        `/accounts/${encodeURIComponent(acc.code)}`
       );
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || json.message || t("account.errDelete"));
-      }
-
       setFeedback({
         type: "success",
-        message: json.message || t("account.successDelete"),
+        msg: res.data?.message || "Akun berhasil dihapus.",
       });
       await fetchAccounts();
     } catch (err) {
       setFeedback({
         type: "error",
-        message: err instanceof Error ? err.message : t("account.errDelete"),
+        msg: extractApiError(err, "Gagal menghapus akun CoA."),
       });
     }
   };
 
-  // --- EKSPOR EXCEL (.xls) & CETAK PDF / LAYAR ---
-  const buildExportHtml = (type: "internal" | "pajak", forPrint: boolean) => {
-    const reportName =
-      type === "pajak"
-        ? "CHART OF ACCOUNTS (PAJAK)"
-        : "CHART OF ACCOUNTS (INTERNAL)";
-    const isBalanced =
-      Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
-    const statusText = isBalanced
-      ? t("account.balanced")
-      : t("account.unbalanced");
-    const statusColor = isBalanced ? "#10b981" : "#ef4444";
-
-    const rowsHtml = accounts
-      .map((acc) => {
-        const fw = acc.isHeader ? "font-weight:bold;" : "font-weight:normal;";
-        const indent = `${acc.level * 15}px`;
-        const debit = acc.debit && acc.debit > 0 ? formatRp(acc.debit) : "";
-        const kredit = acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : "";
-        const balColor = acc.sisa < 0 ? "#dc2626" : "#1d4ed8";
-        let balStr = "";
-        if (acc.sisa > 0) balStr = formatRp(acc.sisa);
-        else if (acc.sisa < 0) balStr = `(${formatRp(Math.abs(acc.sisa))})`;
-
-        return `<tr>
-          <td style="padding:6px; text-align:center; ${fw}">${acc.code}</td>
-          <td style="padding:6px; padding-left:${indent}; ${fw}">${acc.name}</td>
-          <td style="padding:6px; text-align:center;">${acc.pos}</td>
-          <td style="padding:6px; text-align:right;">${debit}</td>
-          <td style="padding:6px; text-align:right;">${kredit}</td>
-          <td style="padding:6px; text-align:right; font-weight:bold; color:${balColor};">${balStr}</td>
-        </tr>`;
-      })
-      .join("");
-
-    return `<!DOCTYPE html>
-<html lang="${locale}" ${!forPrint ? 'xmlns:x="urn:schemas-microsoft-com:office:excel"' : ""}>
-<head>
-  <meta charset="UTF-8" />
-  <title>Cetak Chart of Accounts</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 20px; font-size: 12px; }
-    .header { text-align: center; margin-bottom: 20px; }
-    .title { font-size: 18px; font-weight: bold; }
-    .subtitle { font-size: 14px; font-weight: bold; margin-top: 4px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th, td { border: 1px solid #333; padding: 6px; }
-    th { background-color: #f1f5f9; text-align: center; font-weight: bold; }
-    .grand-total { background-color: #1e293b; color: white; font-weight: bold; }
-    @media print { .no-print { display: none; } }
-  </style>
-</head>
-<body ${forPrint ? 'onload="window.print()"' : ""}>
-  ${forPrint ? '<button class="no-print" onclick="window.print()" style="padding:8px 14px; margin-bottom:16px; cursor:pointer;">🖨️ Cetak Dokumen</button>' : ""}
-  <div class="header">
-    <div class="title">PT. MEKATATA PERKASA MAKMUR</div>
-    <div class="subtitle">${reportName}</div>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th rowspan="2" style="width:80px;">${t("account.colCoa")}</th>
-        <th rowspan="2">${t("account.colName")}</th>
-        <th rowspan="2" style="width:50px;">${t("account.colPos")}</th>
-        <th colspan="2">${t("account.colBalance")}</th>
-        <th rowspan="2" style="width:130px;">${t("account.colRemaining")}</th>
-      </tr>
-      <tr>
-        <th style="width:120px;">D</th>
-        <th style="width:120px;">K</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml}</tbody>
-    <tfoot>
-      <tr class="grand-total">
-        <td colspan="3" style="text-align:right;">${t("account.totalTrialBalance")}</td>
-        <td style="text-align:right;">${formatRp(grandTotalDebit)}</td>
-        <td style="text-align:right;">${formatRp(grandTotalKredit)}</td>
-        <td style="text-align:center; color:${statusColor};">${statusText}</td>
-      </tr>
-    </tfoot>
-  </table>
-</body>
-</html>`;
-  };
-
-  const handleExportExcel = (type: "internal" | "pajak") => {
-    const html = buildExportHtml(type, false);
-    const blob = new Blob([html], {
-      type: "application/vnd.ms-excel;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CoA_${type}.xls`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportPrint = (type: "internal" | "pajak") => {
-    const html = buildExportHtml(type, true);
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
+  const handleExport = async (
+    type: "internal" | "pajak",
+    format: "csv" | "pdf"
+  ) => {
+    setFeedback(null);
+    try {
+      if (format === "csv") {
+        const res = await api.get("/accounts/export", {
+          params: { type, format: "csv" },
+          responseType: "blob",
+        });
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `CoA_${type}.xls`;
+        a.click();
+      } else {
+        const res = await api.get("/accounts/export", {
+          params: { type, format: "json" },
+        });
+        if (res.data?.data) {
+          setPrintData(res.data.data);
+        }
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal mengekspor laporan CoA."),
+      });
     }
   };
 
-  const filteredAccounts = accounts.filter((acc) => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return true;
-    return `${acc.code} ${acc.name}`.toLowerCase().includes(q);
-  });
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredAccounts = normalizedQuery
+    ? accounts.filter((acc) =>
+        `${acc.code} ${acc.name}`.toLowerCase().includes(normalizedQuery)
+      )
+    : accounts;
 
   const isBalanced =
     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
 
   return (
-    <div className="space-y-6 pb-10 relative text-slate-800">
-      {/* NOTIFIKASI FEEDBACK */}
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+      {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border font-medium shadow-sm flex items-center justify-between ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
             feedback.type === "success"
               ? "bg-green-100 border-green-400 text-green-800"
               : "bg-red-100 border-red-400 text-red-800"
           }`}
         >
-          <div className="flex items-center gap-2 text-sm">
-            {feedback.type === "success" ? (
-              <CheckCircle className="w-5 h-5" />
-            ) : (
-              <AlertCircle className="w-5 h-5" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="p-1 hover:opacity-70"
-          >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}>
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <Book className="w-7 h-7 text-blue-600" /> {t("account.title")}
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" /> Chart
+            of Accounts
           </h1>
-          <p className="text-slate-500 mt-1">{t("account.subtitle")}</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Kelola master data akun keuangan
+          </p>
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          {/* Dropdown Ekspor Laporan CoA */}
+          {/* DROPDOWN EKSPOR */}
           <div className="relative group z-20">
             <button
               type="button"
-              className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
             >
-              <Printer className="w-4 h-4" /> {t("account.exportBtn")}
+              <Printer className="w-4 h-4" /> Ekspor Laporan CoA
             </button>
-            <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
-              <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-xs text-slate-500 uppercase">
-                {t("expense.internalReport")}
-              </div>
-              <button
-                type="button"
-                onClick={() => handleExportExcel("internal")}
-                className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                {t("product.downloadXls")}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportPrint("internal")}
-                className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b border-slate-200"
-              >
-                {t("expense.printPdf")}
-              </button>
+            <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+                  Lap. Internal (Asli)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExport("internal", "csv")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                >
+                  Unduh Excel (XLS)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport("internal", "pdf")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+                >
+                  Cetak PDF / Layar
+                </button>
 
-              <div className="px-3 py-2 bg-purple-50 border-b border-slate-200 font-bold text-xs text-purple-600 uppercase">
-                {t("expense.taxReport")}
+                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+                  Lap. Pajak (Tax)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExport("pajak", "csv")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                >
+                  Unduh Excel (XLS)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport("pajak", "pdf")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                >
+                  Cetak PDF / Layar
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleExportExcel("pajak")}
-                className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                {t("product.downloadXls")}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportPrint("pajak")}
-                className="w-full text-left block px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                {t("expense.printPdf")}
-              </button>
             </div>
           </div>
 
-          {/* Tombol Tambah Akun */}
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold shadow-sm transition-colors flex items-center gap-2 text-sm"
-          >
-            <Plus className="w-4 h-4" /> {t("account.addBtn")}
-          </button>
+          {permissions.can_create && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+            >
+              <Plus className="w-4 h-4" /> Tambah Akun
+            </button>
+          )}
         </div>
       </div>
 
       {/* TABEL COA */}
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-300 overflow-x-auto">
+      <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden">
         <div className="mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
           <div className="text-center sm:text-left">
-            <h2 className="text-xl font-bold text-slate-800">
-              PT. MEKATATA PERKASA MAKMUR
+            <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+              PT. BERLIAN MANDIRI PERKASA
             </h2>
-            <p className="text-lg font-semibold mt-1 text-slate-700">
-              {t("account.tableSubtitle")}
+            <p className="text-lg font-semibold mt-1 text-slate-700 dark:text-slate-300">
+              Chart of Account
             </p>
           </div>
 
-          {/* Pencarian Cepat */}
+          {/* PENCARIAN CEPAT */}
           <div className="relative w-full sm:w-72">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-              <Search className="w-4 h-4" />
-            </div>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("account.searchPlaceholder")}
-              className="w-full pl-9 pr-8 py-2 border border-slate-300 bg-slate-50 text-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Cari kode atau nama akun..."
+              className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
             />
             {searchQuery && (
               <button
@@ -1463,103 +2120,127 @@ export default function AccountPage() {
           </div>
         </div>
 
-        <table className="w-full text-sm border-collapse border border-slate-400 min-w-[900px]">
-          <thead className="bg-slate-200 text-slate-800">
+        <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[900px]">
+          <thead className="bg-slate-200 dark:bg-slate-700/50 text-slate-800 dark:text-slate-200">
             <tr>
               <th
                 rowSpan={2}
-                className="border border-slate-400 p-2 text-center w-24"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
               >
-                {t("account.colCoa")}
+                CoA
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 p-2 text-center"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center"
               >
-                {t("account.colName")}
+                Nama Account
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 p-2 text-center w-16"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-16"
               >
-                {t("account.colPos")}
+                Pos
               </th>
               <th
                 colSpan={2}
-                className="border border-slate-400 p-2 text-center"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center"
               >
-                {t("account.colBalance")}
+                Saldo
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 p-2 text-center w-40"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-40"
               >
-                {t("account.colRemaining")}
+                SISA SALDO
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 p-2 text-center w-24"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
               >
-                {t("account.colAction")}
+                Aksi
               </th>
             </tr>
             <tr>
-              <th className="border border-slate-400 p-2 text-center w-36 bg-slate-100">
+              <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-36 bg-slate-100 dark:bg-slate-700">
                 D
               </th>
-              <th className="border border-slate-400 p-2 text-center w-36 bg-slate-100">
+              <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-36 bg-slate-100 dark:bg-slate-700">
                 K
               </th>
             </tr>
           </thead>
-
-          <tbody className="text-slate-800 bg-white">
+          <tbody>
             {loading ? (
+              Array.from({ length: 8 }).map((_, i) => (
+                <tr key={i} className="animate-pulse">
+                  {Array.from({ length: 7 }).map((__, c) => (
+                    <td
+                      key={c}
+                      className="border border-slate-300 dark:border-slate-600 p-2.5"
+                    >
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : accounts.length === 0 ? (
               <tr>
                 <td
                   colSpan={7}
-                  className="text-center p-8 text-slate-500 font-medium animate-pulse"
+                  className="text-center p-8 text-slate-500 font-medium"
                 >
-                  {t("account.loading")}
+                  Belum ada data akun. Silakan tambah data.
                 </td>
               </tr>
-            ) : filteredAccounts.length > 0 ? (
+            ) : filteredAccounts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="text-center p-8 text-slate-500 font-medium"
+                >
+                  Akun tidak ditemukan untuk kata kunci &quot;{searchQuery}
+                  &quot;.
+                </td>
+              </tr>
+            ) : (
               filteredAccounts.map((acc) => (
                 <tr
                   key={acc.code}
-                  className="hover:bg-slate-50 transition-colors"
+                  className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                 >
                   <td
-                    className={`border border-slate-400 p-2 ${
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
                       acc.isHeader ? "font-bold" : ""
                     }`}
                   >
                     {acc.code}
                   </td>
                   <td
-                    className={`border border-slate-400 p-2 ${
-                      acc.isHeader ? "font-bold text-slate-900" : ""
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
+                      acc.isHeader
+                        ? "font-bold text-slate-900 dark:text-white"
+                        : ""
                     }`}
                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
                   >
                     {acc.name}
                   </td>
-                  <td className="border border-slate-400 p-2 text-center font-medium">
+                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
                     {acc.pos}
                   </td>
-                  <td className="border border-slate-400 p-2 text-right font-medium text-slate-700">
+                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
                     {acc.debit && acc.debit > 0 ? formatRp(acc.debit) : ""}
                   </td>
-                  <td className="border border-slate-400 p-2 text-right font-medium text-slate-700">
+                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
                   </td>
                   <td
-                    className={`border border-slate-400 p-2 text-right ${
+                    className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
                       acc.sisa > 0
-                        ? "font-black text-blue-700"
+                        ? "font-black text-blue-700 dark:text-blue-400"
                         : acc.sisa < 0
-                        ? "font-black text-red-600"
-                        : "font-bold text-slate-500"
+                        ? "font-black text-red-600 dark:text-red-400"
+                        : "font-bold"
                     }`}
                   >
                     {acc.sisa > 0
@@ -1568,51 +2249,44 @@ export default function AccountPage() {
                       ? `(${formatRp(Math.abs(acc.sisa))})`
                       : "-"}
                   </td>
-                  <td className="border border-slate-400 p-2 text-center">
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(acc)}
-                        title={t("account.editTitle")}
-                        className="text-blue-600 hover:bg-blue-100 p-2 rounded-lg transition-colors border border-transparent hover:border-blue-200 shadow-sm"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(acc)}
-                        title={t("account.deleteTitle")}
-                        className="text-red-500 hover:bg-red-100 p-2 rounded-lg transition-colors border border-transparent hover:border-red-200 shadow-sm"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+                    <div className="flex items-center justify-center gap-1.5">
+                      {permissions.can_update && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(acc)}
+                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg"
+                          title="Edit Akun"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
+                      {permissions.can_delete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(acc)}
+                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg"
+                          title="Hapus Akun"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
               ))
-            ) : (
-              <tr>
-                <td
-                  colSpan={7}
-                  className="text-center p-8 text-slate-500 font-medium"
-                >
-                  {accounts.length === 0
-                    ? t("account.empty")
-                    : t("account.notFound")}
-                </td>
-              </tr>
             )}
           </tbody>
 
-          {/* BARIS TOTAL NERACA SALDO */}
-          {accounts.length > 0 && (
-            <tfoot className="bg-slate-800 text-white font-bold border-t-4 border-slate-600">
+          {/* FOOTER TOTAL NERACA SALDO */}
+          {!loading && accounts.length > 0 && (
+            <tfoot className="bg-slate-800 dark:bg-slate-900 text-white font-bold border-t-4 border-slate-600">
               <tr>
                 <td
                   colSpan={3}
                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
                 >
-                  {t("account.totalTrialBalance")}
+                  TOTAL NERACA SALDO (MUTASI DETAIL)
                 </td>
                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
                   {formatRp(grandTotalDebit)}
@@ -1622,21 +2296,19 @@ export default function AccountPage() {
                 </td>
                 <td className="border border-slate-600 p-4 text-center">
                   {isBalanced ? (
-                    <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold tracking-wide shadow-sm">
-                      {t("account.balanced")}
+                    <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold">
+                      SEIMBANG (BALANCE)
                     </span>
                   ) : (
                     <span
-                      className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold shadow-sm"
-                      title={t("account.diffTooltip", {
-                        amount: formatRp(selisih),
-                      })}
+                      className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold"
+                      title={`Selisih: ${formatRp(selisih)}`}
                     >
-                      {t("account.unbalanced")}
+                      TIDAK SEIMBANG
                     </span>
                   )}
                 </td>
-                <td className="border border-slate-600 p-3"></td>
+                <td className="border border-slate-600 p-3" />
               </tr>
             </tfoot>
           )}
@@ -1644,137 +2316,274 @@ export default function AccountPage() {
       </div>
 
       {/* MODAL TAMBAH / EDIT AKUN */}
-      {modalMode && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={closeModal}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-blue-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-lg font-bold text-slate-800">
-                {modalMode === "edit"
-                  ? t("account.modalEditTitle")
-                  : t("account.modalCreateTitle")}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600">
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+                {editingCode ? "Edit Data Akun" : "Tambah Akun CoA Baru"}
               </h3>
               <button
                 type="button"
-                onClick={closeModal}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              className="p-6 overflow-y-auto space-y-5"
-            >
+            <form onSubmit={handleSave} className="p-6 space-y-5">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("account.codeLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Kode Akun (CoA)
                 </label>
                 <input
                   type="text"
                   required
-                  readOnly={modalMode === "edit"}
-                  value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  placeholder={t("account.codePlaceholder")}
-                  className="w-full border border-slate-300 rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-800 bg-slate-50 read-only:bg-slate-200 read-only:text-slate-500 read-only:cursor-not-allowed"
+                  readOnly={Boolean(editingCode)}
+                  value={formCode}
+                  onChange={(e) => setFormCode(e.target.value)}
+                  placeholder="Misal: 115"
+                  className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono ${
+                    editingCode
+                      ? "bg-slate-200 dark:bg-slate-600 text-slate-500 cursor-not-allowed"
+                      : "bg-slate-50 dark:bg-slate-700"
+                  }`}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("account.nameLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Nama Akun
                 </label>
                 <input
                   type="text"
                   required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={t("account.namePlaceholder")}
-                  className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-800"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="Misal: Bank BNI"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
                 />
               </div>
 
-              <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
+              <label className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  id="inputIsHeader"
-                  checked={form.isHeader}
-                  onChange={(e) =>
-                    setForm({ ...form, isHeader: e.target.checked })
-                  }
-                  className="w-5 h-5 text-blue-600 bg-white border-gray-300 rounded cursor-pointer focus:ring-blue-500"
+                  checked={formIsHeader}
+                  onChange={(e) => setFormIsHeader(e.target.checked)}
+                  className="w-5 h-5 text-blue-600 rounded cursor-pointer"
                 />
-                <label
-                  htmlFor="inputIsHeader"
-                  className="text-sm font-bold text-slate-700 cursor-pointer"
-                >
-                  {t("account.isHeaderLabel")}
-                </label>
-              </div>
+                <span className="text-sm font-bold">
+                  Jadikan Sebagai Akun Induk (Header)
+                </span>
+              </label>
 
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("account.posLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Pos Saldo
                   </label>
                   <select
-                    value={form.pos}
+                    value={formPos}
                     onChange={(e) =>
-                      setForm({
-                        ...form,
-                        pos: e.target.value as "D" | "K" | "-",
-                      })
+                      setFormPos(e.target.value as "-" | "D" | "K")
                     }
-                    className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
                   >
-                    <option value="-">{t("expense.posNeutral")}</option>
-                    <option value="D">{t("expense.posDebit")}</option>
-                    <option value="K">{t("expense.posCredit")}</option>
+                    <option value="-">- (Netral)</option>
+                    <option value="D">D (Debit)</option>
+                    <option value="K">K (Kredit)</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("account.levelLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Level Indentasi
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={10}
-                    value={form.level}
-                    onChange={(e) =>
-                      setForm({ ...form, level: Number(e.target.value) })
-                    }
-                    className="w-full border border-slate-300 bg-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-center text-slate-700"
+                    value={formLevel}
+                    onChange={(e) => setFormLevel(Number(e.target.value) || 0)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold text-center"
                   />
                 </div>
               </div>
 
-              <div className="pt-5 flex justify-end gap-3 border-t border-slate-100">
+              <div className="flex justify-end gap-3 border-t border-slate-100 dark:border-slate-700 pt-5">
                 <button
                   type="button"
-                  onClick={closeModal}
-                  className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+                  onClick={() => setShowModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
                 >
-                  {t("expense.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2"
                 >
-                  <Save className="w-4 h-4" />
-                  {saving ? t("expense.saving") : t("account.saveBtn")}
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting ? "Menyimpan..." : "Simpan Akun"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* PRINT PREVIEW COA (Pengganti accounts/export_print.blade.php) */}
+      {printData && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+              <span className="font-bold text-sm">{printData.reportName}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Cetak Dokumen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintData(null)}
+                  className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+              <div className="text-center mb-6">
+                <div className="text-lg font-bold">
+                  PT. BERLIAN MANDIRI PERKASA
+                </div>
+                <div className="text-sm font-bold mt-1">
+                  {printData.reportName}
+                </div>
+              </div>
+
+              <table className="w-full border-collapse border border-slate-800">
+                <thead className="bg-slate-100">
+                  <tr>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 p-1.5 text-center w-20"
+                    >
+                      CoA
+                    </th>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 p-1.5 text-center"
+                    >
+                      Nama Account
+                    </th>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 p-1.5 text-center w-12"
+                    >
+                      Pos
+                    </th>
+                    <th
+                      colSpan={2}
+                      className="border border-slate-800 p-1.5 text-center"
+                    >
+                      Saldo
+                    </th>
+                    <th
+                      rowSpan={2}
+                      className="border border-slate-800 p-1.5 text-center w-32"
+                    >
+                      SISA SALDO
+                    </th>
+                  </tr>
+                  <tr>
+                    <th className="border border-slate-800 p-1.5 text-center w-28">
+                      D
+                    </th>
+                    <th className="border border-slate-800 p-1.5 text-center w-28">
+                      K
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {printData.accounts.map((acc) => (
+                    <tr key={acc.code}>
+                      <td
+                        className={`border border-slate-800 p-1.5 text-center ${
+                          acc.isHeader ? "font-bold" : ""
+                        }`}
+                      >
+                        {acc.code}
+                      </td>
+                      <td
+                        className={`border border-slate-800 p-1.5 ${
+                          acc.isHeader ? "font-bold" : ""
+                        }`}
+                        style={{ paddingLeft: `${acc.level * 15 + 6}px` }}
+                      >
+                        {acc.name}
+                      </td>
+                      <td className="border border-slate-800 p-1.5 text-center">
+                        {acc.pos}
+                      </td>
+                      <td className="border border-slate-800 p-1.5 text-right">
+                        {acc.debit ? formatRp(acc.debit) : ""}
+                      </td>
+                      <td className="border border-slate-800 p-1.5 text-right">
+                        {acc.kredit ? formatRp(acc.kredit) : ""}
+                      </td>
+                      <td className="border border-slate-800 p-1.5 text-right font-bold">
+                        {acc.sisa > 0 ? (
+                          <span className="text-blue-600">
+                            {formatRp(acc.sisa)}
+                          </span>
+                        ) : acc.sisa < 0 ? (
+                          <span className="text-red-600">
+                            ({formatRp(Math.abs(acc.sisa))})
+                          </span>
+                        ) : (
+                          ""
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  {(() => {
+                    const bal =
+                      Math.round(printData.grandTotalDebit * 100) ===
+                      Math.round(printData.grandTotalKredit * 100);
+                    return (
+                      <tr className="bg-slate-800 text-white font-bold">
+                        <td
+                          colSpan={3}
+                          className="border border-slate-800 p-2 text-right"
+                        >
+                          TOTAL NERACA SALDO (MUTASI DETAIL)
+                        </td>
+                        <td className="border border-slate-800 p-2 text-right">
+                          {formatRp(printData.grandTotalDebit)}
+                        </td>
+                        <td className="border border-slate-800 p-2 text-right">
+                          {formatRp(printData.grandTotalKredit)}
+                        </td>
+                        <td
+                          className={`border border-slate-800 p-2 text-center ${
+                            bal ? "text-emerald-400" : "text-red-400"
+                          }`}
+                        >
+                          {bal ? "SEIMBANG (BALANCE)" : "TIDAK SEIMBANG"}
+                        </td>
+                      </tr>
+                    );
+                  })()}
+                </tfoot>
+              </table>
+            </div>
           </div>
         </div>
       )}
