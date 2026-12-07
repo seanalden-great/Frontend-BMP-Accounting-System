@@ -20,7 +20,7 @@ import Header from "./Header";
 
 export default function Layout() {
   return (
-    <div className="flex bg-slate-100 min-h-screen">
+    <div className="flex bg-slate-100 dark:bg-slate-900 min-h-screen">
       <Sidebar />
       {/* Kontainer Utama */}
       <div className="flex-1 flex flex-col min-w-0">

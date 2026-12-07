@@ -1679,11 +1679,27 @@ export default function Header({
   };
 
   // --- LOGIKA TOGGLE DARK MODE / LIGHT MODE (Persis app.blade.php) ---
+  // const [isDark, setIsDark] = useState<boolean>(() => {
+  //   if (typeof window === "undefined") return false;
+  //   const saved = localStorage.getItem("color-theme");
+  //   if (saved) return saved === "dark";
+  //   return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  // });
+
+  // useEffect(() => {
+  //   if (isDark) {
+  //     document.documentElement.classList.add("dark");
+  //     localStorage.setItem("color-theme", "dark");
+  //   } else {
+  //     document.documentElement.classList.remove("dark");
+  //     localStorage.setItem("color-theme", "light");
+  //   }
+  // }, [isDark]);
+
+  // --- LOGIKA TOGGLE DARK MODE / LIGHT MODE (Default: Light Mode) ---
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
-    const saved = localStorage.getItem("color-theme");
-    if (saved) return saved === "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return localStorage.getItem("color-theme") === "dark";
   });
 
   useEffect(() => {
