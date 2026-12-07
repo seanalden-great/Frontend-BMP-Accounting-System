@@ -1663,7 +1663,629 @@
 //   );
 // }
 
-// src/pages/products/ProductDetailPage.tsx
+// // src/pages/products/ProductDetailPage.tsx
+// import { useEffect, useState } from "react";
+// import { Link, useParams } from "react-router-dom";
+// import {
+//   ArrowLeft,
+//   Box,
+//   Printer,
+//   FileText,
+//   Download,
+//   MapPin,
+//   ShoppingBag,
+//   ShoppingCart,
+//   Settings,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type ProductDetail = {
+//   id: number;
+//   sku: string;
+//   name: string;
+//   category?: string | null;
+//   unit?: string | null;
+//   total_stock: number;
+//   hpp: number;
+//   sell_price: number;
+//   buy_price: number;
+// };
+
+// type StockRow = {
+//   id: number;
+//   quantity: number;
+//   warehouse?: { name: string };
+// };
+
+// type HistorySaleItem = {
+//   id: number;
+//   quantity: number;
+//   price: number;
+//   sale?: {
+//     id: number;
+//     date: string;
+//     reference_no?: string | null;
+//     contact?: { name: string };
+//   };
+// };
+
+// type HistoryPurchaseItem = {
+//   id: number;
+//   quantity: number;
+//   price: number;
+//   purchase?: {
+//     id: number;
+//     date: string;
+//     reference_no?: string | null;
+//     contact?: { name: string };
+//   };
+// };
+
+// type AdjustmentRow = {
+//   id: number;
+//   date: string;
+//   type: string;
+//   quantity: number;
+//   reason?: string;
+//   warehouse?: { name: string };
+// };
+
+// type LedgerPrintPayload = {
+//   product: ProductDetail;
+//   reportTitle: string;
+//   dateExport: string;
+//   history: {
+//     date: string;
+//     type: string;
+//     ref: string;
+//     contact: string;
+//     qty_in: number;
+//     qty_out: number;
+//     balance: number;
+//     price: number;
+//   }[];
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// export default function ProductDetailPage() {
+//   const { id } = useParams<{ id: string }>();
+
+//   const [product, setProduct] = useState<ProductDetail | null>(null);
+//   const [stocks, setStocks] = useState<StockRow[]>([]);
+//   const [saleHistory, setSaleHistory] = useState<HistorySaleItem[]>([]);
+//   const [purchaseHistory, setPurchaseHistory] = useState<HistoryPurchaseItem[]>(
+//     []
+//   );
+//   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
+//   const [loading, setLoading] = useState(true);
+//   const [errorMsg, setErrorMsg] = useState("");
+
+//   // Print Preview Kartu Stok (pengganti print_ledger.blade.php)
+//   const [ledgerPrint, setLedgerPrint] = useState<LedgerPrintPayload | null>(
+//     null
+//   );
+
+//   useEffect(() => {
+//     if (!id) return;
+//     setLoading(true);
+//     api
+//       .get(`/products/${id}`)
+//       .then((res) => {
+//         const d = res.data?.data;
+//         setProduct(d?.product ?? null);
+//         setStocks(d?.stocks ?? []);
+//         setSaleHistory(d?.saleHistory ?? []);
+//         setPurchaseHistory(d?.purchaseHistory ?? []);
+//         setAdjustments(d?.adjustments ?? []);
+//       })
+//       .catch((err) => {
+//         setErrorMsg(extractApiError(err, "Gagal memuat detail kartu stok."));
+//       })
+//       .finally(() => setLoading(false));
+//   }, [id]);
+
+//   const handleExportLedger = async (format: "csv" | "pdf") => {
+//     if (!id || !product) return;
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get(`/products/${id}/export-ledger`, {
+//           params: { format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `Kartu_Stok_${product.sku}.csv`;
+//         a.click();
+//       } else {
+//         const res = await api.get(`/products/${id}/export-ledger`, {
+//           params: { format: "json" },
+//         });
+//         if (res.data?.data) {
+//           setLedgerPrint(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setErrorMsg(extractApiError(err, "Gagal mengekspor kartu stok."));
+//     }
+//   };
+
+//   if (loading) {
+//     return (
+//       <div className="space-y-6 pb-10 animate-pulse">
+//         <div className="h-12 bg-slate-200 dark:bg-slate-700 rounded-lg w-80" />
+//         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+//           {Array.from({ length: 4 }).map((_, i) => (
+//             <div
+//               key={i}
+//               className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl"
+//             />
+//           ))}
+//         </div>
+//         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+//           <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//           <div className="lg:col-span-2 space-y-6">
+//             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//           </div>
+//         </div>
+//       </div>
+//     );
+//   }
+
+//   if (!product) {
+//     return (
+//       <div className="p-8 bg-white dark:bg-slate-800 rounded-xl border text-center space-y-3">
+//         <p className="text-red-600 font-bold">
+//           {errorMsg || "Produk tidak ditemukan."}
+//         </p>
+//         <Link
+//           to="/produk"
+//           className="inline-flex items-center gap-2 text-blue-600 font-bold hover:underline"
+//         >
+//           <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Produk
+//         </Link>
+//       </div>
+//     );
+//   }
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+//       {errorMsg && (
+//         <div className="bg-red-100 border border-red-400 text-red-800 px-4 py-3 rounded-lg text-sm font-medium flex justify-between print:hidden">
+//           <span>{errorMsg}</span>
+//           <button onClick={() => setErrorMsg("")}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER KARTU STOK */}
+//       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4 print:hidden">
+//         <div className="flex items-center gap-4">
+//           <Link
+//             to="/produk"
+//             className="text-slate-400 hover:text-blue-600 bg-white dark:bg-slate-800 p-2 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700"
+//           >
+//             <ArrowLeft className="w-5 h-5" />
+//           </Link>
+//           <div>
+//             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//               <Box className="text-blue-600 dark:text-blue-400 w-6 h-6" /> Detail
+//               Kartu Stok: {product.name}
+//             </h1>
+//             <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
+//               SKU: <span className="font-mono font-bold">{product.sku}</span> |
+//               Kategori: {product.category || "-"}
+//             </p>
+//           </div>
+//         </div>
+
+//         {/* DROPDOWN EKSPOR KARTU STOK */}
+//         <div className="relative group z-20">
+//           <button
+//             type="button"
+//             className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+//           >
+//             <Printer className="w-4 h-4" /> Ekspor Kartu Stok
+//           </button>
+//           <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//               <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+//                 Pilih Format Cetak
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportLedger("pdf")}
+//                 className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-indigo-50 dark:hover:bg-indigo-900/30 border-b dark:border-slate-700 flex items-center gap-2"
+//               >
+//                 <FileText className="w-4 h-4 text-indigo-500" /> Cetak Dokumen
+//                 (PDF)
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportLedger("csv")}
+//                 className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-emerald-50 dark:hover:bg-emerald-900/30 flex items-center gap-2"
+//               >
+//                 <Download className="w-4 h-4 text-emerald-500" /> Unduh Excel
+//                 (CSV)
+//               </button>
+//             </div>
+//           </div>
+//         </div>
+//       </div>
+
+//       {/* KARTU METRIK */}
+//       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 print:hidden">
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+//           <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+//             Total Stok Beredar
+//           </p>
+//           <h3
+//             className={`text-2xl font-black ${
+//               product.total_stock <= 0 ? "text-red-500" : "text-emerald-600"
+//             }`}
+//           >
+//             {product.total_stock}{" "}
+//             <span className="text-sm font-medium text-slate-400">
+//               {product.unit}
+//             </span>
+//           </h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500">
+//           <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+//             HPP (Moving Average)
+//           </p>
+//           <h3 className="text-xl font-bold text-orange-600">
+//             {formatRp(product.hpp)}
+//           </h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+//           <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+//             Harga Jual Acuan
+//           </p>
+//           <h3 className="text-xl font-bold">{formatRp(product.sell_price)}</h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
+//           <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+//             Harga Beli Akhir
+//           </p>
+//           <h3 className="text-xl font-bold">{formatRp(product.buy_price)}</h3>
+//         </div>
+//       </div>
+
+//       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:hidden">
+//         {/* PANEL KIRI: PETA GUDANG */}
+//         <div className="lg:col-span-1">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//             <div className="p-4 border-b bg-slate-50 dark:bg-slate-700/50 font-bold flex items-center gap-2 text-sm uppercase">
+//               <MapPin className="w-4 h-4" /> Peta Lokasi Gudang
+//             </div>
+//             {stocks.length === 0 ? (
+//               <div className="p-8 text-center text-slate-500 text-sm">
+//                 Belum ada alokasi stok di gudang manapun.
+//               </div>
+//             ) : (
+//               stocks.map((st) => (
+//                 <div
+//                   key={st.id}
+//                   className="flex justify-between items-center p-4 border-b dark:border-slate-700"
+//                 >
+//                   <span className="font-bold text-sm">
+//                     {st.warehouse?.name || "Gudang Utama"}
+//                   </span>
+//                   <span className="font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded text-xs">
+//                     {st.quantity} {product.unit}
+//                   </span>
+//                 </div>
+//               ))
+//             )}
+//           </div>
+//         </div>
+
+//         {/* PANEL KANAN: 3 RIWAYAT MUTASI */}
+//         <div className="lg:col-span-2 space-y-6">
+//           {/* PENJUALAN */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//             <div className="p-4 border-b bg-indigo-50 dark:bg-indigo-900/20 font-bold text-indigo-800 dark:text-indigo-400 flex items-center gap-2 text-sm uppercase">
+//               <ShoppingBag className="w-4 h-4" /> Histori Penjualan (Barang
+//               Keluar)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Customer (Pelanggan)</th>
+//                     <th className="p-3 text-center">Qty Keluar</th>
+//                     <th className="p-3 text-right">Harga Satuan</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {saleHistory.length === 0 ? (
+//                     <tr>
+//                       <td colSpan={4} className="p-6 text-center text-slate-500">
+//                         Belum ada riwayat penjualan produk ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     saleHistory.map((sh) => (
+//                       <tr
+//                         key={sh.id}
+//                         className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                       >
+//                         <td className="p-3">{formatDate(sh.sale?.date)}</td>
+//                         <td className="p-3 font-bold">
+//                           {sh.sale?.contact?.name || "-"}
+//                           <span className="block text-[10px] text-slate-400 font-mono">
+//                             {sh.sale?.reference_no || `SO #${sh.sale?.id}`}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-center font-black text-indigo-600 text-lg">
+//                           {sh.quantity}
+//                         </td>
+//                         <td className="p-3 text-right font-semibold">
+//                           {formatRp(sh.price)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+
+//           {/* PEMBELIAN */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//             <div className="p-4 border-b bg-orange-50 dark:bg-orange-900/20 font-bold text-orange-800 dark:text-orange-400 flex items-center gap-2 text-sm uppercase">
+//               <ShoppingCart className="w-4 h-4" /> Histori Pembelian (Barang
+//               Masuk)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Supplier (Pemasok)</th>
+//                     <th className="p-3 text-center">Qty Masuk</th>
+//                     <th className="p-3 text-right">Harga Beli</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {purchaseHistory.length === 0 ? (
+//                     <tr>
+//                       <td colSpan={4} className="p-6 text-center text-slate-500">
+//                         Belum ada riwayat kulakan produk ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     purchaseHistory.map((ph) => (
+//                       <tr
+//                         key={ph.id}
+//                         className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                       >
+//                         <td className="p-3">{formatDate(ph.purchase?.date)}</td>
+//                         <td className="p-3 font-bold">
+//                           {ph.purchase?.contact?.name || "-"}
+//                           <span className="block text-[10px] text-slate-400 font-mono">
+//                             {ph.purchase?.reference_no ||
+//                               `PO #${ph.purchase?.id}`}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-center font-black text-orange-600 text-lg">
+//                           {ph.quantity}
+//                         </td>
+//                         <td className="p-3 text-right font-semibold">
+//                           {formatRp(ph.price)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+
+//           {/* STOCK OPNAME */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//             <div className="p-4 border-b bg-teal-50 dark:bg-teal-900/20 font-bold text-teal-800 dark:text-teal-400 flex items-center gap-2 text-sm uppercase">
+//               <Settings className="w-4 h-4" /> Histori Stock Opname
+//               (Penyesuaian)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Gudang Tempat Mutasi</th>
+//                     <th className="p-3 text-center">Mutasi</th>
+//                     <th className="p-3">Catatan / Alasan</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {adjustments.length === 0 ? (
+//                     <tr>
+//                       <td colSpan={4} className="p-6 text-center text-slate-500">
+//                         Belum ada riwayat penyesuaian stok.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     adjustments.map((adj) => (
+//                       <tr
+//                         key={adj.id}
+//                         className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                       >
+//                         <td className="p-3">{formatDate(adj.date)}</td>
+//                         <td className="p-3 font-bold">
+//                           {adj.warehouse?.name || "-"}
+//                         </td>
+//                         <td
+//                           className={`p-3 text-center font-black text-lg ${
+//                             adj.type === "Penambahan"
+//                               ? "text-teal-600"
+//                               : "text-red-600"
+//                           }`}
+//                         >
+//                           {adj.type === "Penambahan" ? "+" : "-"}
+//                           {adj.quantity}
+//                         </td>
+//                         <td className="p-3 text-xs text-slate-500 italic">
+//                           {adj.reason || "-"}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       </div>
+
+//       {/* PRINT PREVIEW KARTU STOK / BIN CARD (Pengganti print_ledger.blade.php) */}
+//       {ledgerPrint && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-4xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             <div className="flex justify-between items-center px-6 py-4 bg-blue-900 text-white print:hidden">
+//               <span className="font-bold text-sm">
+//                 {ledgerPrint.reportTitle}
+//               </span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Laporan (PDF)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setLedgerPrint(null)}
+//                   className="bg-blue-800 hover:bg-blue-700 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans">
+//               <div className="border-b-2 border-blue-800 pb-3 mb-5 flex justify-between items-end">
+//                 <div className="text-xl font-black text-blue-800">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-base font-bold text-right">
+//                   {ledgerPrint.reportTitle}
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-between bg-slate-50 p-3 border border-slate-200 mb-5">
+//                 <div>
+//                   <p>
+//                     Nama Barang:{" "}
+//                     <b className="text-sm">{ledgerPrint.product.name}</b>
+//                   </p>
+//                   <p className="mt-1">
+//                     SKU: <b>{ledgerPrint.product.sku}</b> | Kategori:{" "}
+//                     <b>{ledgerPrint.product.category || "-"}</b>
+//                   </p>
+//                 </div>
+//                 <div className="text-right">
+//                   <p>Waktu Cetak:</p>
+//                   <p className="font-bold mt-0.5">{ledgerPrint.dateExport}</p>
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-300">
+//                 <thead className="bg-blue-800 text-white uppercase text-[11px]">
+//                   <tr>
+//                     <th className="border border-slate-300 p-2 text-center">
+//                       Tanggal
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-center">
+//                       No. Dokumen
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-left">
+//                       Keterangan / Relasi
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-center">
+//                       Masuk
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-center">
+//                       Keluar
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-center">
+//                       Saldo Sisa
+//                     </th>
+//                     <th className="border border-slate-300 p-2 text-right">
+//                       Harga Ref. Satuan
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {ledgerPrint.history.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={7}
+//                         className="border border-slate-300 p-5 text-center"
+//                       >
+//                         Belum ada pergerakan transaksi untuk produk ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     ledgerPrint.history.map((row, i) => {
+//                       const rowBg =
+//                         row.type === "Barang Masuk (PO)"
+//                           ? "bg-emerald-50"
+//                           : row.type === "Barang Keluar (SO)"
+//                           ? "bg-rose-50"
+//                           : "bg-slate-50";
+//                       return (
+//                         <tr key={i} className={rowBg}>
+//                           <td className="border border-slate-300 p-2 text-center">
+//                             {formatDate(row.date)}
+//                           </td>
+//                           <td className="border border-slate-300 p-2 text-center font-bold">
+//                             {row.ref}
+//                           </td>
+//                           <td className="border border-slate-300 p-2">
+//                             <b>{row.type}</b>
+//                             <span className="block text-[10px] text-slate-600">
+//                               {row.contact}
+//                             </span>
+//                           </td>
+//                           <td className="border border-slate-300 p-2 text-center font-bold text-emerald-700">
+//                             {row.qty_in > 0 ? `+${row.qty_in}` : "-"}
+//                           </td>
+//                           <td className="border border-slate-300 p-2 text-center font-bold text-rose-700">
+//                             {row.qty_out > 0 ? `-${row.qty_out}` : "-"}
+//                           </td>
+//                           <td className="border border-slate-300 p-2 text-center font-black text-blue-800">
+//                             {row.balance}
+//                           </td>
+//                           <td className="border border-slate-300 p-2 text-right">
+//                             {row.price > 0 ? formatRp(row.price) : "-"}
+//                           </td>
+//                         </tr>
+//                       );
+//                     })
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/ProductDetailPage.tsx
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -1694,14 +2316,17 @@ type ProductDetail = {
 
 type StockRow = {
   id: number;
-  quantity: number;
-  warehouse?: { name: string };
+  quantity: number | string;
+  warehouse?: { id?: number; code?: string; name: string };
 };
 
 type HistorySaleItem = {
   id: number;
-  quantity: number;
-  price: number;
+  quantity: number | string;
+  price: number | string;
+  date?: string;
+  reference_no?: string | null;
+  contact_name?: string;
   sale?: {
     id: number;
     date: string;
@@ -1712,8 +2337,11 @@ type HistorySaleItem = {
 
 type HistoryPurchaseItem = {
   id: number;
-  quantity: number;
-  price: number;
+  quantity: number | string;
+  price: number | string;
+  date?: string;
+  reference_no?: string | null;
+  contact_name?: string;
   purchase?: {
     id: number;
     date: string;
@@ -1726,8 +2354,9 @@ type AdjustmentRow = {
   id: number;
   date: string;
   type: string;
-  quantity: number;
-  reason?: string;
+  quantity: number | string;
+  reason?: string | null;
+  warehouse_name?: string;
   warehouse?: { name: string };
 };
 
@@ -1747,11 +2376,20 @@ type LedgerPrintPayload = {
   }[];
 };
 
-const formatRp = (val: number) =>
-  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatRp = (val: number | string | null | undefined) =>
+  `Rp ${Math.round(Number(val ?? 0)).toLocaleString("id-ID")}`;
+
+const formatNum = (val: number | string | null | undefined) =>
+  Number(val ?? 0).toLocaleString("id-ID");
 
 const formatDate = (s?: string | null) =>
   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+const toArray = <T,>(val: unknown): T[] => {
+  if (Array.isArray(val)) return val as T[];
+  if (val && typeof val === "object") return Object.values(val) as T[];
+  return [];
+};
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -1766,7 +2404,7 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Print Preview Kartu Stok (pengganti print_ledger.blade.php)
+  // Print Preview Kartu Stok (Pengganti print_ledger.blade.php)
   const [ledgerPrint, setLedgerPrint] = useState<LedgerPrintPayload | null>(
     null
   );
@@ -1774,15 +2412,62 @@ export default function ProductDetailPage() {
   useEffect(() => {
     if (!id) return;
     setLoading(true);
+    setErrorMsg("");
+
     api
       .get(`/products/${id}`)
       .then((res) => {
-        const d = res.data?.data;
-        setProduct(d?.product ?? null);
-        setStocks(d?.stocks ?? []);
-        setSaleHistory(d?.saleHistory ?? []);
-        setPurchaseHistory(d?.purchaseHistory ?? []);
-        setAdjustments(d?.adjustments ?? []);
+        const root = res.data?.data ?? res.data ?? {};
+        const rawProd = root.product ?? (root.sku ? root : null);
+
+        if (rawProd) {
+          setProduct({
+            id: Number(rawProd.id),
+            sku: String(rawProd.sku ?? ""),
+            name: String(rawProd.name ?? ""),
+            category: rawProd.category ?? null,
+            unit: rawProd.unit ?? null,
+            total_stock: Number(rawProd.total_stock ?? rawProd.stock ?? 0),
+            hpp: Number(rawProd.hpp ?? 0),
+            sell_price: Number(rawProd.sell_price ?? 0),
+            buy_price: Number(rawProd.buy_price ?? 0),
+          });
+        } else {
+          setProduct(null);
+        }
+
+        setStocks(
+          toArray<StockRow>(
+            root.stocks ?? root.product_stocks ?? rawProd?.stocks
+          )
+        );
+        setSaleHistory(
+          toArray<HistorySaleItem>(
+            root.sale_history ??
+              root.saleHistory ??
+              root.sales ??
+              root.sale_items ??
+              rawProd?.sale_items
+          )
+        );
+        setPurchaseHistory(
+          toArray<HistoryPurchaseItem>(
+            root.purchase_history ??
+              root.purchaseHistory ??
+              root.purchases ??
+              root.purchase_items ??
+              rawProd?.purchase_items
+          )
+        );
+        setAdjustments(
+          toArray<AdjustmentRow>(
+            root.adjustments ??
+              root.stock_adjustments ??
+              root.stockAdjustments ??
+              root.adjustment_history ??
+              rawProd?.stock_adjustments
+          )
+        );
       })
       .catch((err) => {
         setErrorMsg(extractApiError(err, "Gagal memuat detail kartu stok."));
@@ -1792,6 +2477,7 @@ export default function ProductDetailPage() {
 
   const handleExportLedger = async (format: "csv" | "pdf") => {
     if (!id || !product) return;
+    setErrorMsg("");
     try {
       if (format === "csv") {
         const res = await api.get(`/products/${id}/export-ledger`, {
@@ -1803,12 +2489,22 @@ export default function ProductDetailPage() {
         a.href = url;
         a.download = `Kartu_Stok_${product.sku}.csv`;
         a.click();
+        window.URL.revokeObjectURL(url);
       } else {
         const res = await api.get(`/products/${id}/export-ledger`, {
           params: { format: "json" },
         });
-        if (res.data?.data) {
-          setLedgerPrint(res.data.data);
+        const d = res.data?.data ?? res.data;
+        if (d) {
+          setLedgerPrint({
+            product: d.product ?? product,
+            reportTitle: d.reportTitle ?? d.report_title ?? "KARTU STOK (BIN CARD)",
+            dateExport:
+              d.dateExport ??
+              d.date_export ??
+              new Date().toLocaleString("id-ID"),
+            history: toArray(d.history),
+          });
         }
       }
     } catch (err) {
@@ -1819,7 +2515,17 @@ export default function ProductDetailPage() {
   if (loading) {
     return (
       <div className="space-y-6 pb-10 animate-pulse">
-        <div className="h-12 bg-slate-200 dark:bg-slate-700 rounded-lg w-80" />
+        <div className="flex flex-col md:flex-row justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 bg-slate-200 dark:bg-slate-700 rounded-lg" />
+            <div className="space-y-2">
+              <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded-lg w-72" />
+              <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+            </div>
+          </div>
+          <div className="h-10 bg-slate-200 dark:bg-slate-700 rounded-lg w-44" />
+        </div>
+
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -1828,11 +2534,13 @@ export default function ProductDetailPage() {
             />
           ))}
         </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
           <div className="lg:col-span-2 space-y-6">
             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+            <div className="h-44 bg-slate-200 dark:bg-slate-700 rounded-xl" />
           </div>
         </div>
       </div>
@@ -1841,13 +2549,13 @@ export default function ProductDetailPage() {
 
   if (!product) {
     return (
-      <div className="p-8 bg-white dark:bg-slate-800 rounded-xl border text-center space-y-3">
-        <p className="text-red-600 font-bold">
+      <div className="p-8 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-center space-y-3">
+        <p className="text-red-600 dark:text-red-400 font-bold">
           {errorMsg || "Produk tidak ditemukan."}
         </p>
         <Link
           to="/produk"
-          className="inline-flex items-center gap-2 text-blue-600 font-bold hover:underline"
+          className="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold hover:underline"
         >
           <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Produk
         </Link>
@@ -1856,11 +2564,15 @@ export default function ProductDetailPage() {
   }
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {errorMsg && (
-        <div className="bg-red-100 border border-red-400 text-red-800 px-4 py-3 rounded-lg text-sm font-medium flex justify-between print:hidden">
+        <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-800 text-red-800 dark:text-red-300 px-4 py-3 rounded-lg text-sm font-medium flex justify-between items-center print:hidden">
           <span>{errorMsg}</span>
-          <button onClick={() => setErrorMsg("")}>
+          <button
+            type="button"
+            onClick={() => setErrorMsg("")}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1871,7 +2583,7 @@ export default function ProductDetailPage() {
         <div className="flex items-center gap-4">
           <Link
             to="/produk"
-            className="text-slate-400 hover:text-blue-600 bg-white dark:bg-slate-800 p-2 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700"
+            className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 p-2 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </Link>
@@ -1891,30 +2603,30 @@ export default function ProductDetailPage() {
         <div className="relative group z-20">
           <button
             type="button"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+            className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
           >
             <Printer className="w-4 h-4" /> Ekspor Kartu Stok
           </button>
           <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-              <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+              <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
                 Pilih Format Cetak
               </div>
               <button
                 type="button"
                 onClick={() => handleExportLedger("pdf")}
-                className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-indigo-50 dark:hover:bg-indigo-900/30 border-b dark:border-slate-700 flex items-center gap-2"
+                className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2 transition-colors"
               >
-                <FileText className="w-4 h-4 text-indigo-500" /> Cetak Dokumen
-                (PDF)
+                <FileText className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />{" "}
+                Cetak Dokumen (PDF)
               </button>
               <button
                 type="button"
                 onClick={() => handleExportLedger("csv")}
-                className="w-full text-left px-4 py-3 text-sm font-bold hover:bg-emerald-50 dark:hover:bg-emerald-900/30 flex items-center gap-2"
+                className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 flex items-center gap-2 transition-colors"
               >
-                <Download className="w-4 h-4 text-emerald-500" /> Unduh Excel
-                (CSV)
+                <Download className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />{" "}
+                Unduh Excel (CSV)
               </button>
             </div>
           </div>
@@ -1923,65 +2635,71 @@ export default function ProductDetailPage() {
 
       {/* KARTU METRIK */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 print:hidden">
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
-          <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
             Total Stok Beredar
           </p>
           <h3
             className={`text-2xl font-black ${
-              product.total_stock <= 0 ? "text-red-500" : "text-emerald-600"
+              product.total_stock <= 0
+                ? "text-red-500 dark:text-red-400"
+                : "text-emerald-600 dark:text-emerald-400"
             }`}
           >
-            {product.total_stock}{" "}
-            <span className="text-sm font-medium text-slate-400">
-              {product.unit}
+            {formatNum(product.total_stock)}{" "}
+            <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
+              {product.unit || "Unit"}
             </span>
           </h3>
         </div>
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500">
-          <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500 dark:border-l-orange-400 transition-colors">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
             HPP (Moving Average)
           </p>
-          <h3 className="text-xl font-bold text-orange-600">
+          <h3 className="text-xl font-bold text-orange-600 dark:text-orange-400">
             {formatRp(product.hpp)}
           </h3>
         </div>
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
-          <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
             Harga Jual Acuan
           </p>
-          <h3 className="text-xl font-bold">{formatRp(product.sell_price)}</h3>
+          <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+            {formatRp(product.sell_price)}
+          </h3>
         </div>
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
-          <p className="text-xs text-slate-500 font-bold uppercase mb-1">
+        <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
             Harga Beli Akhir
           </p>
-          <h3 className="text-xl font-bold">{formatRp(product.buy_price)}</h3>
+          <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+            {formatRp(product.buy_price)}
+          </h3>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 print:hidden">
         {/* PANEL KIRI: PETA GUDANG */}
         <div className="lg:col-span-1">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div className="p-4 border-b bg-slate-50 dark:bg-slate-700/50 font-bold flex items-center gap-2 text-sm uppercase">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/50 font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 text-sm uppercase">
               <MapPin className="w-4 h-4" /> Peta Lokasi Gudang
             </div>
             {stocks.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 text-sm">
+              <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
                 Belum ada alokasi stok di gudang manapun.
               </div>
             ) : (
               stocks.map((st) => (
                 <div
                   key={st.id}
-                  className="flex justify-between items-center p-4 border-b dark:border-slate-700"
+                  className="flex justify-between items-center p-4 border-b border-slate-100 dark:border-slate-700 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                 >
-                  <span className="font-bold text-sm">
+                  <span className="font-bold text-sm text-slate-700 dark:text-slate-200">
                     {st.warehouse?.name || "Gudang Utama"}
                   </span>
-                  <span className="font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded text-xs">
-                    {st.quantity} {product.unit}
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800/40 px-2.5 py-1 rounded text-xs">
+                    {formatNum(st.quantity)} {product.unit || "Unit"}
                   </span>
                 </div>
               ))
@@ -1991,15 +2709,15 @@ export default function ProductDetailPage() {
 
         {/* PANEL KANAN: 3 RIWAYAT MUTASI */}
         <div className="lg:col-span-2 space-y-6">
-          {/* PENJUALAN */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div className="p-4 border-b bg-indigo-50 dark:bg-indigo-900/20 font-bold text-indigo-800 dark:text-indigo-400 flex items-center gap-2 text-sm uppercase">
+          {/* HISTORI PENJUALAN */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+            <div className="p-4 border-b border-indigo-100 dark:border-indigo-900/30 bg-indigo-50 dark:bg-indigo-900/20 font-bold text-indigo-800 dark:text-indigo-400 flex items-center gap-2 text-sm uppercase">
               <ShoppingBag className="w-4 h-4" /> Histori Penjualan (Barang
               Keluar)
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
-                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="p-3">Tanggal</th>
                     <th className="p-3">Customer (Pelanggan)</th>
@@ -2010,7 +2728,10 @@ export default function ProductDetailPage() {
                 <tbody>
                   {saleHistory.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-6 text-center text-slate-500">
+                      <td
+                        colSpan={4}
+                        className="p-6 text-center text-slate-500 dark:text-slate-400"
+                      >
                         Belum ada riwayat penjualan produk ini.
                       </td>
                     </tr>
@@ -2018,19 +2739,23 @@ export default function ProductDetailPage() {
                     saleHistory.map((sh) => (
                       <tr
                         key={sh.id}
-                        className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                       >
-                        <td className="p-3">{formatDate(sh.sale?.date)}</td>
-                        <td className="p-3 font-bold">
-                          {sh.sale?.contact?.name || "-"}
-                          <span className="block text-[10px] text-slate-400 font-mono">
-                            {sh.sale?.reference_no || `SO #${sh.sale?.id}`}
+                        <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {formatDate(sh.sale?.date ?? sh.date)}
+                        </td>
+                        <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+                          {sh.sale?.contact?.name || sh.contact_name || "-"}
+                          <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+                            {sh.sale?.reference_no ||
+                              sh.reference_no ||
+                              (sh.sale?.id ? `SO #${sh.sale.id}` : "-")}
                           </span>
                         </td>
-                        <td className="p-3 text-center font-black text-indigo-600 text-lg">
-                          {sh.quantity}
+                        <td className="p-3 text-center font-black text-indigo-600 dark:text-indigo-400 text-lg">
+                          {formatNum(sh.quantity)}
                         </td>
-                        <td className="p-3 text-right font-semibold">
+                        <td className="p-3 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                           {formatRp(sh.price)}
                         </td>
                       </tr>
@@ -2041,15 +2766,15 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* PEMBELIAN */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div className="p-4 border-b bg-orange-50 dark:bg-orange-900/20 font-bold text-orange-800 dark:text-orange-400 flex items-center gap-2 text-sm uppercase">
+          {/* HISTORI PEMBELIAN */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+            <div className="p-4 border-b border-orange-100 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-900/20 font-bold text-orange-800 dark:text-orange-400 flex items-center gap-2 text-sm uppercase">
               <ShoppingCart className="w-4 h-4" /> Histori Pembelian (Barang
               Masuk)
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
-                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="p-3">Tanggal</th>
                     <th className="p-3">Supplier (Pemasok)</th>
@@ -2060,7 +2785,10 @@ export default function ProductDetailPage() {
                 <tbody>
                   {purchaseHistory.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-6 text-center text-slate-500">
+                      <td
+                        colSpan={4}
+                        className="p-6 text-center text-slate-500 dark:text-slate-400"
+                      >
                         Belum ada riwayat kulakan produk ini.
                       </td>
                     </tr>
@@ -2068,20 +2796,23 @@ export default function ProductDetailPage() {
                     purchaseHistory.map((ph) => (
                       <tr
                         key={ph.id}
-                        className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                       >
-                        <td className="p-3">{formatDate(ph.purchase?.date)}</td>
-                        <td className="p-3 font-bold">
-                          {ph.purchase?.contact?.name || "-"}
-                          <span className="block text-[10px] text-slate-400 font-mono">
+                        <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {formatDate(ph.purchase?.date ?? ph.date)}
+                        </td>
+                        <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+                          {ph.purchase?.contact?.name || ph.contact_name || "-"}
+                          <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-mono">
                             {ph.purchase?.reference_no ||
-                              `PO #${ph.purchase?.id}`}
+                              ph.reference_no ||
+                              (ph.purchase?.id ? `PO #${ph.purchase.id}` : "-")}
                           </span>
                         </td>
-                        <td className="p-3 text-center font-black text-orange-600 text-lg">
-                          {ph.quantity}
+                        <td className="p-3 text-center font-black text-orange-600 dark:text-orange-400 text-lg">
+                          {formatNum(ph.quantity)}
                         </td>
-                        <td className="p-3 text-right font-semibold">
+                        <td className="p-3 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                           {formatRp(ph.price)}
                         </td>
                       </tr>
@@ -2092,15 +2823,15 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* STOCK OPNAME */}
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div className="p-4 border-b bg-teal-50 dark:bg-teal-900/20 font-bold text-teal-800 dark:text-teal-400 flex items-center gap-2 text-sm uppercase">
+          {/* HISTORI STOCK OPNAME */}
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+            <div className="p-4 border-b border-teal-100 dark:border-teal-900/30 bg-teal-50 dark:bg-teal-900/20 font-bold text-teal-800 dark:text-teal-400 flex items-center gap-2 text-sm uppercase">
               <Settings className="w-4 h-4" /> Histori Stock Opname
               (Penyesuaian)
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
-                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b dark:border-slate-700 text-slate-500">
+                <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="p-3">Tanggal</th>
                     <th className="p-3">Gudang Tempat Mutasi</th>
@@ -2111,7 +2842,10 @@ export default function ProductDetailPage() {
                 <tbody>
                   {adjustments.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="p-6 text-center text-slate-500">
+                      <td
+                        colSpan={4}
+                        className="p-6 text-center text-slate-500 dark:text-slate-400"
+                      >
                         Belum ada riwayat penyesuaian stok.
                       </td>
                     </tr>
@@ -2119,23 +2853,25 @@ export default function ProductDetailPage() {
                     adjustments.map((adj) => (
                       <tr
                         key={adj.id}
-                        className="border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                       >
-                        <td className="p-3">{formatDate(adj.date)}</td>
-                        <td className="p-3 font-bold">
-                          {adj.warehouse?.name || "-"}
+                        <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {formatDate(adj.date)}
+                        </td>
+                        <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+                          {adj.warehouse?.name || adj.warehouse_name || "-"}
                         </td>
                         <td
                           className={`p-3 text-center font-black text-lg ${
                             adj.type === "Penambahan"
-                              ? "text-teal-600"
-                              : "text-red-600"
+                              ? "text-teal-600 dark:text-teal-400"
+                              : "text-red-600 dark:text-red-400"
                           }`}
                         >
                           {adj.type === "Penambahan" ? "+" : "-"}
-                          {adj.quantity}
+                          {formatNum(adj.quantity)}
                         </td>
-                        <td className="p-3 text-xs text-slate-500 italic">
+                        <td className="p-3 text-xs text-slate-500 dark:text-slate-400 italic">
                           {adj.reason || "-"}
                         </td>
                       </tr>
@@ -2148,10 +2884,16 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* PRINT PREVIEW KARTU STOK / BIN CARD (Pengganti print_ledger.blade.php) */}
+      {/* PRINT PREVIEW KARTU STOK / BIN CARD (Tetap putih bersih untuk kertas cetak) */}
       {ledgerPrint && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-4xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setLedgerPrint(null)}
+        >
+          <div
+            className="bg-white w-full max-w-4xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center px-6 py-4 bg-blue-900 text-white print:hidden">
               <span className="font-bold text-sm">
                 {ledgerPrint.reportTitle}
@@ -2260,13 +3002,15 @@ export default function ProductDetailPage() {
                             </span>
                           </td>
                           <td className="border border-slate-300 p-2 text-center font-bold text-emerald-700">
-                            {row.qty_in > 0 ? `+${row.qty_in}` : "-"}
+                            {row.qty_in > 0 ? `+${formatNum(row.qty_in)}` : "-"}
                           </td>
                           <td className="border border-slate-300 p-2 text-center font-bold text-rose-700">
-                            {row.qty_out > 0 ? `-${row.qty_out}` : "-"}
+                            {row.qty_out > 0
+                              ? `-${formatNum(row.qty_out)}`
+                              : "-"}
                           </td>
                           <td className="border border-slate-300 p-2 text-center font-black text-blue-800">
-                            {row.balance}
+                            {formatNum(row.balance)}
                           </td>
                           <td className="border border-slate-300 p-2 text-right">
                             {row.price > 0 ? formatRp(row.price) : "-"}
