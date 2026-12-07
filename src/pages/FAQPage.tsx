@@ -665,23 +665,435 @@
 // }
 
 // src/pages/FAQ.tsx
-import { useState, useEffect, useCallback, type FormEvent } from "react";
-import Swal from "sweetalert2";
-import api from "../lib/axios";
-import { useAuth } from "../../contexts/AuthContext";
-import { useLanguage } from "../../contexts/LanguageContext";
+// import { useState, useEffect, useCallback, type FormEvent } from "react";
+// import Swal from "sweetalert2";
+// import api from "../lib/axios";
+// import { useAuth } from "../../contexts/AuthContext";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   HelpCircle,
+//   Plus,
+//   X,
+//   Loader2,
+//   Search,
+//   ChevronDown,
+//   Trash2,
+//   Edit,
+// } from "lucide-react";
+
+// type FAQItem = {
+//   id: number;
+//   category: string;
+//   question: string;
+//   answer: string;
+//   raw_category?: string;
+//   raw_question?: string;
+//   raw_answer?: string;
+// };
+
+// type AuthUserShape = {
+//   user?: {
+//     role?: string;
+//   } | null;
+// };
+
+// export default function FAQPage() {
+//   const { locale, t } = useLanguage();
+//   const auth = useAuth() as AuthUserShape;
+//   const userRole = auth?.user?.role || "Staff";
+//   const canManageFaq = userRole === "Admin" || userRole === "Direktur";
+
+//   const [faqs, setFaqs] = useState<FAQItem[]>([]);
+//   const [isLoading, setIsLoading] = useState(true);
+//   const [searchTerm, setSearchTerm] = useState("");
+//   const [openIds, setOpenIds] = useState<number[]>([]);
+
+//   // Modal Create / Edit State
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [isSaving, setIsSaving] = useState(false);
+//   const [formData, setFormData] = useState({
+//     category: "Umum",
+//     question: "",
+//     answer: "",
+//   });
+
+//   const fetchData = useCallback(async () => {
+//     setIsLoading(true);
+//     try {
+//       const res = await api.get("/faqs", { params: { locale } });
+//       setFaqs(res.data.data || []);
+//     } catch (error) {
+//       console.error("Gagal mengambil data FAQ:", error);
+//       Swal.fire({
+//         icon: "error",
+//         title: t("faq.swalLoadFailTitle"),
+//         text: t("faq.swalLoadFailText"),
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setIsLoading(false);
+//     }
+//   }, [locale, t]);
+
+//   useEffect(() => {
+//     fetchData();
+//   }, [fetchData]);
+
+//   const toggleFaq = (id: number) => {
+//     setOpenIds((prev) =>
+//       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+//     );
+//   };
+
+//   const openCreateModal = () => {
+//     setModalMode("create");
+//     setEditingId(null);
+//     setFormData({ category: "Umum", question: "", answer: "" });
+//   };
+
+//   const openEditModal = (faq: FAQItem) => {
+//     setModalMode("edit");
+//     setEditingId(faq.id);
+//     // Selalu gunakan teks sumber (raw_*) agar tidak menimpa DB dengan hasil auto-translate
+//     setFormData({
+//       category: faq.raw_category || faq.category || "Umum",
+//       question: faq.raw_question || faq.question,
+//       answer: faq.raw_answer || faq.answer,
+//     });
+//   };
+
+//   const handleSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setIsSaving(true);
+//     try {
+//       const isEdit = modalMode === "edit" && editingId !== null;
+//       const res = isEdit
+//         ? await api.put(`/faqs/${editingId}`, formData)
+//         : await api.post("/faqs", formData);
+
+//       setModalMode(null);
+//       setEditingId(null);
+//       setFormData({ category: "Umum", question: "", answer: "" });
+//       await fetchData();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("faq.swalSuccessTitle"),
+//         text:
+//           res.data.message ||
+//           (isEdit ? t("faq.swalUpdated") : t("faq.swalCreated")),
+//         timer: 3000,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//       });
+//     } catch (error: unknown) {
+//       const errMsg =
+//         (error as { response?: { data?: { error?: string } } })?.response?.data
+//           ?.error || t("faq.swalSaveFail");
+//       Swal.fire({
+//         icon: "error",
+//         title: t("faq.swalErrorTitle"),
+//         text: errMsg,
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setIsSaving(false);
+//     }
+//   };
+
+//   const handleDelete = async (id: number) => {
+//     const confirm = await Swal.fire({
+//       title: t("faq.deleteConfirmTitle"),
+//       text: t("faq.deleteConfirmText"),
+//       icon: "warning",
+//       showCancelButton: true,
+//       confirmButtonColor: "#ef4444",
+//       cancelButtonColor: "#64748b",
+//       confirmButtonText: t("faq.deleteConfirmBtn"),
+//       cancelButtonText: t("faq.cancel"),
+//       reverseButtons: true,
+//     });
+
+//     if (!confirm.isConfirmed) return;
+
+//     try {
+//       const res = await api.delete(`/faqs/${id}`);
+//       setOpenIds((prev) => prev.filter((item) => item !== id));
+//       await fetchData();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("faq.swalSuccessTitle"),
+//         text: res.data.message || t("faq.swalDeleted"),
+//         timer: 2500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//       });
+//     } catch (error: unknown) {
+//       const errMsg =
+//         (error as { response?: { data?: { error?: string } } })?.response?.data
+//           ?.error || t("faq.swalDeleteFail");
+//       Swal.fire({
+//         icon: "error",
+//         title: t("faq.swalErrorTitle"),
+//         text: errMsg,
+//         confirmButtonColor: "#ef4444",
+//       });
+//     }
+//   };
+
+//   const filteredFaqs = faqs.filter((f) => {
+//     const q = searchTerm.trim().toLowerCase();
+//     if (!q) return true;
+//     return (
+//       f.question.toLowerCase().includes(q) ||
+//       f.answer.toLowerCase().includes(q) ||
+//       f.category.toLowerCase().includes(q)
+//     );
+//   });
+
+//   return (
+//     <div className="space-y-6 pb-10 max-w-4xl mx-auto text-slate-800">
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <HelpCircle className="w-7 h-7 text-indigo-500" /> {t("faq.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("faq.subtitle")}</p>
+//         </div>
+
+//         {/* Hanya Admin / Direktur yang bisa tambah FAQ */}
+//         {canManageFaq && (
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+//           >
+//             <Plus className="w-4 h-4" /> {t("faq.addBtn")}
+//           </button>
+//         )}
+//       </div>
+
+//       {/* KONTEN FAQ */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="p-4 border-b border-slate-200 bg-slate-50">
+//           <div className="relative w-full">
+//             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+//             <input
+//               type="text"
+//               value={searchTerm}
+//               onChange={(e) => setSearchTerm(e.target.value)}
+//               placeholder={t("faq.searchPlaceholder")}
+//               className="w-full pl-9 pr-4 py-3 border border-slate-300 bg-white text-slate-800 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"
+//             />
+//           </div>
+//         </div>
+
+//         <div className="p-6">
+//           {isLoading ? (
+//             <div className="text-center text-slate-500 py-10 animate-pulse">
+//               {t("faq.loading")}
+//             </div>
+//           ) : faqs.length === 0 ? (
+//             <div className="text-center text-slate-500 py-10">
+//               {t("faq.empty")}
+//             </div>
+//           ) : filteredFaqs.length === 0 ? (
+//             <div className="text-center text-slate-500 py-10">
+//               {t("faq.emptySearch")}
+//             </div>
+//           ) : (
+//             <div className="space-y-3">
+//               {filteredFaqs.map((faq) => {
+//                 const isOpen = openIds.includes(faq.id);
+//                 return (
+//                   <div
+//                     key={faq.id}
+//                     className={`border rounded-lg transition-colors overflow-hidden ${
+//                       isOpen
+//                         ? "border-indigo-200 bg-indigo-50/20"
+//                         : "border-slate-200 bg-white"
+//                     }`}
+//                   >
+//                     <button
+//                       type="button"
+//                       onClick={() => toggleFaq(faq.id)}
+//                       className="w-full flex items-center justify-between gap-3 p-4 text-left focus:outline-none hover:bg-slate-50 transition-colors cursor-pointer"
+//                     >
+//                       <div className="flex flex-wrap items-center gap-y-1">
+//                         <span className="text-xs font-bold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded mr-3">
+//                           {faq.category}
+//                         </span>
+//                         <span className="font-semibold text-slate-800">
+//                           {faq.question}
+//                         </span>
+//                       </div>
+//                       <ChevronDown
+//                         className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+//                           isOpen ? "rotate-180" : ""
+//                         }`}
+//                       />
+//                     </button>
+
+//                     {isOpen && (
+//                       <div className="p-4 pt-0 text-slate-600 text-sm border-t border-indigo-100 mt-2 relative">
+//                         <div className="pt-3 whitespace-pre-wrap pr-16 leading-relaxed">
+//                           {faq.answer}
+//                         </div>
+
+//                         {canManageFaq && (
+//                           <div className="absolute right-4 top-3.5 flex items-center gap-1">
+//                             <button
+//                               type="button"
+//                               onClick={() => openEditModal(faq)}
+//                               title={t("faq.editTooltip")}
+//                               className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded transition-colors cursor-pointer"
+//                             >
+//                               <Edit className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() => handleDelete(faq.id)}
+//                               title={t("faq.deleteTooltip")}
+//                               className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded transition-colors cursor-pointer"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           </div>
+//                         )}
+//                       </div>
+//                     )}
+//                   </div>
+//                 );
+//               })}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT FAQ */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setModalMode(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-indigo-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {modalMode === "edit"
+//                   ? t("faq.modalEditTitle")
+//                   : t("faq.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setModalMode(null)}
+//                 className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSubmit} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("faq.categoryLabel")}
+//                 </label>
+//                 {/* Value tetap disimpan dalam Bahasa Indonesia agar konsisten di DB */}
+//                 <select
+//                   required
+//                   value={formData.category}
+//                   onChange={(e) =>
+//                     setFormData({ ...formData, category: e.target.value })
+//                   }
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+//                 >
+//                   <option value="Umum">{t("faq.catUmum")}</option>
+//                   <option value="Akuntansi">{t("faq.catAkuntansi")}</option>
+//                   <option value="Inventori">{t("faq.catInventori")}</option>
+//                   <option value="Teknis Sistem">{t("faq.catTeknis")}</option>
+//                 </select>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("faq.questionLabel")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   placeholder={t("faq.questionPlaceholder")}
+//                   value={formData.question}
+//                   onChange={(e) =>
+//                     setFormData({ ...formData, question: e.target.value })
+//                   }
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("faq.answerLabel")}
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={5}
+//                   placeholder={t("faq.answerPlaceholder")}
+//                   value={formData.answer}
+//                   onChange={(e) =>
+//                     setFormData({ ...formData, answer: e.target.value })
+//                   }
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-3 outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm leading-relaxed"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={() => setModalMode(null)}
+//                   className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors cursor-pointer"
+//                 >
+//                   {t("faq.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={isSaving}
+//                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors cursor-pointer"
+//                 >
+//                   {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+//                   {modalMode === "edit"
+//                     ? t("faq.saveChanges")
+//                     : t("faq.publish")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/FAQPage.tsx
+import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   HelpCircle,
   Plus,
-  X,
-  Loader2,
   Search,
   ChevronDown,
-  Trash2,
   Edit,
+  Trash2,
+  X,
 } from "lucide-react";
+import api, { extractApiError } from "../lib/api";
+import { useAuth } from "../../contexts/AuthContext";
+import { useLanguage } from "../../contexts/LanguageContext";
 
-type FAQItem = {
+type FaqItem = {
   id: number;
   category: string;
   question: string;
@@ -691,54 +1103,60 @@ type FAQItem = {
   raw_answer?: string;
 };
 
-type AuthUserShape = {
-  user?: {
-    role?: string;
-  } | null;
-};
+const FAQ_CATEGORIES = [
+  { value: "Umum", label: "Umum" },
+  { value: "Akuntansi", label: "Akuntansi & Keuangan" },
+  { value: "Inventori", label: "Inventori Gudang" },
+  { value: "Teknis Sistem", label: "Teknis Sistem" },
+];
 
 export default function FAQPage() {
-  const { locale, t } = useLanguage();
-  const auth = useAuth() as AuthUserShape;
-  const userRole = auth?.user?.role || "Staff";
-  const canManageFaq = userRole === "Admin" || userRole === "Direktur";
+  const { user } = useAuth();
+  const { locale } = useLanguage();
 
-  const [faqs, setFaqs] = useState<FAQItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [canManage, setCanManage] = useState(() =>
+    ["Admin", "Direktur", "Developer"].includes(user?.role || "")
+  );
+  const [searchQuery, setSearchQuery] = useState("");
   const [openIds, setOpenIds] = useState<number[]>([]);
 
-  // Modal Create / Edit State
-  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [formData, setFormData] = useState({
-    category: "Umum",
-    question: "",
-    answer: "",
-  });
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
+  // Modal Create / Edit FAQ
+  const [showModal, setShowModal] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [formCategory, setFormCategory] = useState("Umum");
+  const [formQuestion, setFormQuestion] = useState("");
+  const [formAnswer, setFormAnswer] = useState("");
+
+  const fetchFaqs = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await api.get("/faqs", { params: { locale } });
-      setFaqs(res.data.data || []);
-    } catch (error) {
-      console.error("Gagal mengambil data FAQ:", error);
-      Swal.fire({
-        icon: "error",
-        title: t("faq.swalLoadFailTitle"),
-        text: t("faq.swalLoadFailText"),
-        confirmButtonColor: "#ef4444",
+      const d = res.data?.data;
+      setFaqs(d?.faqs ?? []);
+      if (typeof d?.permissions?.can_manage === "boolean") {
+        setCanManage(d.permissions.can_manage);
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat daftar FAQ."),
       });
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [locale, t]);
+  }, [locale]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    fetchFaqs();
+  }, [fetchFaqs]);
 
   const toggleFaq = (id: number) => {
     setOpenIds((prev) =>
@@ -747,162 +1165,167 @@ export default function FAQPage() {
   };
 
   const openCreateModal = () => {
-    setModalMode("create");
     setEditingId(null);
-    setFormData({ category: "Umum", question: "", answer: "" });
+    setFormCategory("Umum");
+    setFormQuestion("");
+    setFormAnswer("");
+    setShowModal(true);
   };
 
-  const openEditModal = (faq: FAQItem) => {
-    setModalMode("edit");
+  const openEditModal = (faq: FaqItem) => {
     setEditingId(faq.id);
-    // Selalu gunakan teks sumber (raw_*) agar tidak menimpa DB dengan hasil auto-translate
-    setFormData({
-      category: faq.raw_category || faq.category || "Umum",
-      question: faq.raw_question || faq.question,
-      answer: faq.raw_answer || faq.answer,
-    });
+    setFormCategory(faq.raw_category || faq.category || "Umum");
+    setFormQuestion(faq.raw_question || faq.question);
+    setFormAnswer(faq.raw_answer || faq.answer);
+    setShowModal(true);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload = {
+      category: formCategory,
+      question: formQuestion.trim(),
+      answer: formAnswer.trim(),
+    };
+
     try {
-      const isEdit = modalMode === "edit" && editingId !== null;
-      const res = isEdit
-        ? await api.put(`/faqs/${editingId}`, formData)
-        : await api.post("/faqs", formData);
+      const res = editingId
+        ? await api.put(`/faqs/${editingId}`, payload)
+        : await api.post("/faqs", payload);
 
-      setModalMode(null);
-      setEditingId(null);
-      setFormData({ category: "Umum", question: "", answer: "" });
-      await fetchData();
-
-      Swal.fire({
-        icon: "success",
-        title: t("faq.swalSuccessTitle"),
-        text:
-          res.data.message ||
-          (isEdit ? t("faq.swalUpdated") : t("faq.swalCreated")),
-        timer: 3000,
-        timerProgressBar: true,
-        showConfirmButton: false,
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "FAQ berhasil disimpan!",
       });
-    } catch (error: unknown) {
-      const errMsg =
-        (error as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error || t("faq.swalSaveFail");
-      Swal.fire({
-        icon: "error",
-        title: t("faq.swalErrorTitle"),
-        text: errMsg,
-        confirmButtonColor: "#ef4444",
+      setShowModal(false);
+      await fetchFaqs();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan FAQ."),
       });
     } finally {
-      setIsSaving(false);
+      setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    const confirm = await Swal.fire({
-      title: t("faq.deleteConfirmTitle"),
-      text: t("faq.deleteConfirmText"),
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: t("faq.deleteConfirmBtn"),
-      cancelButtonText: t("faq.cancel"),
-      reverseButtons: true,
-    });
+    if (!window.confirm("Hapus pertanyaan ini dari pusat bantuan?")) return;
 
-    if (!confirm.isConfirmed) return;
-
+    setFeedback(null);
     try {
       const res = await api.delete(`/faqs/${id}`);
-      setOpenIds((prev) => prev.filter((item) => item !== id));
-      await fetchData();
-
-      Swal.fire({
-        icon: "success",
-        title: t("faq.swalSuccessTitle"),
-        text: res.data.message || t("faq.swalDeleted"),
-        timer: 2500,
-        timerProgressBar: true,
-        showConfirmButton: false,
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "FAQ berhasil dihapus!",
       });
-    } catch (error: unknown) {
-      const errMsg =
-        (error as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error || t("faq.swalDeleteFail");
-      Swal.fire({
-        icon: "error",
-        title: t("faq.swalErrorTitle"),
-        text: errMsg,
-        confirmButtonColor: "#ef4444",
+      setOpenIds((prev) => prev.filter((item) => item !== id));
+      await fetchFaqs();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menghapus FAQ."),
       });
     }
   };
 
-  const filteredFaqs = faqs.filter((f) => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      f.question.toLowerCase().includes(q) ||
-      f.answer.toLowerCase().includes(q) ||
-      f.category.toLowerCase().includes(q)
-    );
-  });
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredFaqs = normalizedQuery
+    ? faqs.filter(
+        (faq) =>
+          faq.question.toLowerCase().includes(normalizedQuery) ||
+          faq.answer.toLowerCase().includes(normalizedQuery) ||
+          faq.category.toLowerCase().includes(normalizedQuery)
+      )
+    : faqs;
 
   return (
-    <div className="space-y-6 pb-10 max-w-4xl mx-auto text-slate-800">
+    <div className="space-y-6 pb-10 max-w-4xl mx-auto text-slate-800 dark:text-slate-200">
+      {/* FEEDBACK */}
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button type="button" onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <HelpCircle className="w-7 h-7 text-indigo-500" /> {t("faq.title")}
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <HelpCircle className="w-7 h-7 text-indigo-500 dark:text-indigo-400" />{" "}
+            Pusat Bantuan (FAQ)
           </h1>
-          <p className="text-slate-500 mt-1">{t("faq.subtitle")}</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Cari jawaban cepat untuk kendala sistem dan operasional
+          </p>
         </div>
 
-        {/* Hanya Admin / Direktur yang bisa tambah FAQ */}
-        {canManageFaq && (
+        {canManage && (
           <button
             type="button"
             onClick={openCreateModal}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
+            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm transition-colors"
           >
-            <Plus className="w-4 h-4" /> {t("faq.addBtn")}
+            <Plus className="w-4 h-4" /> Tambah FAQ
           </button>
         )}
       </div>
 
       {/* KONTEN FAQ */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+        {/* SEARCH BAR */}
+        <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
           <div className="relative w-full">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" />
             <input
               type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={t("faq.searchPlaceholder")}
-              className="w-full pl-9 pr-4 py-3 border border-slate-300 bg-white text-slate-800 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Ketik kata kunci pertanyaan atau jawaban..."
+              className="w-full pl-9 pr-9 py-3 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
+        {/* DAFTAR FAQ */}
         <div className="p-6">
-          {isLoading ? (
-            <div className="text-center text-slate-500 py-10 animate-pulse">
-              {t("faq.loading")}
+          {loading ? (
+            <div className="space-y-3 animate-pulse">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-14 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                />
+              ))}
             </div>
           ) : faqs.length === 0 ? (
-            <div className="text-center text-slate-500 py-10">
-              {t("faq.empty")}
+            <div className="text-center text-slate-500 dark:text-slate-400 py-10">
+              Tidak ada FAQ yang tersedia.
             </div>
           ) : filteredFaqs.length === 0 ? (
-            <div className="text-center text-slate-500 py-10">
-              {t("faq.emptySearch")}
+            <div className="text-center text-slate-500 dark:text-slate-400 py-10">
+              Tidak ditemukan FAQ untuk kata kunci &quot;{searchQuery}&quot;.
             </div>
           ) : (
             <div className="space-y-3">
@@ -911,53 +1334,49 @@ export default function FAQPage() {
                 return (
                   <div
                     key={faq.id}
-                    className={`border rounded-lg transition-colors overflow-hidden ${
-                      isOpen
-                        ? "border-indigo-200 bg-indigo-50/20"
-                        : "border-slate-200 bg-white"
-                    }`}
+                    className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-800 transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => toggleFaq(faq.id)}
-                      className="w-full flex items-center justify-between gap-3 p-4 text-left focus:outline-none hover:bg-slate-50 transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between p-4 text-left focus:outline-none hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors gap-3"
                     >
-                      <div className="flex flex-wrap items-center gap-y-1">
-                        <span className="text-xs font-bold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded mr-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900/30 px-2 py-0.5 rounded">
                           {faq.category}
                         </span>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {faq.question}
                         </span>
                       </div>
                       <ChevronDown
-                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                        className={`w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 transition-transform duration-200 ${
                           isOpen ? "rotate-180" : ""
                         }`}
                       />
                     </button>
 
                     {isOpen && (
-                      <div className="p-4 pt-0 text-slate-600 text-sm border-t border-indigo-100 mt-2 relative">
+                      <div className="p-4 pt-0 text-slate-600 dark:text-slate-300 text-sm border-t border-indigo-100 dark:border-slate-700 relative">
                         <div className="pt-3 whitespace-pre-wrap pr-16 leading-relaxed">
                           {faq.answer}
                         </div>
 
-                        {canManageFaq && (
-                          <div className="absolute right-4 top-3.5 flex items-center gap-1">
+                        {canManage && (
+                          <div className="absolute right-3 top-3 flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => openEditModal(faq)}
-                              title={t("faq.editTooltip")}
-                              className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 p-1.5 rounded transition-colors cursor-pointer"
+                              className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 p-1.5 rounded transition-colors"
+                              title="Edit FAQ"
                             >
                               <Edit className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDelete(faq.id)}
-                              title={t("faq.deleteTooltip")}
-                              className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1.5 rounded transition-colors cursor-pointer"
+                              className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded transition-colors"
+                              title="Hapus FAQ"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -974,100 +1393,93 @@ export default function FAQPage() {
       </div>
 
       {/* MODAL TAMBAH / EDIT FAQ */}
-      {modalMode && (
+      {showModal && (
         <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setModalMode(null)}
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setShowModal(false)}
         >
           <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-indigo-600"
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-indigo-600"
           >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {modalMode === "edit"
-                  ? t("faq.modalEditTitle")
-                  : t("faq.modalCreateTitle")}
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                {editingId ? "Edit FAQ" : "Buat FAQ Baru"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
-                className="text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-red-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+            <form onSubmit={handleSave} className="p-6 space-y-5">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("faq.categoryLabel")}
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Kategori
                 </label>
-                {/* Value tetap disimpan dalam Bahasa Indonesia agar konsisten di DB */}
                 <select
                   required
-                  value={formData.category}
-                  onChange={(e) =>
-                    setFormData({ ...formData, category: e.target.value })
-                  }
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={formCategory}
+                  onChange={(e) => setFormCategory(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="Umum">{t("faq.catUmum")}</option>
-                  <option value="Akuntansi">{t("faq.catAkuntansi")}</option>
-                  <option value="Inventori">{t("faq.catInventori")}</option>
-                  <option value="Teknis Sistem">{t("faq.catTeknis")}</option>
+                  {FAQ_CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("faq.questionLabel")}
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Pertanyaan
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder={t("faq.questionPlaceholder")}
-                  value={formData.question}
-                  onChange={(e) =>
-                    setFormData({ ...formData, question: e.target.value })
-                  }
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+                  value={formQuestion}
+                  onChange={(e) => setFormQuestion(e.target.value)}
+                  placeholder="Cth: Bagaimana cara mencatat barang retur?"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("faq.answerLabel")}
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Jawaban Lengkap
                 </label>
                 <textarea
                   required
                   rows={5}
-                  placeholder={t("faq.answerPlaceholder")}
-                  value={formData.answer}
-                  onChange={(e) =>
-                    setFormData({ ...formData, answer: e.target.value })
-                  }
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-3 outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm leading-relaxed"
+                  value={formAnswer}
+                  onChange={(e) => setFormAnswer(e.target.value)}
+                  placeholder="Tuliskan solusi atau langkah-langkah secara detail..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm leading-relaxed"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
-                  className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors cursor-pointer"
+                  onClick={() => setShowModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
                 >
-                  {t("faq.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
-                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors cursor-pointer"
+                  disabled={submitting}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md"
                 >
-                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {modalMode === "edit"
-                    ? t("faq.saveChanges")
-                    : t("faq.publish")}
+                  {submitting
+                    ? "Menyimpan..."
+                    : editingId
+                    ? "Simpan Perubahan"
+                    : "Publikasikan FAQ"}
                 </button>
               </div>
             </form>
