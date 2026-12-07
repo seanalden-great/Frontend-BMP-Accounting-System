@@ -941,6 +941,995 @@
 // }
 
 // src/pages/PayrollPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   CreditCard,
+//   UserPlus,
+//   PlayCircle,
+//   Users,
+//   Edit,
+//   Trash2,
+//   X,
+//   Archive,
+//   Printer,
+//   Save,
+// } from "lucide-react";
+// import Swal from "sweetalert2";
+// import { useAuth } from "../../contexts/AuthContext";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type Employee = {
+//   id: number;
+//   nik: string;
+//   name: string;
+//   position: string;
+//   basic_salary: number;
+//   has_bpjs: boolean;
+//   bank_account: string;
+//   absent_days: number;
+// };
+
+// type PayrollDetail = {
+//   id: number;
+//   payroll_id: number;
+//   employee_id: number;
+//   basic_salary: number;
+//   allowance: number;
+//   bpjs_deduction: number;
+//   absence_deduction: number;
+//   tax_deduction: number;
+//   net_salary: number;
+//   employee: Employee;
+// };
+
+// type Payroll = {
+//   id: number;
+//   period_month: number;
+//   period_year: number;
+//   total_gross: number;
+//   total_deduction: number;
+//   total_net: number;
+//   status: string;
+//   journal_id?: number | null;
+//   created_at: string;
+//   details: PayrollDetail[];
+// };
+
+// type AuthWithPermissions = {
+//   canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+// const formatRp = (v: number) =>
+//   `Rp ${Math.round(Number(v || 0)).toLocaleString("id-ID")}`;
+
+// const formatNum = (v: number) =>
+//   Math.round(Number(v || 0)).toLocaleString("id-ID");
+
+// const formatRibuanValue = (raw: string | number): string => {
+//   const digits = String(raw ?? "").replace(/[^0-9]/g, "");
+//   if (!digits) return "";
+//   return parseInt(digits, 10).toLocaleString("id-ID");
+// };
+
+// const parseRibuanValue = (formatted: string): number => {
+//   const digits = formatted.replace(/\./g, "").replace(/[^0-9]/g, "");
+//   return digits ? Number(digits) : 0;
+// };
+
+// const escapeHtml = (str: string): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// export default function PayrollPage() {
+//   const { locale, t } = useLanguage();
+//   const auth = useAuth() as AuthWithPermissions;
+//   const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
+//     typeof auth?.canAction === "function"
+//       ? auth.canAction(action, moduleName)
+//       : true;
+
+//   const [employees, setEmployees] = useState<Employee[]>([]);
+//   const [payrolls, setPayrolls] = useState<Payroll[]>([]);
+//   const [totalEmployees, setTotalEmployees] = useState(0);
+//   const [estimasiGajiPokok, setEstimasiGajiPokok] = useState(0);
+//   const [estimasiPotongan, setEstimasiPotongan] = useState(0);
+//   const [loading, setLoading] = useState(true);
+//   const [processing, setProcessing] = useState(false);
+
+//   // Modal Tambah / Edit Karyawan
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [savingEmp, setSavingEmp] = useState(false);
+
+//   const [nik, setNik] = useState("");
+//   const [name, setName] = useState("");
+//   const [position, setPosition] = useState("");
+//   const [bankAccount, setBankAccount] = useState("");
+//   const [absentDays, setAbsentDays] = useState("0");
+//   const [basicSalary, setBasicSalary] = useState("");
+//   const [hasBpjs, setHasBpjs] = useState<"1" | "0">("1");
+
+//   const formatDateLong = (isoString: string): string => {
+//     if (!isoString) return "-";
+//     const d = new Date(isoString);
+//     if (Number.isNaN(d.getTime())) return isoString;
+//     return d.toLocaleDateString(locale === "id" ? "id-ID" : "en-GB", {
+//       day: "2-digit",
+//       month: "long",
+//       year: "numeric",
+//     });
+//   };
+
+//   const authHeaders = useCallback((): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   }, []);
+
+//   const fetchOverview = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await fetch(`${API_BASE}/payroll`, {
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal mengambil data penggajian.");
+//       }
+//       setEmployees(json.employees || []);
+//       setPayrolls(json.payrolls || []);
+//       setTotalEmployees(Number(json.total_employees || 0));
+//       setEstimasiGajiPokok(Number(json.estimasi_gaji_pokok || 0));
+//       setEstimasiPotongan(Number(json.estimasi_potongan || 0));
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text:
+//           err instanceof Error
+//             ? err.message
+//             : "Gagal memuat data penggajian.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, [authHeaders, t]);
+
+//   useEffect(() => {
+//     fetchOverview();
+//   }, [fetchOverview]);
+
+//   // --- MODAL KARYAWAN ---
+//   const openEmployeeModal = (mode: "create" | "edit", emp?: Employee) => {
+//     if (mode === "edit" && emp) {
+//       setModalMode("edit");
+//       setEditingId(emp.id);
+//       setNik(emp.nik);
+//       setName(emp.name);
+//       setPosition(emp.position);
+//       setBankAccount(emp.bank_account || "");
+//       setAbsentDays(String(emp.absent_days ?? 0));
+//       setBasicSalary(
+//         formatRibuanValue(Math.floor(Number(emp.basic_salary) || 0))
+//       );
+//       setHasBpjs(emp.has_bpjs ? "1" : "0");
+//     } else {
+//       setModalMode("create");
+//       setEditingId(null);
+//       setNik("");
+//       setName("");
+//       setPosition("");
+//       setBankAccount("");
+//       setAbsentDays("0");
+//       setBasicSalary("");
+//       setHasBpjs("1");
+//     }
+//   };
+
+//   const handleSaveEmployee = async (e: FormEvent) => {
+//     e.preventDefault();
+//     const salaryNum = parseRibuanValue(basicSalary);
+//     const absentNum = Number(absentDays || 0);
+
+//     if (absentNum < 0 || absentNum > 31) {
+//       Swal.fire({
+//         icon: "warning",
+//         title: t("payroll.swalInvalidAbsentTitle"),
+//         text: t("payroll.swalInvalidAbsentText"),
+//         confirmButtonColor: "#0d9488",
+//       });
+//       return;
+//     }
+
+//     setSavingEmp(true);
+//     Swal.fire({
+//       title: t("payroll.swalSavingEmpTitle"),
+//       text: t("expense.swalDeletingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const isEdit = modalMode === "edit" && editingId !== null;
+//       const url = isEdit
+//         ? `${API_BASE}/payroll/employees/${editingId}`
+//         : `${API_BASE}/payroll/employees`;
+
+//       const res = await fetch(url, {
+//         method: isEdit ? "PUT" : "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({
+//           nik: nik.trim().toUpperCase(),
+//           name: name.trim(),
+//           position: position.trim(),
+//           basic_salary: salaryNum,
+//           has_bpjs: hasBpjs === "1",
+//           bank_account: bankAccount.trim(),
+//           absent_days: absentNum,
+//         }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menyimpan data karyawan.");
+//       }
+
+//       setModalMode(null);
+//       await fetchOverview();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text: json.message || "Data karyawan berhasil disimpan.",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text:
+//           err instanceof Error
+//             ? err.message
+//             : "Gagal menyimpan data karyawan.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setSavingEmp(false);
+//     }
+//   };
+
+//   const handleDeleteEmployee = async (emp: Employee) => {
+//     const result = await Swal.fire({
+//       title: t("payroll.swalDeleteTitle"),
+//       html: escapeHtml(t("payroll.swalDeleteBody", { name: emp.name })),
+//       icon: "warning",
+//       showCancelButton: true,
+//       confirmButtonColor: "#ef4444",
+//       cancelButtonColor: "#64748b",
+//       confirmButtonText: t("expense.swalDeleteConfirm"),
+//       cancelButtonText: t("expense.cancel"),
+//       reverseButtons: true,
+//     });
+
+//     if (!result.isConfirmed) return;
+
+//     Swal.fire({
+//       title: t("expense.swalDeletingTitle"),
+//       text: t("expense.swalDeletingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const res = await fetch(`${API_BASE}/payroll/employees/${emp.id}`, {
+//         method: "DELETE",
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menghapus data karyawan.");
+//       }
+
+//       await fetchOverview();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text:
+//           json.message || "Data Karyawan berhasil dihapus dari sistem HRD.",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text:
+//           err instanceof Error
+//             ? err.message
+//             : "Gagal menghapus data karyawan.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     }
+//   };
+
+//   // --- PROSES PENGGAJIAN BULAN INI ---
+//   const handleProcessPayroll = async () => {
+//     const confirm = await Swal.fire({
+//       title: t("payroll.swalProcessTitle"),
+//       text: t("payroll.swalProcessText"),
+//       icon: "question",
+//       showCancelButton: true,
+//       confirmButtonColor: "#0d9488",
+//       cancelButtonColor: "#64748b",
+//       confirmButtonText: t("payroll.swalProcessConfirm"),
+//       cancelButtonText: t("expense.cancel"),
+//       reverseButtons: true,
+//     });
+
+//     if (!confirm.isConfirmed) return;
+
+//     setProcessing(true);
+//     Swal.fire({
+//       title: t("payroll.swalProcessingTitle"),
+//       text: t("payroll.swalProcessingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const res = await fetch(`${API_BASE}/payroll/process`, {
+//         method: "POST",
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal memproses penggajian.");
+//       }
+
+//       await fetchOverview();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("payroll.swalProcessSuccessTitle"),
+//         text: json.message || "Gaji bulan ini berhasil diproses!",
+//         timer: 4000,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("payroll.swalProcessFailTitle"),
+//         text:
+//           err instanceof Error ? err.message : "Gagal memproses penggajian.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setProcessing(false);
+//     }
+//   };
+
+//   // --- CETAK SLIP GAJI PDF ---
+//   const handlePrintSlip = (payroll: Payroll, detail: PayrollDetail) => {
+//     const emp = detail.employee;
+//     const printDate = formatDateLong(payroll.created_at);
+
+//     const slipHtml = `<!DOCTYPE html>
+// <html lang="${locale}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>Slip Gaji - ${escapeHtml(emp?.name || "-")}</title>
+//   <style>
+//     body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 40px; color: #333; background: #fff; font-size: 14px; }
+//     .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 20px; margin-bottom: 30px; }
+//     .title { font-size: 22px; font-weight: bold; letter-spacing: 1px; }
+//     .subtitle { font-size: 14px; color: #555; margin-top: 5px; }
+//     .emp-info { margin-bottom: 30px; width: 100%; border-collapse: collapse; }
+//     .emp-info td { padding: 6px; }
+//     .salary-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; border: 1.5px solid #000; }
+//     .salary-table th, .salary-table td { border: 1px solid #777; padding: 12px; text-align: left; }
+//     .salary-table th { background-color: #f4f4f4; text-align: center; }
+//     .right { text-align: right; }
+//     .net-pay { font-size: 16px; font-weight: bold; background-color: #e2e8f0; }
+//     .signatures { width: 100%; margin-top: 50px; text-align: center; }
+//     .signatures td { padding-top: 80px; }
+//     @media print { .no-print { display: none; } body { padding: 15mm; } }
+//   </style>
+// </head>
+// <body onload="window.print()">
+//   <button class="no-print" onclick="window.print()" style="padding:10px 15px;margin-bottom:20px;font-weight:bold;cursor:pointer;">🖨️ ${escapeHtml(
+//     t("payroll.printSlipBtn")
+//   )}</button>
+
+//   <div class="header">
+//     <div class="title">PT MEKATATA PERKASA MAKMUR</div>
+//     <div class="subtitle">SLIP GAJI KARYAWAN (CONFIDENTIAL)</div>
+//     <div class="subtitle" style="font-weight:bold;margin-top:10px;">${escapeHtml(
+//       t("payroll.periodLabel", {
+//         month: payroll.period_month,
+//         year: payroll.period_year,
+//       })
+//     )}</div>
+//   </div>
+
+//   <table class="emp-info">
+//     <tr>
+//       <td width="150"><strong>NIK Karyawan</strong></td><td width="10">:</td><td>${escapeHtml(
+//         emp?.nik || "-"
+//       )}</td>
+//       <td width="150"><strong>Jabatan / Posisi</strong></td><td width="10">:</td><td>${escapeHtml(
+//         emp?.position || "-"
+//       )}</td>
+//     </tr>
+//     <tr>
+//       <td><strong>Nama Lengkap</strong></td><td>:</td><td>${escapeHtml(
+//         emp?.name || "-"
+//       )}</td>
+//       <td><strong>Rekening Bank</strong></td><td>:</td><td>${escapeHtml(
+//         emp?.bank_account || "-"
+//       )}</td>
+//     </tr>
+//   </table>
+
+//   <table class="salary-table">
+//     <thead>
+//       <tr>
+//         <th>KETERANGAN (KOMPONEN GAJI)</th>
+//         <th class="right">NOMINAL (Rp)</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       <tr>
+//         <td>Gaji Pokok (Basic Salary)</td>
+//         <td class="right">${formatNum(detail.basic_salary)}</td>
+//       </tr>
+//       <tr>
+//         <td colspan="2" style="background-color:#f8f9fa;font-weight:bold;font-style:italic;">KOMPONEN POTONGAN</td>
+//       </tr>
+//       <tr>
+//         <td>Potongan BPJS (Kesehatan &amp; Jaminan Hari Tua)</td>
+//         <td class="right" style="color:red;">(${formatNum(
+//           detail.bpjs_deduction
+//         )})</td>
+//       </tr>
+//       <tr>
+//         <td>Potongan Absensi / Kehadiran</td>
+//         <td class="right" style="color:red;">(${formatNum(
+//           detail.absence_deduction
+//         )})</td>
+//       </tr>
+//       <tr class="net-pay">
+//         <td>TOTAL GAJI BERSIH (TAKE HOME PAY)</td>
+//         <td class="right">${formatRp(detail.net_salary)}</td>
+//       </tr>
+//     </tbody>
+//   </table>
+
+//   <table class="signatures">
+//     <tr>
+//       <td width="50%">Penerima,<br><br><br><br><br><strong>${escapeHtml(
+//         emp?.name || "-"
+//       )}</strong></td>
+//       <td width="50%">Surabaya, ${escapeHtml(
+//         printDate
+//       )}<br>Dibuat Oleh,<br><br><br><br><br><strong>HRD &amp; Keuangan</strong></td>
+//     </tr>
+//   </table>
+// </body>
+// </html>`;
+
+//     const win = window.open("", "_blank");
+//     if (win) {
+//       win.document.open();
+//       win.document.write(slipHtml);
+//       win.document.close();
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       {/* HEADER */}
+//       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <CreditCard className="w-7 h-7 text-teal-600" /> {t("payroll.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("payroll.subtitle")}</p>
+//         </div>
+
+//         {canAction("C", "Penggajian") && (
+//           <div className="flex flex-wrap items-center gap-3">
+//             <button
+//               type="button"
+//               onClick={() => openEmployeeModal("create")}
+//               className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+//             >
+//               <UserPlus className="w-4 h-4 text-blue-600" />{" "}
+//               {t("payroll.addEmployeeBtn")}
+//             </button>
+
+//             <button
+//               type="button"
+//               onClick={handleProcessPayroll}
+//               disabled={processing || employees.length === 0}
+//               className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+//             >
+//               <PlayCircle className="w-4 h-4" />{" "}
+//               {processing
+//                 ? t("payroll.processing")
+//                 : t("payroll.processPayrollBtn")}
+//             </button>
+//           </div>
+//         )}
+//       </div>
+
+//       {/* RINGKASAN HRD */}
+//       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+//         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-blue-500">
+//           <p className="text-sm text-slate-500 font-bold uppercase mb-2">
+//             {t("payroll.activeEmployees")}
+//           </p>
+//           <h3 className="text-3xl font-bold text-slate-800">
+//             {totalEmployees}{" "}
+//             <span className="text-sm font-normal text-slate-400">
+//               {t("payroll.peopleUnit")}
+//             </span>
+//           </h3>
+//         </div>
+
+//         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-teal-500">
+//           <p className="text-sm text-slate-500 font-bold uppercase mb-2">
+//             {t("payroll.estBasicSalary")}
+//           </p>
+//           <h3 className="text-3xl font-bold text-teal-600">
+//             {formatRp(estimasiGajiPokok)}
+//           </h3>
+//           <p className="text-xs text-slate-400 mt-2">
+//             {t("payroll.currentMonth")}
+//           </p>
+//         </div>
+
+//         <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-rose-500">
+//           <p className="text-sm text-slate-500 font-bold uppercase mb-2">
+//             {t("payroll.estDeductions")}
+//           </p>
+//           <h3 className="text-3xl font-bold text-rose-600">
+//             {formatRp(estimasiPotongan)}
+//           </h3>
+//           <p className="text-xs text-slate-400 mt-2">
+//             {t("payroll.deductedFromGross")}
+//           </p>
+//         </div>
+//       </div>
+
+//       {/* TABEL DATA KARYAWAN */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-slate-700 flex justify-between items-center">
+//           <span className="flex items-center gap-2">
+//             <Users className="w-5 h-5 text-slate-500" />{" "}
+//             {t("payroll.employeeDbTitle")}
+//           </span>
+//         </div>
+
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left text-sm border-collapse min-w-[900px]">
+//             <thead className="bg-white border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-slate-600 w-28">
+//                   {t("payroll.colNik")}
+//                 </th>
+//                 <th className="p-4 text-slate-600">
+//                   {t("payroll.colFullName")}
+//                 </th>
+//                 <th className="p-4 text-slate-600">
+//                   {t("payroll.colPosition")}
+//                 </th>
+//                 <th className="p-4 text-slate-600 text-center">
+//                   {t("payroll.colAbsent")}
+//                 </th>
+//                 <th className="p-4 text-slate-600 text-right">
+//                   {t("payroll.colBasicSalary")}
+//                 </th>
+//                 <th className="p-4 text-slate-600 text-center">
+//                   {t("payroll.colBpjsStatus")}
+//                 </th>
+//                 <th className="p-4 text-slate-600 text-center w-28">
+//                   {t("payroll.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td
+//                     colSpan={7}
+//                     className="p-10 text-center text-slate-500 animate-pulse"
+//                   >
+//                     {t("payroll.loadingEmployees")}
+//                   </td>
+//                 </tr>
+//               ) : employees.length > 0 ? (
+//                 employees.map((emp) => (
+//                   <tr
+//                     key={emp.id}
+//                     className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+//                   >
+//                     <td className="p-4 font-mono font-bold text-slate-500">
+//                       {emp.nik}
+//                     </td>
+//                     <td className="p-4 font-bold text-slate-800">
+//                       {emp.name}
+//                       {emp.bank_account && (
+//                         <span className="block text-xs font-normal text-slate-400">
+//                           {emp.bank_account}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4">
+//                       <span className="px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-bold border border-slate-200">
+//                         {emp.position}
+//                       </span>
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <span
+//                         className={`px-2 py-0.5 rounded text-xs font-bold ${
+//                           emp.absent_days > 0
+//                             ? "bg-amber-100 text-amber-800 border border-amber-200"
+//                             : "text-slate-400"
+//                         }`}
+//                       >
+//                         {t("payroll.daysUnit", { days: emp.absent_days })}
+//                       </span>
+//                     </td>
+//                     <td className="p-4 text-right font-bold text-teal-600">
+//                       {formatNum(emp.basic_salary)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {emp.has_bpjs ? (
+//                         <span className="px-2 py-1 bg-emerald-100 text-emerald-700 rounded text-xs font-bold border border-emerald-200">
+//                           {t("payroll.bpjsRegistered")}
+//                         </span>
+//                       ) : (
+//                         <span className="px-2 py-1 bg-rose-100 text-rose-700 rounded text-xs font-bold border border-rose-200">
+//                           {t("payroll.bpjsUnregistered")}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-1">
+//                         {canAction("U", "Penggajian") && (
+//                           <button
+//                             type="button"
+//                             onClick={() => openEmployeeModal("edit", emp)}
+//                             title={t("payroll.editEmployeeTitle")}
+//                             className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {canAction("D", "Penggajian") && (
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDeleteEmployee(emp)}
+//                             title={t("payroll.deleteEmployeeTitle")}
+//                             className="text-red-500 hover:bg-red-100 p-2 rounded transition-colors"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td
+//                     colSpan={7}
+//                     className="p-10 text-center text-slate-500 font-medium"
+//                   >
+//                     <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+//                     {t("payroll.emptyEmployees")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* RIWAYAT PENGGAJIAN & TOMBOL CETAK SLIP */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-6">
+//         <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-slate-700 flex items-center gap-2">
+//           <Archive className="w-4 h-4 text-slate-500" />{" "}
+//           {t("payroll.historyTitle")}
+//         </div>
+
+//         <div className="p-4">
+//           {payrolls.length > 0 ? (
+//             payrolls.map((pr) => (
+//               <div
+//                 key={pr.id}
+//                 className="mb-4 last:mb-0 border border-slate-200 rounded-lg overflow-hidden"
+//               >
+//                 <div className="bg-slate-100 p-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-200">
+//                   <h4 className="font-bold text-slate-800">
+//                     {t("payroll.periodLabel", {
+//                       month: pr.period_month,
+//                       year: pr.period_year,
+//                     })}
+//                   </h4>
+//                   <span className="px-3 py-1 bg-teal-100 text-teal-800 text-xs font-bold rounded-full border border-teal-200">
+//                     {t("payroll.totalDisbursement")} {formatRp(pr.total_net)}
+//                   </span>
+//                 </div>
+
+//                 <div className="overflow-x-auto">
+//                   <table className="w-full text-left text-sm">
+//                     <thead className="bg-slate-50 text-slate-600">
+//                       <tr>
+//                         <th className="p-3 font-semibold">
+//                           {t("payroll.colEmployeeName")}
+//                         </th>
+//                         <th className="p-3 text-right font-semibold">
+//                           {t("payroll.colGrossSalary")}
+//                         </th>
+//                         <th className="p-3 text-right font-semibold">
+//                           {t("payroll.colDeductions")}
+//                         </th>
+//                         <th className="p-3 text-right font-semibold">
+//                           {t("payroll.colNetSalary")}
+//                         </th>
+//                         <th className="p-3 text-center font-semibold">
+//                           {t("payroll.colAction")}
+//                         </th>
+//                       </tr>
+//                     </thead>
+//                     <tbody>
+//                       {(pr.details || []).map((det) => (
+//                         <tr
+//                           key={det.id}
+//                           className="border-t border-slate-100 hover:bg-slate-50 transition-colors"
+//                         >
+//                           <td className="p-3 font-bold text-slate-800">
+//                             {det.employee?.name || "-"}
+//                           </td>
+//                           <td className="p-3 text-right text-slate-600 whitespace-nowrap">
+//                             {formatRp(det.basic_salary)}
+//                           </td>
+//                           <td className="p-3 text-right text-rose-600 font-medium whitespace-nowrap">
+//                             {formatRp(
+//                               Number(det.bpjs_deduction || 0) +
+//                                 Number(det.absence_deduction || 0)
+//                             )}
+//                           </td>
+//                           <td className="p-3 text-right font-bold text-teal-700 whitespace-nowrap">
+//                             {formatRp(det.net_salary)}
+//                           </td>
+//                           <td className="p-3 text-center whitespace-nowrap">
+//                             <button
+//                               type="button"
+//                               onClick={() => handlePrintSlip(pr, det)}
+//                               className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-md text-xs font-bold transition-colors shadow-sm inline-flex items-center gap-1.5"
+//                             >
+//                               <Printer className="w-3.5 h-3.5" />{" "}
+//                               {t("payroll.printSlipBtn")}
+//                             </button>
+//                           </td>
+//                         </tr>
+//                       ))}
+//                     </tbody>
+//                   </table>
+//                 </div>
+//               </div>
+//             ))
+//           ) : (
+//             <div className="text-center text-slate-400 py-4 italic">
+//               {t("payroll.emptyHistory")}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* MODAL FORM KARYAWAN */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4 backdrop-blur-sm"
+//           onClick={() => setModalMode(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-teal-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {modalMode === "edit"
+//                   ? t("payroll.modalEditTitle")
+//                   : t("payroll.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setModalMode(null)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSaveEmployee} className="p-6 space-y-5">
+//               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("payroll.nikLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     maxLength={50}
+//                     value={nik}
+//                     onChange={(e) => setNik(e.target.value)}
+//                     placeholder={t("payroll.nikPlaceholder")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 font-mono text-sm uppercase"
+//                   />
+//                 </div>
+
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("payroll.colFullName")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     maxLength={150}
+//                     value={name}
+//                     onChange={(e) => setName(e.target.value)}
+//                     placeholder={t("payroll.fullNamePlaceholder")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("payroll.positionLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     maxLength={100}
+//                     value={position}
+//                     onChange={(e) => setPosition(e.target.value)}
+//                     placeholder={t("payroll.positionPlaceholder")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+//                   />
+//                 </div>
+
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("payroll.bankAccountLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     maxLength={100}
+//                     value={bankAccount}
+//                     onChange={(e) => setBankAccount(e.target.value)}
+//                     placeholder={t("payroll.bankAccountPlaceholder")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+//                   />
+//                 </div>
+
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("payroll.absentDaysLabel")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={0}
+//                     max={31}
+//                     value={absentDays}
+//                     onChange={(e) => setAbsentDays(e.target.value)}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm text-center font-semibold"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="mt-4 border-t border-slate-200 pt-5">
+//                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                       {t("payroll.basicSalaryLabel")}
+//                     </label>
+//                     <div className="relative">
+//                       <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-sm">
+//                         Rp
+//                       </span>
+//                       <input
+//                         type="text"
+//                         inputMode="numeric"
+//                         required
+//                         placeholder="0"
+//                         value={basicSalary}
+//                         onChange={(e) =>
+//                           setBasicSalary(formatRibuanValue(e.target.value))
+//                         }
+//                         className="w-full pl-10 pr-3 py-2.5 border border-slate-300 bg-white text-slate-800 rounded-lg font-bold outline-none focus:ring-2 focus:ring-teal-500"
+//                       />
+//                     </div>
+//                   </div>
+
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                       {t("payroll.bpjsLabel")}
+//                     </label>
+//                     <select
+//                       required
+//                       value={hasBpjs}
+//                       onChange={(e) =>
+//                         setHasBpjs(e.target.value as "1" | "0")
+//                       }
+//                       className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm font-medium"
+//                     >
+//                       <option value="1">{t("payroll.bpjsOptionYes")}</option>
+//                       <option value="0">{t("payroll.bpjsOptionNo")}</option>
+//                     </select>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-6 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={() => setModalMode(null)}
+//                   className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("expense.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingEmp}
+//                   className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold transition-colors flex items-center gap-2 shadow-md"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {savingEmp
+//                     ? t("expense.saving")
+//                     : t("payroll.saveEmployeeBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/PayrollPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   CreditCard,
@@ -949,27 +1938,24 @@ import {
   Users,
   Edit,
   Trash2,
-  X,
   Archive,
   Printer,
-  Save,
+  X,
 } from "lucide-react";
-import Swal from "sweetalert2";
-import { useAuth } from "../../contexts/AuthContext";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api, { extractApiError } from "../lib/api";
 
-type Employee = {
+type EmployeeRow = {
   id: number;
   nik: string;
   name: string;
   position: string;
   basic_salary: number;
   has_bpjs: boolean;
-  bank_account: string;
+  bank_account?: string | null;
   absent_days: number;
 };
 
-type PayrollDetail = {
+type PayrollDetailRow = {
   id: number;
   payroll_id: number;
   employee_id: number;
@@ -979,665 +1965,458 @@ type PayrollDetail = {
   absence_deduction: number;
   tax_deduction: number;
   net_salary: number;
-  employee: Employee;
+  employee?: {
+    id: number;
+    nik: string;
+    name: string;
+    position: string;
+    bank_account?: string | null;
+  } | null;
 };
 
-type Payroll = {
+type PayrollRecord = {
   id: number;
   period_month: number;
   period_year: number;
+  status: string;
   total_gross: number;
   total_deduction: number;
   total_net: number;
-  status: string;
-  journal_id?: number | null;
   created_at: string;
-  details: PayrollDetail[];
+  details: PayrollDetailRow[];
 };
 
-type AuthWithPermissions = {
-  canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
+type SlipPrintData = {
+  payroll: {
+    id: number;
+    period_month: number;
+    period_year: number;
+    created_at: string;
+  };
+  detail: PayrollDetailRow;
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
-const formatRp = (v: number) =>
-  `Rp ${Math.round(Number(v || 0)).toLocaleString("id-ID")}`;
+const formatNum = (val: number) => Math.round(val).toLocaleString("id-ID");
 
-const formatNum = (v: number) =>
-  Math.round(Number(v || 0)).toLocaleString("id-ID");
-
-const formatRibuanValue = (raw: string | number): string => {
-  const digits = String(raw ?? "").replace(/[^0-9]/g, "");
-  if (!digits) return "";
-  return parseInt(digits, 10).toLocaleString("id-ID");
+const formatFullDate = (dateStr?: string) => {
+  if (!dateStr) return "-";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
 };
-
-const parseRibuanValue = (formatted: string): number => {
-  const digits = formatted.replace(/\./g, "").replace(/[^0-9]/g, "");
-  return digits ? Number(digits) : 0;
-};
-
-const escapeHtml = (str: string): string =>
-  String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 
 export default function PayrollPage() {
-  const { locale, t } = useLanguage();
-  const auth = useAuth() as AuthWithPermissions;
-  const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
-    typeof auth?.canAction === "function"
-      ? auth.canAction(action, moduleName)
-      : true;
-
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [payrolls, setPayrolls] = useState<Payroll[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
+  const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
   const [estimasiGajiPokok, setEstimasiGajiPokok] = useState(0);
   const [estimasiPotongan, setEstimasiPotongan] = useState(0);
+  const [permissions, setPermissions] = useState({
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+  });
+
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [processingPayroll, setProcessingPayroll] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
-  // Modal Tambah / Edit Karyawan
-  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+  // Modal Create / Edit Employee
+  const [showEmpModal, setShowEmpModal] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [savingEmp, setSavingEmp] = useState(false);
-
   const [nik, setNik] = useState("");
   const [name, setName] = useState("");
   const [position, setPosition] = useState("");
   const [bankAccount, setBankAccount] = useState("");
-  const [absentDays, setAbsentDays] = useState("0");
-  const [basicSalary, setBasicSalary] = useState("");
-  const [hasBpjs, setHasBpjs] = useState<"1" | "0">("1");
+  const [absentDays, setAbsentDays] = useState<number>(0);
+  const [basicSalary, setBasicSalary] = useState<number>(0);
+  const [hasBpjs, setHasBpjs] = useState<boolean>(true);
 
-  const formatDateLong = (isoString: string): string => {
-    if (!isoString) return "-";
-    const d = new Date(isoString);
-    if (Number.isNaN(d.getTime())) return isoString;
-    return d.toLocaleDateString(locale === "id" ? "id-ID" : "en-GB", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    });
-  };
+  // Modal Print Slip Gaji (pengganti slip_print.blade.php)
+  const [slipData, setSlipData] = useState<SlipPrintData | null>(null);
 
-  const authHeaders = useCallback((): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  }, []);
-
-  const fetchOverview = useCallback(async () => {
+  const fetchPayroll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/payroll`, {
-        headers: authHeaders(),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal mengambil data penggajian.");
-      }
-      setEmployees(json.employees || []);
-      setPayrolls(json.payrolls || []);
-      setTotalEmployees(Number(json.total_employees || 0));
-      setEstimasiGajiPokok(Number(json.estimasi_gaji_pokok || 0));
-      setEstimasiPotongan(Number(json.estimasi_potongan || 0));
+      const res = await api.get("/payroll");
+      const d = res.data?.data;
+      setEmployees(d?.employees ?? []);
+      setPayrolls(d?.payrolls ?? []);
+      setTotalEmployees(Number(d?.totalEmployees ?? 0));
+      setEstimasiGajiPokok(Number(d?.estimasiGajiPokok ?? 0));
+      setEstimasiPotongan(Number(d?.estimasiPotongan ?? 0));
+      if (d?.permissions) setPermissions(d.permissions);
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal memuat data penggajian.",
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data penggajian."),
       });
     } finally {
       setLoading(false);
     }
-  }, [authHeaders, t]);
+  }, []);
 
   useEffect(() => {
-    fetchOverview();
-  }, [fetchOverview]);
+    fetchPayroll();
+  }, [fetchPayroll]);
 
-  // --- MODAL KARYAWAN ---
-  const openEmployeeModal = (mode: "create" | "edit", emp?: Employee) => {
-    if (mode === "edit" && emp) {
-      setModalMode("edit");
-      setEditingId(emp.id);
-      setNik(emp.nik);
-      setName(emp.name);
-      setPosition(emp.position);
-      setBankAccount(emp.bank_account || "");
-      setAbsentDays(String(emp.absent_days ?? 0));
-      setBasicSalary(
-        formatRibuanValue(Math.floor(Number(emp.basic_salary) || 0))
-      );
-      setHasBpjs(emp.has_bpjs ? "1" : "0");
-    } else {
-      setModalMode("create");
-      setEditingId(null);
-      setNik("");
-      setName("");
-      setPosition("");
-      setBankAccount("");
-      setAbsentDays("0");
-      setBasicSalary("");
-      setHasBpjs("1");
-    }
+  const openCreateModal = () => {
+    setEditingId(null);
+    setNik("");
+    setName("");
+    setPosition("");
+    setBankAccount("");
+    setAbsentDays(0);
+    setBasicSalary(0);
+    setHasBpjs(true);
+    setShowEmpModal(true);
+  };
+
+  const openEditModal = (emp: EmployeeRow) => {
+    setEditingId(emp.id);
+    setNik(emp.nik);
+    setName(emp.name);
+    setPosition(emp.position);
+    setBankAccount(emp.bank_account || "");
+    setAbsentDays(emp.absent_days ?? 0);
+    setBasicSalary(Math.floor(emp.basic_salary) || 0);
+    setHasBpjs(Boolean(emp.has_bpjs));
+    setShowEmpModal(true);
   };
 
   const handleSaveEmployee = async (e: FormEvent) => {
     e.preventDefault();
-    const salaryNum = parseRibuanValue(basicSalary);
-    const absentNum = Number(absentDays || 0);
+    setSubmitting(true);
+    setFeedback(null);
 
-    if (absentNum < 0 || absentNum > 31) {
-      Swal.fire({
-        icon: "warning",
-        title: t("payroll.swalInvalidAbsentTitle"),
-        text: t("payroll.swalInvalidAbsentText"),
-        confirmButtonColor: "#0d9488",
+    const payload = {
+      nik: nik.trim().toUpperCase(),
+      name: name.trim(),
+      position: position.trim(),
+      bank_account: bankAccount.trim() || null,
+      absent_days: absentDays,
+      basic_salary: basicSalary,
+      has_bpjs: hasBpjs,
+    };
+
+    try {
+      const res = editingId
+        ? await api.put(`/payroll/employees/${editingId}`, payload)
+        : await api.post("/payroll/employees", payload);
+
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Data karyawan berhasil disimpan.",
       });
+      setShowEmpModal(false);
+      await fetchPayroll();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan data karyawan."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteEmployee = async (emp: EmployeeRow) => {
+    if (
+      !window.confirm(
+        `Apakah Anda sangat yakin ingin menghapus data karyawan "${emp.name}" dari sistem HRD?`
+      )
+    )
       return;
-    }
 
-    setSavingEmp(true);
-    Swal.fire({
-      title: t("payroll.swalSavingEmpTitle"),
-      text: t("expense.swalDeletingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
-
+    setFeedback(null);
     try {
-      const isEdit = modalMode === "edit" && editingId !== null;
-      const url = isEdit
-        ? `${API_BASE}/payroll/employees/${editingId}`
-        : `${API_BASE}/payroll/employees`;
-
-      const res = await fetch(url, {
-        method: isEdit ? "PUT" : "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          nik: nik.trim().toUpperCase(),
-          name: name.trim(),
-          position: position.trim(),
-          basic_salary: salaryNum,
-          has_bpjs: hasBpjs === "1",
-          bank_account: bankAccount.trim(),
-          absent_days: absentNum,
-        }),
+      const res = await api.delete(`/payroll/employees/${emp.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Data karyawan berhasil dihapus.",
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menyimpan data karyawan.");
-      }
-
-      setModalMode(null);
-      await fetchOverview();
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text: json.message || "Data karyawan berhasil disimpan.",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
+      await fetchPayroll();
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menyimpan data karyawan.",
-        confirmButtonColor: "#ef4444",
-      });
-    } finally {
-      setSavingEmp(false);
-    }
-  };
-
-  const handleDeleteEmployee = async (emp: Employee) => {
-    const result = await Swal.fire({
-      title: t("payroll.swalDeleteTitle"),
-      html: escapeHtml(t("payroll.swalDeleteBody", { name: emp.name })),
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: t("expense.swalDeleteConfirm"),
-      cancelButtonText: t("expense.cancel"),
-      reverseButtons: true,
-    });
-
-    if (!result.isConfirmed) return;
-
-    Swal.fire({
-      title: t("expense.swalDeletingTitle"),
-      text: t("expense.swalDeletingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
-
-    try {
-      const res = await fetch(`${API_BASE}/payroll/employees/${emp.id}`, {
-        method: "DELETE",
-        headers: authHeaders(),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menghapus data karyawan.");
-      }
-
-      await fetchOverview();
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text:
-          json.message || "Data Karyawan berhasil dihapus dari sistem HRD.",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
-    } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text:
-          err instanceof Error
-            ? err.message
-            : "Gagal menghapus data karyawan.",
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menghapus data karyawan."),
       });
     }
   };
 
-  // --- PROSES PENGGAJIAN BULAN INI ---
   const handleProcessPayroll = async () => {
-    const confirm = await Swal.fire({
-      title: t("payroll.swalProcessTitle"),
-      text: t("payroll.swalProcessText"),
-      icon: "question",
-      showCancelButton: true,
-      confirmButtonColor: "#0d9488",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: t("payroll.swalProcessConfirm"),
-      cancelButtonText: t("expense.cancel"),
-      reverseButtons: true,
-    });
+    const confirmed = window.confirm(
+      "Proses penggajian akan memotong Saldo Kas/Bank secara langsung dan mencetak rekap otomatis. Tindakan ini tidak bisa dibatalkan. Lanjutkan?"
+    );
+    if (!confirmed) return;
 
-    if (!confirm.isConfirmed) return;
-
-    setProcessing(true);
-    Swal.fire({
-      title: t("payroll.swalProcessingTitle"),
-      text: t("payroll.swalProcessingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
-
+    setProcessingPayroll(true);
+    setFeedback(null);
     try {
-      const res = await fetch(`${API_BASE}/payroll/process`, {
-        method: "POST",
-        headers: authHeaders(),
+      const res = await api.post("/payroll/process");
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Penggajian bulan ini berhasil diproses!",
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal memproses penggajian.");
-      }
-
-      await fetchOverview();
-
-      Swal.fire({
-        icon: "success",
-        title: t("payroll.swalProcessSuccessTitle"),
-        text: json.message || "Gaji bulan ini berhasil diproses!",
-        timer: 4000,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
+      await fetchPayroll();
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("payroll.swalProcessFailTitle"),
-        text:
-          err instanceof Error ? err.message : "Gagal memproses penggajian.",
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memproses penggajian bulan ini."),
       });
     } finally {
-      setProcessing(false);
+      setProcessingPayroll(false);
     }
   };
 
-  // --- CETAK SLIP GAJI PDF ---
-  const handlePrintSlip = (payroll: Payroll, detail: PayrollDetail) => {
-    const emp = detail.employee;
-    const printDate = formatDateLong(payroll.created_at);
-
-    const slipHtml = `<!DOCTYPE html>
-<html lang="${locale}">
-<head>
-  <meta charset="UTF-8" />
-  <title>Slip Gaji - ${escapeHtml(emp?.name || "-")}</title>
-  <style>
-    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 40px; color: #333; background: #fff; font-size: 14px; }
-    .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 20px; margin-bottom: 30px; }
-    .title { font-size: 22px; font-weight: bold; letter-spacing: 1px; }
-    .subtitle { font-size: 14px; color: #555; margin-top: 5px; }
-    .emp-info { margin-bottom: 30px; width: 100%; border-collapse: collapse; }
-    .emp-info td { padding: 6px; }
-    .salary-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; border: 1.5px solid #000; }
-    .salary-table th, .salary-table td { border: 1px solid #777; padding: 12px; text-align: left; }
-    .salary-table th { background-color: #f4f4f4; text-align: center; }
-    .right { text-align: right; }
-    .net-pay { font-size: 16px; font-weight: bold; background-color: #e2e8f0; }
-    .signatures { width: 100%; margin-top: 50px; text-align: center; }
-    .signatures td { padding-top: 80px; }
-    @media print { .no-print { display: none; } body { padding: 15mm; } }
-  </style>
-</head>
-<body onload="window.print()">
-  <button class="no-print" onclick="window.print()" style="padding:10px 15px;margin-bottom:20px;font-weight:bold;cursor:pointer;">🖨️ ${escapeHtml(
-    t("payroll.printSlipBtn")
-  )}</button>
-
-  <div class="header">
-    <div class="title">PT MEKATATA PERKASA MAKMUR</div>
-    <div class="subtitle">SLIP GAJI KARYAWAN (CONFIDENTIAL)</div>
-    <div class="subtitle" style="font-weight:bold;margin-top:10px;">${escapeHtml(
-      t("payroll.periodLabel", {
-        month: payroll.period_month,
-        year: payroll.period_year,
-      })
-    )}</div>
-  </div>
-
-  <table class="emp-info">
-    <tr>
-      <td width="150"><strong>NIK Karyawan</strong></td><td width="10">:</td><td>${escapeHtml(
-        emp?.nik || "-"
-      )}</td>
-      <td width="150"><strong>Jabatan / Posisi</strong></td><td width="10">:</td><td>${escapeHtml(
-        emp?.position || "-"
-      )}</td>
-    </tr>
-    <tr>
-      <td><strong>Nama Lengkap</strong></td><td>:</td><td>${escapeHtml(
-        emp?.name || "-"
-      )}</td>
-      <td><strong>Rekening Bank</strong></td><td>:</td><td>${escapeHtml(
-        emp?.bank_account || "-"
-      )}</td>
-    </tr>
-  </table>
-
-  <table class="salary-table">
-    <thead>
-      <tr>
-        <th>KETERANGAN (KOMPONEN GAJI)</th>
-        <th class="right">NOMINAL (Rp)</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Gaji Pokok (Basic Salary)</td>
-        <td class="right">${formatNum(detail.basic_salary)}</td>
-      </tr>
-      <tr>
-        <td colspan="2" style="background-color:#f8f9fa;font-weight:bold;font-style:italic;">KOMPONEN POTONGAN</td>
-      </tr>
-      <tr>
-        <td>Potongan BPJS (Kesehatan &amp; Jaminan Hari Tua)</td>
-        <td class="right" style="color:red;">(${formatNum(
-          detail.bpjs_deduction
-        )})</td>
-      </tr>
-      <tr>
-        <td>Potongan Absensi / Kehadiran</td>
-        <td class="right" style="color:red;">(${formatNum(
-          detail.absence_deduction
-        )})</td>
-      </tr>
-      <tr class="net-pay">
-        <td>TOTAL GAJI BERSIH (TAKE HOME PAY)</td>
-        <td class="right">${formatRp(detail.net_salary)}</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <table class="signatures">
-    <tr>
-      <td width="50%">Penerima,<br><br><br><br><br><strong>${escapeHtml(
-        emp?.name || "-"
-      )}</strong></td>
-      <td width="50%">Surabaya, ${escapeHtml(
-        printDate
-      )}<br>Dibuat Oleh,<br><br><br><br><br><strong>HRD &amp; Keuangan</strong></td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.open();
-      win.document.write(slipHtml);
-      win.document.close();
+  const handleOpenSlip = async (payrollId: number, employeeId: number) => {
+    setFeedback(null);
+    try {
+      const res = await api.get(`/payroll/${payrollId}/slip/${employeeId}`);
+      if (res.data?.data) {
+        setSlipData(res.data.data);
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data slip gaji."),
+      });
     }
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* HEADER */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <CreditCard className="w-7 h-7 text-teal-600" /> {t("payroll.title")}
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <CreditCard className="w-7 h-7 text-teal-600 dark:text-teal-400" />{" "}
+            Penggajian (Payroll) &amp; HR
           </h1>
-          <p className="text-slate-500 mt-1">{t("payroll.subtitle")}</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Kelola data karyawan, komponen gaji, hitung BPJS, dan proses slip
+            gaji.
+          </p>
         </div>
 
-        {canAction("C", "Penggajian") && (
-          <div className="flex flex-wrap items-center gap-3">
+        {permissions.can_create && (
+          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
             <button
               type="button"
-              onClick={() => openEmployeeModal("create")}
-              className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+              onClick={openCreateModal}
+              className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
             >
-              <UserPlus className="w-4 h-4 text-blue-600" />{" "}
-              {t("payroll.addEmployeeBtn")}
+              <UserPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />{" "}
+              Tambah Karyawan
             </button>
 
             <button
               type="button"
+              disabled={processingPayroll || loading}
               onClick={handleProcessPayroll}
-              disabled={processing || employees.length === 0}
-              className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+              className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
             >
               <PlayCircle className="w-4 h-4" />{" "}
-              {processing
-                ? t("payroll.processing")
-                : t("payroll.processPayrollBtn")}
+              {processingPayroll
+                ? "Memproses Gaji..."
+                : "Proses Gaji Bulan Ini"}
             </button>
           </div>
         )}
       </div>
 
-      {/* RINGKASAN HRD */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-blue-500">
-          <p className="text-sm text-slate-500 font-bold uppercase mb-2">
-            {t("payroll.activeEmployees")}
-          </p>
-          <h3 className="text-3xl font-bold text-slate-800">
-            {totalEmployees}{" "}
-            <span className="text-sm font-normal text-slate-400">
-              {t("payroll.peopleUnit")}
-            </span>
-          </h3>
+      {/* 3 KARTU RINGKASAN HRD */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-pulse print:hidden">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-32 bg-slate-200 dark:bg-slate-700 rounded-xl"
+            />
+          ))}
         </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 print:hidden">
+          <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-blue-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-bold uppercase mb-2">
+              Total Karyawan Aktif
+            </p>
+            <h3 className="text-3xl font-bold text-slate-800 dark:text-white">
+              {totalEmployees}{" "}
+              <span className="text-sm font-normal text-slate-400">Orang</span>
+            </h3>
+          </div>
 
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-teal-500">
-          <p className="text-sm text-slate-500 font-bold uppercase mb-2">
-            {t("payroll.estBasicSalary")}
-          </p>
-          <h3 className="text-3xl font-bold text-teal-600">
-            {formatRp(estimasiGajiPokok)}
-          </h3>
-          <p className="text-xs text-slate-400 mt-2">
-            {t("payroll.currentMonth")}
-          </p>
+          <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-teal-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-bold uppercase mb-2">
+              Estimasi Beban Gaji Pokok
+            </p>
+            <h3 className="text-3xl font-bold text-teal-600 dark:text-teal-400">
+              {formatRp(estimasiGajiPokok)}
+            </h3>
+            <p className="text-xs text-slate-400 mt-2">Bulan berjalan</p>
+          </div>
+
+          <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-rose-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-bold uppercase mb-2">
+              Estimasi Potongan (BPJS 3% + Absen)
+            </p>
+            <h3 className="text-3xl font-bold text-rose-600 dark:text-rose-400">
+              {formatRp(estimasiPotongan)}
+            </h3>
+            <p className="text-xs text-slate-400 mt-2">
+              Dipotong dari gaji kotor
+            </p>
+          </div>
         </div>
+      )}
 
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 border-l-4 border-l-rose-500">
-          <p className="text-sm text-slate-500 font-bold uppercase mb-2">
-            {t("payroll.estDeductions")}
-          </p>
-          <h3 className="text-3xl font-bold text-rose-600">
-            {formatRp(estimasiPotongan)}
-          </h3>
-          <p className="text-xs text-slate-400 mt-2">
-            {t("payroll.deductedFromGross")}
-          </p>
-        </div>
-      </div>
-
-      {/* TABEL DATA KARYAWAN */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-slate-700 flex justify-between items-center">
-          <span className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-slate-500" />{" "}
-            {t("payroll.employeeDbTitle")}
-          </span>
+      {/* TABEL DATABASE KARYAWAN */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+          <Users className="w-5 h-5 text-slate-500 dark:text-slate-400" />{" "}
+          Database Karyawan (Master Data)
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm border-collapse min-w-[900px]">
-            <thead className="bg-white border-b border-slate-200">
+            <thead className="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="p-4 text-slate-600 w-28">
-                  {t("payroll.colNik")}
-                </th>
-                <th className="p-4 text-slate-600">
-                  {t("payroll.colFullName")}
-                </th>
-                <th className="p-4 text-slate-600">
-                  {t("payroll.colPosition")}
-                </th>
-                <th className="p-4 text-slate-600 text-center">
-                  {t("payroll.colAbsent")}
-                </th>
-                <th className="p-4 text-slate-600 text-right">
-                  {t("payroll.colBasicSalary")}
-                </th>
-                <th className="p-4 text-slate-600 text-center">
-                  {t("payroll.colBpjsStatus")}
-                </th>
-                <th className="p-4 text-slate-600 text-center w-28">
-                  {t("payroll.colAction")}
-                </th>
+                <th className="p-4 w-28">NIK</th>
+                <th className="p-4">Nama Lengkap</th>
+                <th className="p-4">Jabatan</th>
+                <th className="p-4 text-center w-24">Absen</th>
+                <th className="p-4 text-right">Gaji Pokok (Rp)</th>
+                <th className="p-4 text-center">Status BPJS</th>
+                <th className="p-4 text-center w-28">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-40" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-10 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-24 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+                    </td>
+                  </tr>
+                ))
+              ) : employees.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
-                    className="p-10 text-center text-slate-500 animate-pulse"
+                    className="p-10 text-center text-slate-500 dark:text-slate-400 font-medium"
                   >
-                    {t("payroll.loadingEmployees")}
+                    <Users className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                    Belum ada data Karyawan yang tersimpan di sistem. Silakan
+                    tekan tombol &apos;Tambah Karyawan&apos;.
                   </td>
                 </tr>
-              ) : employees.length > 0 ? (
+              ) : (
                 employees.map((emp) => (
                   <tr
                     key={emp.id}
-                    className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+                    className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                   >
-                    <td className="p-4 font-mono font-bold text-slate-500">
+                    <td className="p-4 font-mono font-bold text-slate-500 dark:text-slate-400">
                       {emp.nik}
                     </td>
-                    <td className="p-4 font-bold text-slate-800">
+                    <td className="p-4 font-bold text-slate-800 dark:text-white">
                       {emp.name}
-                      {emp.bank_account && (
-                        <span className="block text-xs font-normal text-slate-400">
-                          {emp.bank_account}
-                        </span>
-                      )}
                     </td>
                     <td className="p-4">
-                      <span className="px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-bold border border-slate-200">
+                      <span className="px-2 py-1 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded text-xs font-bold border border-slate-200 dark:border-slate-600">
                         {emp.position}
                       </span>
                     </td>
-                    <td className="p-4 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs font-bold ${
-                          emp.absent_days > 0
-                            ? "bg-amber-100 text-amber-800 border border-amber-200"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {t("payroll.daysUnit", { days: emp.absent_days })}
-                      </span>
+                    <td className="p-4 text-center font-bold">
+                      {emp.absent_days > 0 ? (
+                        <span className="text-rose-600 dark:text-rose-400">
+                          {emp.absent_days} hr
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">0</span>
+                      )}
                     </td>
-                    <td className="p-4 text-right font-bold text-teal-600">
+                    <td className="p-4 text-right font-bold text-teal-600 dark:text-teal-400">
                       {formatNum(emp.basic_salary)}
                     </td>
                     <td className="p-4 text-center">
                       {emp.has_bpjs ? (
-                        <span className="px-2 py-1 bg-emerald-100 text-emerald-700 rounded text-xs font-bold border border-emerald-200">
-                          {t("payroll.bpjsRegistered")}
+                        <span className="px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded text-xs font-bold border border-emerald-200 dark:border-emerald-800/30">
+                          Terdaftar
                         </span>
                       ) : (
-                        <span className="px-2 py-1 bg-rose-100 text-rose-700 rounded text-xs font-bold border border-rose-200">
-                          {t("payroll.bpjsUnregistered")}
+                        <span className="px-2 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 rounded text-xs font-bold border border-rose-200 dark:border-rose-800/30">
+                          Tidak Terdaftar
                         </span>
                       )}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-1">
-                        {canAction("U", "Penggajian") && (
+                        {permissions.can_update && (
                           <button
                             type="button"
-                            onClick={() => openEmployeeModal("edit", emp)}
-                            title={t("payroll.editEmployeeTitle")}
-                            className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+                            onClick={() => openEditModal(emp)}
+                            className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded"
+                            title="Edit Karyawan"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
                         )}
-                        {canAction("D", "Penggajian") && (
+                        {permissions.can_delete && (
                           <button
                             type="button"
                             onClick={() => handleDeleteEmployee(emp)}
-                            title={t("payroll.deleteEmployeeTitle")}
-                            className="text-red-500 hover:bg-red-100 p-2 rounded transition-colors"
+                            className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded"
+                            title="Hapus Karyawan"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1646,98 +2425,89 @@ export default function PayrollPage() {
                     </td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="p-10 text-center text-slate-500 font-medium"
-                  >
-                    <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                    {t("payroll.emptyEmployees")}
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* RIWAYAT PENGGAJIAN & TOMBOL CETAK SLIP */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-6">
-        <div className="p-4 border-b border-slate-100 bg-slate-50 font-bold text-slate-700 flex items-center gap-2">
-          <Archive className="w-4 h-4 text-slate-500" />{" "}
-          {t("payroll.historyTitle")}
+      {/* RIWAYAT PENGGAJIAN & SLIP GAJI */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+          <Archive className="w-4 h-4 text-slate-500 dark:text-slate-400" />{" "}
+          Riwayat Penggajian &amp; Cetak Slip Gaji
         </div>
 
-        <div className="p-4">
-          {payrolls.length > 0 ? (
+        <div className="p-4 space-y-4">
+          {loading ? (
+            <div className="space-y-4 animate-pulse">
+              <div className="h-44 bg-slate-200 dark:bg-slate-700 rounded-lg" />
+            </div>
+          ) : payrolls.length === 0 ? (
+            <div className="text-center text-slate-400 py-4 italic">
+              Belum ada riwayat penggajian yang diproses.
+            </div>
+          ) : (
             payrolls.map((pr) => (
               <div
                 key={pr.id}
-                className="mb-4 last:mb-0 border border-slate-200 rounded-lg overflow-hidden"
+                className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden"
               >
-                <div className="bg-slate-100 p-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-200">
-                  <h4 className="font-bold text-slate-800">
-                    {t("payroll.periodLabel", {
-                      month: pr.period_month,
-                      year: pr.period_year,
-                    })}
+                <div className="bg-slate-100 dark:bg-slate-700/50 p-3 flex flex-wrap justify-between items-center gap-2 border-b border-slate-200 dark:border-slate-700">
+                  <h4 className="font-bold text-slate-800 dark:text-white">
+                    Periode: Bulan {pr.period_month} Tahun {pr.period_year}
                   </h4>
-                  <span className="px-3 py-1 bg-teal-100 text-teal-800 text-xs font-bold rounded-full border border-teal-200">
-                    {t("payroll.totalDisbursement")} {formatRp(pr.total_net)}
+                  <span className="px-3 py-1 bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-400 text-xs font-bold rounded-full border border-teal-200 dark:border-teal-800/30">
+                    Total Pencairan: {formatRp(pr.total_net)}
                   </span>
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-slate-600">
+                    <thead className="bg-slate-50 dark:bg-slate-700/30 text-slate-600 dark:text-slate-300">
                       <tr>
-                        <th className="p-3 font-semibold">
-                          {t("payroll.colEmployeeName")}
+                        <th className="p-3 font-semibold">Nama Karyawan</th>
+                        <th className="p-3 text-right font-semibold">
+                          Gaji Pokok (Kotor)
                         </th>
                         <th className="p-3 text-right font-semibold">
-                          {t("payroll.colGrossSalary")}
+                          Potongan (Absen + BPJS)
                         </th>
                         <th className="p-3 text-right font-semibold">
-                          {t("payroll.colDeductions")}
+                          Gaji Bersih (THP)
                         </th>
-                        <th className="p-3 text-right font-semibold">
-                          {t("payroll.colNetSalary")}
-                        </th>
-                        <th className="p-3 text-center font-semibold">
-                          {t("payroll.colAction")}
-                        </th>
+                        <th className="p-3 text-center font-semibold">Aksi</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {(pr.details || []).map((det) => (
+                      {pr.details.map((det) => (
                         <tr
                           key={det.id}
-                          className="border-t border-slate-100 hover:bg-slate-50 transition-colors"
+                          className="border-t border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50"
                         >
-                          <td className="p-3 font-bold text-slate-800">
-                            {det.employee?.name || "-"}
+                          <td className="p-3 font-bold text-slate-800 dark:text-white">
+                            {det.employee?.name || `Karyawan #${det.employee_id}`}
                           </td>
-                          <td className="p-3 text-right text-slate-600 whitespace-nowrap">
+                          <td className="p-3 text-right text-slate-600 dark:text-slate-400">
                             {formatRp(det.basic_salary)}
                           </td>
-                          <td className="p-3 text-right text-rose-600 font-medium whitespace-nowrap">
+                          <td className="p-3 text-right text-rose-600 dark:text-rose-400 font-medium">
                             {formatRp(
-                              Number(det.bpjs_deduction || 0) +
-                                Number(det.absence_deduction || 0)
+                              det.bpjs_deduction + det.absence_deduction
                             )}
                           </td>
-                          <td className="p-3 text-right font-bold text-teal-700 whitespace-nowrap">
+                          <td className="p-3 text-right font-bold text-teal-700 dark:text-teal-400">
                             {formatRp(det.net_salary)}
                           </td>
-                          <td className="p-3 text-center whitespace-nowrap">
+                          <td className="p-3 text-center">
                             <button
                               type="button"
-                              onClick={() => handlePrintSlip(pr, det)}
-                              className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-md text-xs font-bold transition-colors shadow-sm inline-flex items-center gap-1.5"
+                              onClick={() =>
+                                handleOpenSlip(pr.id, det.employee_id)
+                              }
+                              className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-3 py-1.5 rounded-md text-xs font-bold shadow-sm inline-flex items-center gap-1.5"
                             >
-                              <Printer className="w-3.5 h-3.5" />{" "}
-                              {t("payroll.printSlipBtn")}
+                              <Printer className="w-3.5 h-3.5" /> Cetak Slip PDF
                             </button>
                           </td>
                         </tr>
@@ -1747,34 +2517,24 @@ export default function PayrollPage() {
                 </div>
               </div>
             ))
-          ) : (
-            <div className="text-center text-slate-400 py-4 italic">
-              {t("payroll.emptyHistory")}
-            </div>
           )}
         </div>
       </div>
 
-      {/* MODAL FORM KARYAWAN */}
-      {modalMode && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4 backdrop-blur-sm"
-          onClick={() => setModalMode(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-teal-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {modalMode === "edit"
-                  ? t("payroll.modalEditTitle")
-                  : t("payroll.modalCreateTitle")}
+      {/* MODAL FORM TAMBAH / EDIT KARYAWAN */}
+      {showEmpModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-teal-600">
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                {editingId
+                  ? "Ubah Data Karyawan"
+                  : "Tambah Data Karyawan Baru"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+                onClick={() => setShowEmpModal(false)}
+                className="text-slate-400 hover:text-red-500"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1783,8 +2543,8 @@ export default function PayrollPage() {
             <form onSubmit={handleSaveEmployee} className="p-6 space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("payroll.nikLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    NIK (Nomor Induk Karyawan)
                   </label>
                   <input
                     type="text"
@@ -1792,14 +2552,13 @@ export default function PayrollPage() {
                     maxLength={50}
                     value={nik}
                     onChange={(e) => setNik(e.target.value)}
-                    placeholder={t("payroll.nikPlaceholder")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 font-mono text-sm uppercase"
+                    placeholder="Cth: EMP-2611-001"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-mono text-sm uppercase"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("payroll.colFullName")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Nama Lengkap
                   </label>
                   <input
                     type="text"
@@ -1807,16 +2566,16 @@ export default function PayrollPage() {
                     maxLength={150}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={t("payroll.fullNamePlaceholder")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+                    placeholder="Nama sesuai KTP"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("payroll.positionLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Jabatan (Posisi)
                   </label>
                   <input
                     type="text"
@@ -1824,28 +2583,26 @@ export default function PayrollPage() {
                     maxLength={100}
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
-                    placeholder={t("payroll.positionPlaceholder")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+                    placeholder="Cth: Staf Keuangan"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("payroll.bankAccountLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Nomor Rekening Bank (Opsional)
                   </label>
                   <input
                     type="text"
                     maxLength={100}
                     value={bankAccount}
                     onChange={(e) => setBankAccount(e.target.value)}
-                    placeholder={t("payroll.bankAccountPlaceholder")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm"
+                    placeholder="Cth: BCA - 123456789"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("payroll.absentDaysLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Absen (Hari)
                   </label>
                   <input
                     type="number"
@@ -1853,75 +2610,216 @@ export default function PayrollPage() {
                     min={0}
                     max={31}
                     value={absentDays}
-                    onChange={(e) => setAbsentDays(e.target.value)}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm text-center font-semibold"
+                    onChange={(e) =>
+                      setAbsentDays(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-bold text-center"
                   />
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-slate-200 pt-5">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">
-                      {t("payroll.basicSalaryLabel")}
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-sm">
-                        Rp
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        required
-                        placeholder="0"
-                        value={basicSalary}
-                        onChange={(e) =>
-                          setBasicSalary(formatRibuanValue(e.target.value))
-                        }
-                        className="w-full pl-10 pr-3 py-2.5 border border-slate-300 bg-white text-slate-800 rounded-lg font-bold outline-none focus:ring-2 focus:ring-teal-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">
-                      {t("payroll.bpjsLabel")}
-                    </label>
-                    <select
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Gaji Pokok (Basic Salary)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-sm">
+                      Rp
+                    </span>
+                    <input
+                      type="number"
                       required
-                      value={hasBpjs}
+                      min={0}
+                      value={basicSalary || ""}
                       onChange={(e) =>
-                        setHasBpjs(e.target.value as "1" | "0")
+                        setBasicSalary(Number(e.target.value) || 0)
                       }
-                      className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 text-sm font-medium"
-                    >
-                      <option value="1">{t("payroll.bpjsOptionYes")}</option>
-                      <option value="0">{t("payroll.bpjsOptionNo")}</option>
-                    </select>
+                      placeholder="0"
+                      className="w-full pl-10 pr-3 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg font-bold"
+                    />
                   </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Status BPJS (JHT &amp; Kesehatan)
+                  </label>
+                  <select
+                    value={hasBpjs ? "1" : "0"}
+                    onChange={(e) => setHasBpjs(e.target.value === "1")}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                  >
+                    <option value="1">Terdaftar (Dipotong 3%)</option>
+                    <option value="0">Tidak Terdaftar (Tanpa Potongan)</option>
+                  </select>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-6 border-t border-slate-100">
+              <div className="flex justify-end gap-3 pt-5 border-t border-slate-100 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
-                  className="px-5 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+                  onClick={() => setShowEmpModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
                 >
-                  {t("expense.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={savingEmp}
-                  className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold transition-colors flex items-center gap-2 shadow-md"
+                  disabled={submitting}
+                  className="bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md"
                 >
-                  <Save className="w-4 h-4" />{" "}
-                  {savingEmp
-                    ? t("expense.saving")
-                    : t("payroll.saveEmployeeBtn")}
+                  {submitting ? "Menyimpan..." : "Simpan Karyawan"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* PRINT PREVIEW SLIP GAJI (Pengganti payroll/slip_print.blade.php) */}
+      {slipData && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+              <span className="font-bold text-sm">
+                Slip Gaji — {slipData.detail.employee?.name || "-"}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Cetak Dokumen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlipData(null)}
+                  className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-8 sm:p-10 text-slate-800 text-sm font-sans">
+              <div className="text-center border-b-2 border-black pb-5 mb-7">
+                <div className="text-2xl font-bold tracking-wider">
+                  PT BERLIAN MANDIRI PERKASA
+                </div>
+                <div className="text-sm text-slate-500 mt-1">
+                  SLIP GAJI KARYAWAN (CONFIDENTIAL)
+                </div>
+                <div className="text-sm font-bold text-slate-700 mt-2.5">
+                  Periode: Bulan {slipData.payroll.period_month} Tahun{" "}
+                  {slipData.payroll.period_year}
+                </div>
+              </div>
+
+              <table className="w-full mb-7 border-collapse">
+                <tbody>
+                  <tr>
+                    <td className="py-1.5 w-36 font-bold">NIK Karyawan</td>
+                    <td className="py-1.5 w-4">:</td>
+                    <td className="py-1.5">
+                      {slipData.detail.employee?.nik || "-"}
+                    </td>
+                    <td className="py-1.5 w-36 font-bold">Jabatan / Posisi</td>
+                    <td className="py-1.5 w-4">:</td>
+                    <td className="py-1.5">
+                      {slipData.detail.employee?.position || "-"}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 font-bold">Nama Lengkap</td>
+                    <td className="py-1.5">:</td>
+                    <td className="py-1.5">
+                      {slipData.detail.employee?.name || "-"}
+                    </td>
+                    <td className="py-1.5 font-bold">Rekening Bank</td>
+                    <td className="py-1.5">:</td>
+                    <td className="py-1.5">
+                      {slipData.detail.employee?.bank_account || "-"}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <table className="w-full border-collapse border-[1.5px] border-black mb-8">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-500 p-3 text-center">
+                      KETERANGAN (KOMPONEN GAJI)
+                    </th>
+                    <th className="border border-slate-500 p-3 text-right w-48">
+                      NOMINAL (Rp)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-500 p-3">
+                      Gaji Pokok (Basic Salary)
+                    </td>
+                    <td className="border border-slate-500 p-3 text-right">
+                      {formatNum(slipData.detail.basic_salary)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      colSpan={2}
+                      className="border border-slate-500 p-3 bg-slate-50 font-bold italic"
+                    >
+                      KOMPONEN POTONGAN
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-500 p-3">
+                      Potongan BPJS (Kesehatan &amp; Jaminan Hari Tua)
+                    </td>
+                    <td className="border border-slate-500 p-3 text-right text-red-600">
+                      ({formatNum(slipData.detail.bpjs_deduction)})
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-500 p-3">
+                      Potongan Absensi / Kehadiran
+                    </td>
+                    <td className="border border-slate-500 p-3 text-right text-red-600">
+                      ({formatNum(slipData.detail.absence_deduction)})
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-200 text-base font-bold">
+                    <td className="border border-slate-500 p-3">
+                      TOTAL GAJI BERSIH (TAKE HOME PAY)
+                    </td>
+                    <td className="border border-slate-500 p-3 text-right">
+                      {formatRp(slipData.detail.net_salary)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <table className="w-full text-center mt-10">
+                <tbody>
+                  <tr>
+                    <td className="w-1/2 align-top">
+                      <div>Penerima,</div>
+                      <div className="h-20" />
+                      <strong>{slipData.detail.employee?.name || "-"}</strong>
+                    </td>
+                    <td className="w-1/2 align-top">
+                      <div>
+                        Surabaya, {formatFullDate(slipData.payroll.created_at)}
+                      </div>
+                      <div>Dibuat Oleh,</div>
+                      <div className="h-16" />
+                      <strong>HRD &amp; Keuangan</strong>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
