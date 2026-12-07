@@ -223,7 +223,7 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { Link, useLocation } from "react-router-dom";
 import { Loader2, Lock, User } from "lucide-react";
-import axios from "axios";
+import api, { extractApiError } from "../../lib/api";
 
 type LocationState = {
   successMsg?: string;
@@ -247,25 +247,21 @@ export default function LoginPage() {
     setErrorMsg("");
 
     try {
-      const response = await axios.post(
-        "https://backend-mpm-accounting-system.vercel.app/api/auth/login",
-        {
-          username,
-          password,
-          remember,
-        }
-      );
+      const response = await api.post("/auth/login", {
+        username: username.trim(),
+        password,
+        remember,
+      });
 
       login(response.data.token, response.data.user);
     } catch (error: unknown) {
-      const errMsg =
-        (error as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error || "Gagal terhubung ke server";
-      setErrorMsg(errMsg);
+      setErrorMsg(extractApiError(error, "Gagal terhubung ke server."));
     } finally {
       setIsLoading(false);
     }
   };
+
+  // ... (bagian return JSX tetap sama persis) ...
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans">

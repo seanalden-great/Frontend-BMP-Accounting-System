@@ -171,7 +171,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Lock, User, Mail, CreditCard, Briefcase } from "lucide-react";
-import axios from "axios";
+import api, { extractApiError } from "../../lib/api";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -194,16 +194,13 @@ export default function RegisterPage() {
     setSuccessMsg("");
 
     try {
-      const res = await axios.post(
-        "https://backend-mpm-accounting-system.vercel.app/api/auth/register",
-        {
-          full_name: formData.full_name.trim(),
-          username: formData.username.trim(),
-          email: formData.email.trim(),
-          password: formData.password,
-          role: formData.role,
-        }
-      );
+      const res = await api.post("/auth/register", {
+        full_name: formData.full_name.trim(),
+        username: formData.username.trim(),
+        email: formData.email.trim() || null,
+        password: formData.password,
+        role: formData.role,
+      });
 
       const message =
         res.data?.message || "Akun berhasil didaftarkan! Silakan Login.";
@@ -213,10 +210,9 @@ export default function RegisterPage() {
         navigate("/login", { state: { successMsg: message } });
       }, 1500);
     } catch (error: unknown) {
-      const errMsg =
-        (error as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error || "Gagal mendaftarkan akun. Silakan coba lagi.";
-      setErrorMsg(errMsg);
+      setErrorMsg(
+        extractApiError(error, "Gagal mendaftarkan akun. Silakan coba lagi.")
+      );
     } finally {
       setIsLoading(false);
     }
