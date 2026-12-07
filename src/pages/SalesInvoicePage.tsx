@@ -339,64 +339,432 @@
 // }
 
 // src/pages/SalesInvoicePage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
-import { FileText, PlusCircle, DollarSign, Eye, CheckCircle, X } from "lucide-react";
-import { useLanguage } from "../../contexts/LanguageContext";
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { FileText, PlusCircle, DollarSign, Eye, CheckCircle, X } from "lucide-react";
+// import { useLanguage } from "../../contexts/LanguageContext";
 
-type Sale = {
+// type Sale = {
+//   id: number;
+//   reference_no: string;
+//   status: string;
+//   total: number;
+//   contact?: { name: string };
+//   payment_account?: { name: string };
+//   items?: {
+//     id: number;
+//     product_sku: string;
+//     quantity: number;
+//     price: number;
+//     sub_total: number;
+//     product?: { name: string };
+//   }[];
+// };
+// type Bank = { id: string; code?: string; nama: string; name?: string };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+// const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+
+// export default function SalesInvoicePage() {
+//   const { t } = useLanguage();
+//   const [unpaid, setUnpaid] = useState<Sale[]>([]);
+//   const [paid, setPaid] = useState<Sale[]>([]);
+//   const [banks, setBanks] = useState<Bank[]>([]);
+//   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
+//   const [loading, setLoading] = useState(true);
+
+//   const [showPayModal, setShowPayModal] = useState(false);
+//   const [selectedSoId, setSelectedSoId] = useState("");
+//   const [paymentAccount, setPaymentAccount] = useState("");
+//   const [detailSale, setDetailSale] = useState<Sale | null>(null);
+
+//   const authHeaders = (): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   };
+
+//   const fetchData = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const [uRes, pRes, bRes] = await Promise.all([
+//         fetch(`${API_BASE}/sales?status=Pengiriman`, { headers: authHeaders() }),
+//         fetch(`${API_BASE}/sales?status=Tagihan`, { headers: authHeaders() }),
+//         fetch(`${API_BASE}/banks`, { headers: authHeaders() }),
+//       ]);
+//       setUnpaid((await uRes.json()).data || []);
+//       setPaid((await pRes.json()).data || []);
+//       setBanks((await bRes.json()).data || []);
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData();
+//   }, [fetchData]);
+
+//   const openPayModal = (soId?: number) => {
+//     setSelectedSoId(soId ? String(soId) : "");
+//     setPaymentAccount("");
+//     setShowPayModal(true);
+//   };
+
+//   const handleSubmitPayment = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!selectedSoId || !paymentAccount) return;
+//     if (!window.confirm(t("salesInvoice.confirmPayment"))) return;
+
+//     const res = await fetch(`${API_BASE}/sales/${selectedSoId}/invoice`, {
+//       method: "PUT",
+//       headers: authHeaders(),
+//       body: JSON.stringify({ payment_account: paymentAccount }),
+//     });
+//     const json = await res.json();
+//     if (!res.ok) return alert(json.error || t("salesInvoice.errPayment"));
+//     alert(json.message);
+//     setShowPayModal(false);
+//     await fetchData();
+//   };
+
+//   const visibleUnpaid = filter === "all" || filter === "unpaid" ? unpaid : [];
+//   const visiblePaid = filter === "all" || filter === "paid" ? paid : [];
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <FileText className="text-rose-600 w-7 h-7" /> {t("salesInvoice.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("salesInvoice.subtitle")}</p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => openPayModal()}
+//           className="bg-rose-600 hover:bg-rose-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm"
+//         >
+//           <PlusCircle className="w-4 h-4" /> {t("salesInvoice.receiveBtn")}
+//         </button>
+//       </div>
+
+//       {/* FILTER TAB */}
+//       <div className="flex flex-wrap items-center gap-2">
+//         {(
+//           [
+//             { key: "all", label: t("salesInvoice.filterAll"), count: unpaid.length + paid.length },
+//             { key: "unpaid", label: t("salesInvoice.filterUnpaid"), count: unpaid.length },
+//             { key: "paid", label: t("salesInvoice.filterPaid"), count: paid.length },
+//           ] as const
+//         ).map((tab) => (
+//           <button
+//             key={tab.key}
+//             type="button"
+//             onClick={() => setFilter(tab.key)}
+//             className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+//               filter === tab.key
+//                 ? "bg-rose-600 text-white shadow-sm"
+//                 : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+//             }`}
+//           >
+//             {tab.label}
+//             <span className="px-2 py-0.5 text-xs rounded-full bg-black/10">{tab.count}</span>
+//           </button>
+//         ))}
+//       </div>
+
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[800px]">
+//             <thead className="bg-slate-50 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colRefNo")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colCustomer")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colBank")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("salesInvoice.colTotalBill")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesInvoice.colStatus")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesInvoice.colAction")}</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td colSpan={6} className="p-10 text-center text-slate-500 animate-pulse">
+//                     {t("salesInvoice.loading")}
+//                   </td>
+//                 </tr>
+//               ) : visibleUnpaid.length === 0 && visiblePaid.length === 0 ? (
+//                 <tr>
+//                   <td colSpan={6} className="p-10 text-center text-slate-500">
+//                     {t("salesInvoice.empty")}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 <>
+//                   {visibleUnpaid.map((so) => (
+//                     <tr key={`u-${so.id}`} className="border-b bg-amber-50/40 hover:bg-amber-50">
+//                       <td className="p-4 font-bold text-sm">{so.reference_no || `SO #${so.id}`}</td>
+//                       <td className="p-4 font-bold text-sm text-rose-700">{so.contact?.name || "-"}</td>
+//                       <td className="p-4 text-sm italic text-slate-400">{t("salesInvoice.waitingPayment")}</td>
+//                       <td className="p-4 font-black text-sm text-amber-700 text-right">{formatRp(so.total)}</td>
+//                       <td className="p-4 text-center">
+//                         <span className="px-3 py-1 bg-amber-100 text-amber-700 border border-amber-200 rounded-full text-xs font-bold">
+//                           {t("salesInvoice.statusUnpaid")}
+//                         </span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-1.5">
+//                           <button
+//                             type="button"
+//                             onClick={() => openPayModal(so.id)}
+//                             className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1"
+//                           >
+//                             <DollarSign className="w-3.5 h-3.5" /> {t("salesInvoice.payBtn")}
+//                           </button>
+//                           <button
+//                             type="button"
+//                             onClick={() => setDetailSale(so)}
+//                             className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg"
+//                           >
+//                             <Eye className="w-4 h-4" />
+//                           </button>
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   ))}
+//                   {visiblePaid.map((inv) => (
+//                     <tr key={`p-${inv.id}`} className="border-b hover:bg-slate-50">
+//                       <td className="p-4 font-bold text-sm">{inv.reference_no || `SO #${inv.id}`}</td>
+//                       <td className="p-4 font-bold text-sm text-rose-700">{inv.contact?.name || "-"}</td>
+//                       <td className="p-4 font-bold text-sm text-slate-600">
+//                         {inv.payment_account?.name || t("salesInvoice.notRecorded")}
+//                       </td>
+//                       <td className="p-4 font-black text-sm text-right">{formatRp(inv.total)}</td>
+//                       <td className="p-4 text-center">
+//                         <span className="px-3 py-1 bg-green-100 text-green-700 border border-green-200 rounded-full text-xs font-bold">
+//                           {t("salesInvoice.statusPaid")}
+//                         </span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailSale(inv)}
+//                           className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg"
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                       </td>
+//                     </tr>
+//                   ))}
+//                 </>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL TERIMA PEMBAYARAN */}
+//       {showPayModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowPayModal(false)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-rose-600 shadow-2xl"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">{t("salesInvoice.modalPayTitle")}</h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowPayModal(false)}
+//                 className="text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleSubmitPayment} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 mb-2">
+//                   {t("salesInvoice.selectDeliveryLabel")}
+//                 </label>
+//                 <select
+//                   required
+//                   value={selectedSoId}
+//                   onChange={(e) => setSelectedSoId(e.target.value)}
+//                   className="w-full border border-rose-200 bg-white rounded-lg p-3 font-semibold text-slate-700"
+//                 >
+//                   <option value="">{t("salesInvoice.selectDeliveryPlaceholder")}</option>
+//                   {unpaid.map((so) => (
+//                     <option key={so.id} value={so.id}>
+//                       [{so.reference_no || `SO #${so.id}`}] {so.contact?.name} - {formatRp(so.total)}
+//                     </option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 mb-2">
+//                   {t("salesInvoice.selectBankLabel")}
+//                 </label>
+//                 <select
+//                   required
+//                   value={paymentAccount}
+//                   onChange={(e) => setPaymentAccount(e.target.value)}
+//                   className="w-full border border-slate-300 bg-slate-50 rounded-lg p-3 font-bold text-slate-800"
+//                 >
+//                   <option value="">{t("salesInvoice.selectBankPlaceholder")}</option>
+//                   {banks.map((b) => (
+//                     <option key={b.code || b.id} value={b.code || b.id}>
+//                       [{b.code || b.id}] {b.name || b.nama}
+//                     </option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowPayModal(false)}
+//                   className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg"
+//                 >
+//                   {t("salesInvoice.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2"
+//                 >
+//                   <CheckCircle className="w-4 h-4" /> {t("salesInvoice.submitPayBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL DETAIL */}
+//       {detailSale && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailSale(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl w-full max-w-3xl overflow-hidden border-t-4 border-rose-600 shadow-2xl"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {t("salesInvoice.modalDetailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailSale(null)}
+//                 className="text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6">
+//               <table className="w-full text-left border-collapse border rounded-lg">
+//                 <thead className="bg-slate-100 text-slate-700">
+//                   <tr>
+//                     <th className="p-3 border-b text-sm font-semibold">{t("salesInvoice.colProduct")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-center">{t("salesInvoice.colQty")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-right">{t("salesInvoice.colSellPrice")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-right">{t("salesInvoice.colSubtotal")}</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {(detailSale.items || []).map((it) => (
+//                     <tr key={it.id} className="border-b">
+//                       <td className="p-3 text-sm font-medium">{it.product?.name || it.product_sku}</td>
+//                       <td className="p-3 text-sm text-center font-bold">{it.quantity}</td>
+//                       <td className="p-3 text-sm text-right">{formatRp(it.price)}</td>
+//                       <td className="p-3 text-sm text-right font-bold">{formatRp(it.sub_total)}</td>
+//                     </tr>
+//                   ))}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/sales/SalesInvoicePage.tsx
+import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { FileText, PlusCircle, DollarSign, Eye, X, CheckCircle } from "lucide-react";
+import api, { extractApiError } from "../lib/api";
+
+type BankAccount = { code: string; name: string };
+type SaleItem = {
+  product_sku: string;
+  quantity: number;
+  price: number;
+  discount?: number;
+  sub_total: number;
+  product?: { name: string; unit?: string };
+};
+type SalePayment = {
   id: number;
-  reference_no: string;
-  status: string;
+  date: string;
+  payment_type: string;
+  payment_account_code: string;
+  amount: number;
+  reference_no?: string;
+  payment_account?: { name: string };
+};
+type SaleDoc = {
+  id: number;
+  reference_no?: string | null;
+  due_date?: string | null;
   total: number;
+  paid_amount?: number;
+  status: string;
   contact?: { name: string };
   payment_account?: { name: string };
-  items?: {
-    id: number;
-    product_sku: string;
-    quantity: number;
-    price: number;
-    sub_total: number;
-    product?: { name: string };
-  }[];
+  items: SaleItem[];
+  payments?: SalePayment[];
 };
-type Bank = { id: string; code?: string; nama: string; name?: string };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
+const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function SalesInvoicePage() {
-  const { t } = useLanguage();
-  const [unpaid, setUnpaid] = useState<Sale[]>([]);
-  const [paid, setPaid] = useState<Sale[]>([]);
-  const [banks, setBanks] = useState<Bank[]>([]);
+  const [readyDeliveries, setReadyDeliveries] = useState<SaleDoc[]>([]);
+  const [invoices, setInvoices] = useState<SaleDoc[]>([]);
+  const [banks, setBanks] = useState<BankAccount[]>([]);
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
+  // Modals
+  const [detailDoc, setDetailDoc] = useState<SaleDoc | null>(null);
   const [showPayModal, setShowPayModal] = useState(false);
-  const [selectedSoId, setSelectedSoId] = useState("");
-  const [paymentAccount, setPaymentAccount] = useState("");
-  const [detailSale, setDetailSale] = useState<Sale | null>(null);
 
-  const authHeaders = (): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
+  // Form Payment
+  const [selectedSoId, setSelectedSoId] = useState("");
+  const [paymentType, setPaymentType] = useState<"DP" | "Cicilan" | "Pelunasan">("Pelunasan");
+  const [amount, setAmount] = useState<number>(0);
+  const [remainingHint, setRemainingHint] = useState<number>(0);
+  const [paymentAccount, setPaymentAccount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(todayStr());
+  const [paymentNotes, setPaymentNotes] = useState("");
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, pRes, bRes] = await Promise.all([
-        fetch(`${API_BASE}/sales?status=Pengiriman`, { headers: authHeaders() }),
-        fetch(`${API_BASE}/sales?status=Tagihan`, { headers: authHeaders() }),
-        fetch(`${API_BASE}/banks`, { headers: authHeaders() }),
-      ]);
-      setUnpaid((await uRes.json()).data || []);
-      setPaid((await pRes.json()).data || []);
-      setBanks((await bRes.json()).data || []);
+      const res = await api.get("/sales/invoices");
+      const d = res.data?.data;
+      setReadyDeliveries(d?.readyDeliveries ?? []);
+      setInvoices(d?.invoices ?? []);
+      setBanks(d?.banks ?? []);
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data invoice.") });
     } finally {
       setLoading(false);
     }
@@ -406,153 +774,220 @@ export default function SalesInvoicePage() {
     fetchData();
   }, [fetchData]);
 
+  const handleSelectSo = (idStr: string) => {
+    setSelectedSoId(idStr);
+    const found = readyDeliveries.find((s) => String(s.id) === idStr);
+    if (found) {
+      const rem = Math.max(0, Number(found.total) - Number(found.paid_amount ?? 0));
+      setRemainingHint(rem);
+      setAmount(Math.round(rem));
+    } else {
+      setRemainingHint(0);
+      setAmount(0);
+    }
+  };
+
   const openPayModal = (soId?: number) => {
-    setSelectedSoId(soId ? String(soId) : "");
-    setPaymentAccount("");
+    if (soId) handleSelectSo(String(soId));
+    else {
+      setSelectedSoId("");
+      setRemainingHint(0);
+      setAmount(0);
+    }
+    setPaymentDate(todayStr());
+    setPaymentNotes("");
     setShowPayModal(true);
   };
 
-  const handleSubmitPayment = async (e: FormEvent) => {
+  const handlePaySubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedSoId || !paymentAccount) return;
-    if (!window.confirm(t("salesInvoice.confirmPayment"))) return;
+    if (!selectedSoId) return;
+    if (!window.confirm(`Catat ${paymentType} sebesar ${formatRp(amount)}?`)) return;
 
-    const res = await fetch(`${API_BASE}/sales/${selectedSoId}/invoice`, {
-      method: "PUT",
-      headers: authHeaders(),
-      body: JSON.stringify({ payment_account: paymentAccount }),
-    });
-    const json = await res.json();
-    if (!res.ok) return alert(json.error || t("salesInvoice.errPayment"));
-    alert(json.message);
-    setShowPayModal(false);
-    await fetchData();
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.post(`/sales/${selectedSoId}/invoice`, {
+        due_date: paymentDate,
+        payment_account: paymentAccount,
+        amount,
+        payment_type: paymentType,
+        payment_notes: paymentNotes,
+      });
+      setFeedback({ type: "success", msg: res.data?.message || "Pembayaran berhasil dicatat." });
+      setShowPayModal(false);
+      await fetchData();
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses pembayaran.") });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const visibleUnpaid = filter === "all" || filter === "unpaid" ? unpaid : [];
-  const visiblePaid = filter === "all" || filter === "paid" ? paid : [];
+  const renderProducts = (items: SaleItem[], bgClass: string) => {
+    if (items.length === 1) {
+      const first = items[0];
+      return (
+        <div>
+          <div className="font-semibold text-slate-800 truncate">{first.product?.name || first.product_sku}</div>
+          <span className="text-[11px] text-slate-500">
+            {first.quantity.toLocaleString("id-ID")} {first.product?.unit || "Unit"}
+          </span>
+        </div>
+      );
+    }
+    if (items.length > 1) {
+      return (
+        <ul className="space-y-1">
+          {items.map((item, i) => (
+            <li key={i} className={`flex justify-between gap-2 px-2 py-1 rounded border border-slate-200/70 ${bgClass}`}>
+              <span className="truncate">• {item.product?.name || item.product_sku}</span>
+              <span className="text-[10px] font-bold text-rose-600 shrink-0">
+                {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    return <span className="text-slate-400">-</span>;
+  };
+
+  const showUnpaid = filter === "all" || filter === "unpaid";
+  const showPaid = filter === "all" || filter === "paid";
+  const visibleCount = (showUnpaid ? readyDeliveries.length : 0) + (showPaid ? invoices.length : 0);
 
   return (
     <div className="space-y-6 pb-10 text-slate-800">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <FileText className="text-rose-600 w-7 h-7" /> {t("salesInvoice.title")}
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <FileText className="text-rose-600 w-7 h-7" /> Invoice & Penerimaan Dana
           </h1>
-          <p className="text-slate-500 mt-1">{t("salesInvoice.subtitle")}</p>
+          <p className="text-slate-500 mt-1">Kelola DP, cicilan multi-bank, dan pelunasan piutang pelanggan</p>
         </div>
         <button
-          type="button"
           onClick={() => openPayModal()}
-          className="bg-rose-600 hover:bg-rose-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm"
+          className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm"
         >
-          <PlusCircle className="w-4 h-4" /> {t("salesInvoice.receiveBtn")}
+          <PlusCircle className="w-4 h-4" /> Terima Pembayaran / DP
         </button>
       </div>
 
       {/* FILTER TAB */}
       <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { key: "all", label: t("salesInvoice.filterAll"), count: unpaid.length + paid.length },
-            { key: "unpaid", label: t("salesInvoice.filterUnpaid"), count: unpaid.length },
-            { key: "paid", label: t("salesInvoice.filterPaid"), count: paid.length },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setFilter(tab.key)}
-            className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
-              filter === tab.key
-                ? "bg-rose-600 text-white shadow-sm"
-                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            {tab.label}
-            <span className="px-2 py-0.5 text-xs rounded-full bg-black/10">{tab.count}</span>
-          </button>
-        ))}
+        <button
+          onClick={() => setFilter("all")}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+            filter === "all" ? "bg-rose-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Semua <span className="px-2 py-0.5 text-xs rounded-full bg-black/10">{readyDeliveries.length + invoices.length}</span>
+        </button>
+        <button
+          onClick={() => setFilter("unpaid")}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+            filter === "unpaid" ? "bg-rose-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Belum Lunas / DP <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-700">{readyDeliveries.length}</span>
+        </button>
+        <button
+          onClick={() => setFilter("paid")}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${
+            filter === "paid" ? "bg-rose-600 text-white shadow-sm" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Lunas <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 text-green-700">{invoices.length}</span>
+        </button>
       </div>
 
+      {/* TABEL */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[800px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
+          <table className="w-full text-left border-collapse min-w-[980px]">
+            <thead className="bg-slate-50 border-b text-sm text-slate-600">
               <tr>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colRefNo")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colCustomer")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesInvoice.colBank")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("salesInvoice.colTotalBill")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesInvoice.colStatus")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesInvoice.colAction")}</th>
+                <th className="p-4 font-semibold">No. Referensi</th>
+                <th className="p-4 font-semibold">Pelanggan</th>
+                <th className="p-4 font-semibold">Produk</th>
+                <th className="p-4 font-semibold">Tgl Lunas / Tempo</th>
+                <th className="p-4 font-semibold text-right">Total Tagihan</th>
+                <th className="p-4 font-semibold text-right">Sudah Dibayar</th>
+                <th className="p-4 font-semibold text-right">Sisa Tagihan</th>
+                <th className="p-4 font-semibold text-center">Status</th>
+                <th className="p-4 font-semibold text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="p-10 text-center text-slate-500 animate-pulse">
-                    {t("salesInvoice.loading")}
-                  </td>
-                </tr>
-              ) : visibleUnpaid.length === 0 && visiblePaid.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-10 text-center text-slate-500">
-                    {t("salesInvoice.empty")}
-                  </td>
-                </tr>
+                <tr><td colSpan={9} className="p-10 text-center text-slate-500">Memuat data...</td></tr>
+              ) : visibleCount === 0 ? (
+                <tr><td colSpan={9} className="p-10 text-center text-slate-500">Tidak ada data invoice untuk filter ini.</td></tr>
               ) : (
                 <>
-                  {visibleUnpaid.map((so) => (
-                    <tr key={`u-${so.id}`} className="border-b bg-amber-50/40 hover:bg-amber-50">
-                      <td className="p-4 font-bold text-sm">{so.reference_no || `SO #${so.id}`}</td>
-                      <td className="p-4 font-bold text-sm text-rose-700">{so.contact?.name || "-"}</td>
-                      <td className="p-4 text-sm italic text-slate-400">{t("salesInvoice.waitingPayment")}</td>
-                      <td className="p-4 font-black text-sm text-amber-700 text-right">{formatRp(so.total)}</td>
-                      <td className="p-4 text-center">
-                        <span className="px-3 py-1 bg-amber-100 text-amber-700 border border-amber-200 rounded-full text-xs font-bold">
-                          {t("salesInvoice.statusUnpaid")}
-                        </span>
-                      </td>
-                      <td className="p-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openPayModal(so.id)}
-                            className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1"
-                          >
-                            <DollarSign className="w-3.5 h-3.5" /> {t("salesInvoice.payBtn")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDetailSale(so)}
-                            className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {visiblePaid.map((inv) => (
+                  {showUnpaid && readyDeliveries.map((so) => {
+                    const paid = Number(so.paid_amount ?? 0);
+                    const rem = Math.max(0, Number(so.total) - paid);
+                    return (
+                      <tr key={`u-${so.id}`} className="border-b bg-amber-50/40 hover:bg-amber-50">
+                        <td className="p-4 font-bold text-sm">{so.reference_no || `SO #${so.id}`}</td>
+                        <td className="p-4 font-bold text-sm text-rose-700">{so.contact?.name || "-"}</td>
+                        <td className="p-4 text-xs max-w-[230px]">{renderProducts(so.items, "bg-white/70")}</td>
+                        <td className="p-4 text-sm italic text-slate-400">{so.due_date ? `Tempo: ${formatDate(so.due_date)}` : "-"}</td>
+                        <td className="p-4 font-bold text-sm text-right">{formatRp(so.total)}</td>
+                        <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(paid)}</td>
+                        <td className="p-4 font-black text-sm text-amber-700 text-right">{formatRp(rem)}</td>
+                        <td className="p-4 text-center">
+                          <span className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
+                            paid > 0 ? "bg-blue-100 text-blue-700 border-blue-200" : "bg-amber-100 text-amber-700 border-amber-200"
+                          }`}>
+                            {paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar"}
+                          </span>
+                        </td>
+                        <td className="p-4 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => openPayModal(so.id)}
+                              className="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1"
+                            >
+                              <DollarSign className="w-3.5 h-3.5" /> {paid > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
+                            </button>
+                            <button onClick={() => setDetailDoc(so)} className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg">
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {showPaid && invoices.map((inv) => (
                     <tr key={`p-${inv.id}`} className="border-b hover:bg-slate-50">
                       <td className="p-4 font-bold text-sm">{inv.reference_no || `SO #${inv.id}`}</td>
                       <td className="p-4 font-bold text-sm text-rose-700">{inv.contact?.name || "-"}</td>
-                      <td className="p-4 font-bold text-sm text-slate-600">
-                        {inv.payment_account?.name || t("salesInvoice.notRecorded")}
-                      </td>
-                      <td className="p-4 font-black text-sm text-right">{formatRp(inv.total)}</td>
+                      <td className="p-4 text-xs max-w-[230px]">{renderProducts(inv.items, "bg-slate-50")}</td>
+                      <td className="p-4 text-sm font-medium text-slate-700">{formatDate(inv.due_date)}</td>
+                      <td className="p-4 font-bold text-sm text-right">{formatRp(inv.total)}</td>
+                      <td className="p-4 font-bold text-sm text-emerald-600 text-right">{formatRp(inv.total)}</td>
+                      <td className="p-4 font-bold text-sm text-slate-400 text-right">Rp 0</td>
                       <td className="p-4 text-center">
-                        <span className="px-3 py-1 bg-green-100 text-green-700 border border-green-200 rounded-full text-xs font-bold">
-                          {t("salesInvoice.statusPaid")}
-                        </span>
+                        <span className="px-3 py-1 bg-green-100 text-green-700 border border-green-200 rounded-full text-xs font-bold">Lunas</span>
                       </td>
                       <td className="p-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setDetailSale(inv)}
-                          className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg"
-                        >
+                        <button onClick={() => setDetailDoc(inv)} className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg">
                           <Eye className="w-4 h-4" />
                         </button>
                       </td>
@@ -565,127 +1000,145 @@ export default function SalesInvoicePage() {
         </div>
       </div>
 
-      {/* MODAL TERIMA PEMBAYARAN */}
-      {showPayModal && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setShowPayModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-rose-600 shadow-2xl"
-          >
+      {/* MODAL DETAIL & RIWAYAT MULTI-BANK */}
+      {detailDoc && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-rose-600" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">{t("salesInvoice.modalPayTitle")}</h3>
-              <button
-                type="button"
-                onClick={() => setShowPayModal(false)}
-                className="text-slate-400 hover:text-red-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-xl font-bold">Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
+              <button onClick={() => setDetailDoc(null)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
             </div>
-            <form onSubmit={handleSubmitPayment} className="p-6 space-y-5">
+            <div className="p-6 overflow-y-auto space-y-6">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">
-                  {t("salesInvoice.selectDeliveryLabel")}
-                </label>
-                <select
-                  required
-                  value={selectedSoId}
-                  onChange={(e) => setSelectedSoId(e.target.value)}
-                  className="w-full border border-rose-200 bg-white rounded-lg p-3 font-semibold text-slate-700"
-                >
-                  <option value="">{t("salesInvoice.selectDeliveryPlaceholder")}</option>
-                  {unpaid.map((so) => (
-                    <option key={so.id} value={so.id}>
-                      [{so.reference_no || `SO #${so.id}`}] {so.contact?.name} - {formatRp(so.total)}
-                    </option>
-                  ))}
-                </select>
+                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Rincian Barang</h4>
+                <table className="w-full text-left border border-slate-200 text-sm">
+                  <thead className="bg-slate-100">
+                    <tr>
+                      <th className="p-3">Produk</th>
+                      <th className="p-3 text-center">Qty</th>
+                      <th className="p-3 text-right">Harga Jual</th>
+                      <th className="p-3 text-right">Diskon</th>
+                      <th className="p-3 text-right">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailDoc.items.map((item, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
+                        <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
+                        <td className="p-3 text-right">{formatRp(item.price)}</td>
+                        <td className="p-3 text-right text-rose-600">{(item.discount ?? 0) > 0 ? `-${formatRp(item.discount!)}` : "-"}</td>
+                        <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-50 border-t">
+                    <tr>
+                      <th colSpan={4} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
+                      <th className="p-3 text-right font-black text-rose-700 text-lg">{formatRp(detailDoc.total)}</th>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
+
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">
-                  {t("salesInvoice.selectBankLabel")}
-                </label>
-                <select
-                  required
-                  value={paymentAccount}
-                  onChange={(e) => setPaymentAccount(e.target.value)}
-                  className="w-full border border-slate-300 bg-slate-50 rounded-lg p-3 font-bold text-slate-800"
-                >
-                  <option value="">{t("salesInvoice.selectBankPlaceholder")}</option>
-                  {banks.map((b) => (
-                    <option key={b.code || b.id} value={b.code || b.id}>
-                      [{b.code || b.id}] {b.name || b.nama}
-                    </option>
-                  ))}
-                </select>
+                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Riwayat Penerimaan Dana (Multi-Bank)</h4>
+                <table className="w-full text-left border border-slate-200 text-sm">
+                  <thead className="bg-slate-100 text-xs">
+                    <tr>
+                      <th className="p-3">Tanggal</th>
+                      <th className="p-3">Tipe</th>
+                      <th className="p-3">Rekening Bank</th>
+                      <th className="p-3">No. Ref</th>
+                      <th className="p-3 text-right">Nominal Masuk</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailDoc.payments && detailDoc.payments.length > 0 ? (
+                      detailDoc.payments.map((pay) => (
+                        <tr key={pay.id} className="border-t">
+                          <td className="p-3">{formatDate(pay.date)}</td>
+                          <td className="p-3"><span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">{pay.payment_type}</span></td>
+                          <td className="p-3 font-semibold">{pay.payment_account?.name || pay.payment_account_code}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{pay.reference_no || "-"}</td>
+                          <td className="p-3 text-right font-bold text-emerald-600">{formatRp(pay.amount)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr><td colSpan={5} className="p-4 text-center text-xs text-slate-400">Belum ada riwayat pembayaran multi-bank.</td></tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowPayModal(false)}
-                  className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  {t("salesInvoice.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2"
-                >
-                  <CheckCircle className="w-4 h-4" /> {t("salesInvoice.submitPayBtn")}
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
 
-      {/* MODAL DETAIL */}
-      {detailSale && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setDetailSale(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl w-full max-w-3xl overflow-hidden border-t-4 border-rose-600 shadow-2xl"
-          >
+      {/* MODAL TERIMA PEMBAYARAN */}
+      {showPayModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-rose-600 shadow-2xl">
             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {t("salesInvoice.modalDetailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDetailSale(null)}
-                className="text-slate-400 hover:text-red-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-xl font-bold">Terima Pembayaran / DP Penjualan</h3>
+              <button onClick={() => setShowPayModal(false)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-6">
-              <table className="w-full text-left border-collapse border rounded-lg">
-                <thead className="bg-slate-100 text-slate-700">
-                  <tr>
-                    <th className="p-3 border-b text-sm font-semibold">{t("salesInvoice.colProduct")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-center">{t("salesInvoice.colQty")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-right">{t("salesInvoice.colSellPrice")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-right">{t("salesInvoice.colSubtotal")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(detailSale.items || []).map((it) => (
-                    <tr key={it.id} className="border-b">
-                      <td className="p-3 text-sm font-medium">{it.product?.name || it.product_sku}</td>
-                      <td className="p-3 text-sm text-center font-bold">{it.quantity}</td>
-                      <td className="p-3 text-sm text-right">{formatRp(it.price)}</td>
-                      <td className="p-3 text-sm text-right font-bold">{formatRp(it.sub_total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <form onSubmit={handlePaySubmit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-bold mb-1">Pilih Dokumen Tagihan</label>
+                <select required value={selectedSoId} onChange={(e) => handleSelectSo(e.target.value)} className="w-full border border-rose-200 rounded-lg p-3 font-semibold">
+                  <option value="" disabled>-- Pilih Dokumen Pengiriman --</option>
+                  {readyDeliveries.map((so) => {
+                    const rem = Math.max(0, Number(so.total) - Number(so.paid_amount ?? 0));
+                    return (
+                      <option key={so.id} value={so.id}>
+                        [{so.reference_no || `SO #${so.id}`}] {so.contact?.name} - Sisa: {formatRp(rem)}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold mb-1">Tipe Pembayaran</label>
+                  <select value={paymentType} onChange={(e) => setPaymentType(e.target.value as "DP" | "Cicilan" | "Pelunasan")} className="w-full border rounded-lg p-3 font-bold">
+                    <option value="DP">DP / Uang Muka</option>
+                    <option value="Cicilan">Cicilan / Termin</option>
+                    <option value="Pelunasan">Pelunasan</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold mb-1">Nominal Diterima (Rp)</label>
+                  <input type="number" required min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="w-full border rounded-lg p-3 font-black text-right" />
+                  <p className="text-[11px] text-slate-500 mt-1 text-right">Sisa tagihan: {formatRp(remainingHint)}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold mb-1">Simpan Dana ke Rekening</label>
+                  <select required value={paymentAccount} onChange={(e) => setPaymentAccount(e.target.value)} className="w-full border rounded-lg p-3 font-bold bg-slate-50">
+                    <option value="" disabled>-- Pilih Rekening Penerima --</option>
+                    {banks.map((b) => (
+                      <option key={b.code} value={b.code}>[{b.code}] {b.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold mb-1">Tanggal Pembayaran</label>
+                  <input type="date" required value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} className="w-full border rounded-lg p-3" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-bold mb-1">Catatan (Opsional)</label>
+                <input type="text" value={paymentNotes} onChange={(e) => setPaymentNotes(e.target.value)} placeholder="Cth: Transfer DP tahap 1 via BCA..." className="w-full border rounded-lg p-2.5 text-sm" />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t">
+                <button type="button" onClick={() => setShowPayModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+                <button type="submit" disabled={submitting} className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4" /> Simpan Pembayaran & Jurnal
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

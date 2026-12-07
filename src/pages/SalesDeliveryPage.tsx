@@ -568,63 +568,402 @@
 // }
 
 // src/pages/SalesDeliveryPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Truck, Send, Eye, CornerDownLeft, X } from "lucide-react";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type SaleItem = {
+//   id: number;
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   sub_total: number;
+//   product?: { name: string };
+// };
+// type Sale = {
+//   id: number;
+//   date: string;
+//   reference_no: string;
+//   status: string;
+//   total: number;
+//   notes: string;
+//   contact?: { name: string };
+//   items?: SaleItem[];
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+// const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+
+// export default function SalesDeliveryPage() {
+//   const { locale, t } = useLanguage();
+//   const [deliveries, setDeliveries] = useState<Sale[]>([]);
+//   const [pendingOrders, setPendingOrders] = useState<Sale[]>([]);
+//   const [loading, setLoading] = useState(true);
+
+//   const [detailSale, setDetailSale] = useState<Sale | null>(null);
+//   const [showDeliverModal, setShowDeliverModal] = useState(false);
+//   const [selectedSoId, setSelectedSoId] = useState("");
+
+//   const [returnTarget, setReturnTarget] = useState<Sale | null>(null);
+//   const [returnReason, setReturnReason] = useState("");
+
+//   const authHeaders = (): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   };
+
+//   const fetchData = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const [dRes, pRes] = await Promise.all([
+//         fetch(`${API_BASE}/sales?status=Pengiriman`, { headers: authHeaders() }),
+//         fetch(`${API_BASE}/sales?status=Pesanan`, { headers: authHeaders() }),
+//       ]);
+//       setDeliveries((await dRes.json()).data || []);
+//       setPendingOrders((await pRes.json()).data || []);
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData();
+//   }, [fetchData]);
+
+//   const handleDeliver = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!selectedSoId) return;
+//     if (!window.confirm(t("salesDelivery.confirmDeliver"))) return;
+
+//     const res = await fetch(`${API_BASE}/sales/${selectedSoId}/deliver`, {
+//       method: "PUT",
+//       headers: authHeaders(),
+//     });
+//     const json = await res.json();
+//     if (!res.ok) return alert(json.error || t("salesDelivery.errDeliver"));
+//     alert(json.message);
+//     setShowDeliverModal(false);
+//     setSelectedSoId("");
+//     await fetchData();
+//   };
+
+//   const handleReturn = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!returnTarget || !returnReason.trim()) return;
+//     if (!window.confirm(t("salesDelivery.confirmReturn"))) return;
+
+//     const res = await fetch(`${API_BASE}/sales/${returnTarget.id}/return`, {
+//       method: "POST",
+//       headers: authHeaders(),
+//       body: JSON.stringify({ reason: returnReason }),
+//     });
+//     const json = await res.json();
+//     if (!res.ok) return alert(json.error || t("salesDelivery.errReturn"));
+//     alert(json.message);
+//     setReturnTarget(null);
+//     setReturnReason("");
+//     await fetchData();
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <Truck className="text-purple-600 w-7 h-7" /> {t("salesDelivery.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("salesDelivery.subtitle")}</p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => setShowDeliverModal(true)}
+//           className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm"
+//         >
+//           <Send className="w-4 h-4" /> {t("salesDelivery.processBtn")}
+//         </button>
+//       </div>
+
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 w-32 font-semibold text-slate-600 text-sm">{t("salesDelivery.colSoDate")}</th>
+//                 <th className="p-4 w-48 font-semibold text-slate-600 text-sm">{t("salesDelivery.colCustomer")}</th>
+//                 <th className="p-4 font-semibold text-slate-600 text-sm">{t("salesDelivery.colNotes")}</th>
+//                 <th className="p-4 w-32 text-center font-semibold text-slate-600 text-sm">{t("salesDelivery.colStatus")}</th>
+//                 <th className="p-4 text-center font-semibold text-slate-600 text-sm">{t("salesDelivery.colAction")}</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td colSpan={5} className="p-10 text-center text-slate-500 animate-pulse">
+//                     {t("salesDelivery.loading")}
+//                   </td>
+//                 </tr>
+//               ) : deliveries.length > 0 ? (
+//                 deliveries.map((del) => (
+//                   <tr key={del.id} className="border-b border-slate-100 hover:bg-slate-50">
+//                     <td className="p-4 text-sm font-medium text-slate-700">
+//                       {new Date(del.date).toLocaleDateString(locale === "id" ? "id-ID" : "en-GB")}
+//                     </td>
+//                     <td className="p-4 font-bold text-sm text-slate-800">{del.contact?.name || "-"}</td>
+//                     <td className="p-4 text-xs font-medium text-slate-600 whitespace-pre-wrap">
+//                       {del.notes || t("salesDelivery.noNotes")}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-bold border border-purple-200">
+//                         {t("salesDelivery.statusDelivered")}
+//                       </span>
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-2">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailSale(del)}
+//                           title={t("salesDelivery.viewDetail")}
+//                           className="text-purple-600 hover:bg-purple-50 p-2 rounded-lg"
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => setReturnTarget(del)}
+//                           title={t("salesDelivery.returnItem")}
+//                           className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg"
+//                         >
+//                           <CornerDownLeft className="w-4 h-4" />
+//                         </button>
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={5} className="p-10 text-center text-slate-500">
+//                     {t("salesDelivery.empty")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL PROSES PENGIRIMAN */}
+//       {showDeliverModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowDeliverModal(false)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-t-4 border-purple-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">{t("salesDelivery.modalDeliverTitle")}</h3>
+//               <button type="button" onClick={() => setShowDeliverModal(false)} className="text-slate-400 hover:text-red-500">
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleDeliver} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("salesDelivery.selectSoLabel")}
+//                 </label>
+//                 <select
+//                   required
+//                   value={selectedSoId}
+//                   onChange={(e) => setSelectedSoId(e.target.value)}
+//                   className="w-full border border-purple-200 bg-white rounded-lg p-3 font-semibold text-slate-700"
+//                 >
+//                   <option value="">{t("salesDelivery.selectSoPlaceholder")}</option>
+//                   {pendingOrders.map((so) => (
+//                     <option key={so.id} value={so.id}>
+//                       [{so.reference_no || `SO #${so.id}`}] {so.contact?.name} - {formatRp(so.total)}
+//                     </option>
+//                   ))}
+//                 </select>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowDeliverModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg"
+//                 >
+//                   {t("salesOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2"
+//                 >
+//                   <Send className="w-4 h-4" /> {t("salesDelivery.processBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL RETUR */}
+//       {returnTarget && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setReturnTarget(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b bg-rose-50">
+//               <h3 className="text-lg font-bold text-rose-800 flex items-center gap-2">
+//                 <CornerDownLeft className="w-5 h-5" /> {t("salesDelivery.modalReturnTitle")}
+//               </h3>
+//               <button type="button" onClick={() => setReturnTarget(null)} className="text-slate-400 hover:text-rose-700">
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleReturn} className="p-6 space-y-4">
+//               <p className="text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border">
+//                 {t("salesDelivery.colCustomer")}: <b className="text-slate-800">{returnTarget.contact?.name}</b>
+//               </p>
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 mb-1">
+//                   {t("salesDelivery.returnReasonLabel")}
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={3}
+//                   value={returnReason}
+//                   onChange={(e) => setReturnReason(e.target.value)}
+//                   placeholder={t("salesDelivery.returnReasonPlaceholder")}
+//                   className="w-full border border-slate-300 rounded-lg p-3 text-sm"
+//                 />
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button
+//                   type="button"
+//                   onClick={() => setReturnTarget(null)}
+//                   className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg"
+//                 >
+//                   {t("salesOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold"
+//                 >
+//                   {t("salesDelivery.processReturnBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL DETAIL */}
+//       {detailSale && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailSale(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-purple-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {t("salesDelivery.detailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
+//               </h3>
+//               <button type="button" onClick={() => setDetailSale(null)} className="text-slate-400 hover:text-slate-700">
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6">
+//               <table className="w-full text-left border-collapse border rounded-lg">
+//                 <thead className="bg-slate-100 text-slate-700">
+//                   <tr>
+//                     <th className="p-3 border-b text-sm font-semibold">{t("salesOrder.colProduct")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-center">{t("salesDelivery.colQtyOut")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSellPrice")}</th>
+//                     <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSubtotal")}</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {(detailSale.items || []).map((it) => (
+//                     <tr key={it.id} className="border-b">
+//                       <td className="p-3 text-sm font-medium">{it.product?.name || it.product_sku}</td>
+//                       <td className="p-3 text-sm text-center font-bold">{it.quantity}</td>
+//                       <td className="p-3 text-sm text-right">{formatRp(it.price)}</td>
+//                       <td className="p-3 text-sm text-right font-bold">{formatRp(it.sub_total)}</td>
+//                     </tr>
+//                   ))}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/sales/SalesDeliveryPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import { Truck, Send, Eye, CornerDownLeft, X } from "lucide-react";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api, { extractApiError } from "../lib/api";
 
+type Warehouse = { id: number; code?: string; name: string };
 type SaleItem = {
-  id: number;
   product_sku: string;
   quantity: number;
   price: number;
   sub_total: number;
-  product?: { name: string };
+  product?: { name: string; unit?: string };
 };
-type Sale = {
+type SaleDoc = {
   id: number;
   date: string;
-  reference_no: string;
-  status: string;
+  reference_no?: string | null;
   total: number;
-  notes: string;
+  notes?: string;
   contact?: { name: string };
-  items?: SaleItem[];
+  items: SaleItem[];
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string) => (s ? new Date(s).toLocaleDateString("id-ID") : "-");
 
 export default function SalesDeliveryPage() {
-  const { locale, t } = useLanguage();
-  const [deliveries, setDeliveries] = useState<Sale[]>([]);
-  const [pendingOrders, setPendingOrders] = useState<Sale[]>([]);
+  const [deliveries, setDeliveries] = useState<SaleDoc[]>([]);
+  const [pendingOrders, setPendingOrders] = useState<SaleDoc[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
-  const [detailSale, setDetailSale] = useState<Sale | null>(null);
+  const [detailDoc, setDetailDoc] = useState<SaleDoc | null>(null);
   const [showDeliverModal, setShowDeliverModal] = useState(false);
-  const [selectedSoId, setSelectedSoId] = useState("");
+  const [deliverSoId, setDeliverSoId] = useState("");
 
-  const [returnTarget, setReturnTarget] = useState<Sale | null>(null);
+  const [returnTarget, setReturnTarget] = useState<SaleDoc | null>(null);
+  const [returnWhId, setReturnWhId] = useState("");
   const [returnReason, setReturnReason] = useState("");
-
-  const authHeaders = (): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dRes, pRes] = await Promise.all([
-        fetch(`${API_BASE}/sales?status=Pengiriman`, { headers: authHeaders() }),
-        fetch(`${API_BASE}/sales?status=Pesanan`, { headers: authHeaders() }),
-      ]);
-      setDeliveries((await dRes.json()).data || []);
-      setPendingOrders((await pRes.json()).data || []);
+      const res = await api.get("/sales/deliveries");
+      const d = res.data?.data;
+      setDeliveries(d?.deliveries ?? []);
+      setPendingOrders(d?.pendingOrders ?? []);
+      setWarehouses(d?.warehouses ?? []);
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data pengiriman.") });
     } finally {
       setLoading(false);
     }
@@ -636,173 +975,201 @@ export default function SalesDeliveryPage() {
 
   const handleDeliver = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedSoId) return;
-    if (!window.confirm(t("salesDelivery.confirmDeliver"))) return;
-
-    const res = await fetch(`${API_BASE}/sales/${selectedSoId}/deliver`, {
-      method: "PUT",
-      headers: authHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok) return alert(json.error || t("salesDelivery.errDeliver"));
-    alert(json.message);
-    setShowDeliverModal(false);
-    setSelectedSoId("");
-    await fetchData();
+    if (!deliverSoId || !window.confirm("Kirim barang sekarang dan potong stok otomatis (FIFO)?")) return;
+    setSubmitting(true);
+    try {
+      const res = await api.post(`/sales/${deliverSoId}/deliver`);
+      setFeedback({ type: "success", msg: res.data?.message || "Pengiriman berhasil diproses." });
+      setShowDeliverModal(false);
+      setDeliverSoId("");
+      await fetchData();
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses pengiriman.") });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReturn = async (e: FormEvent) => {
     e.preventDefault();
-    if (!returnTarget || !returnReason.trim()) return;
-    if (!window.confirm(t("salesDelivery.confirmReturn"))) return;
-
-    const res = await fetch(`${API_BASE}/sales/${returnTarget.id}/return`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ reason: returnReason }),
-    });
-    const json = await res.json();
-    if (!res.ok) return alert(json.error || t("salesDelivery.errReturn"));
-    alert(json.message);
-    setReturnTarget(null);
-    setReturnReason("");
-    await fetchData();
+    if (!returnTarget || !window.confirm("Proses retur barang ini? Tindakan tidak dapat dibatalkan.")) return;
+    setSubmitting(true);
+    try {
+      const res = await api.post(`/sales/${returnTarget.id}/return`, {
+        warehouse_id: Number(returnWhId),
+        reason: returnReason,
+      });
+      setFeedback({ type: "success", msg: res.data?.message || "Retur berhasil diproses." });
+      setReturnTarget(null);
+      setReturnWhId("");
+      setReturnReason("");
+      await fetchData();
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses retur.") });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6 pb-10 text-slate-800">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success" ? "bg-green-100 border-green-400 text-green-800" : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <Truck className="text-purple-600 w-7 h-7" /> {t("salesDelivery.title")}
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <Truck className="text-purple-600 w-7 h-7" /> Pengiriman Penjualan
           </h1>
-          <p className="text-slate-500 mt-1">{t("salesDelivery.subtitle")}</p>
+          <p className="text-slate-500 mt-1">Sistem menggunakan alokasi FIFO (First-In, First-Out) lintas gudang.</p>
         </div>
         <button
-          type="button"
           onClick={() => setShowDeliverModal(true)}
-          className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm"
+          className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm w-full sm:w-auto justify-center"
         >
-          <Send className="w-4 h-4" /> {t("salesDelivery.processBtn")}
+          <Send className="w-4 h-4" /> Proses Pengiriman
         </button>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
+            <thead className="bg-slate-50 border-b text-sm text-slate-600">
               <tr>
-                <th className="p-4 w-32 font-semibold text-slate-600 text-sm">{t("salesDelivery.colSoDate")}</th>
-                <th className="p-4 w-48 font-semibold text-slate-600 text-sm">{t("salesDelivery.colCustomer")}</th>
-                <th className="p-4 font-semibold text-slate-600 text-sm">{t("salesDelivery.colNotes")}</th>
-                <th className="p-4 w-32 text-center font-semibold text-slate-600 text-sm">{t("salesDelivery.colStatus")}</th>
-                <th className="p-4 text-center font-semibold text-slate-600 text-sm">{t("salesDelivery.colAction")}</th>
+                <th className="p-4 w-32 font-semibold">Tanggal SO</th>
+                <th className="p-4 w-48 font-semibold">Pelanggan</th>
+                <th className="p-4 font-semibold">Produk</th>
+                <th className="p-4 font-semibold">Catatan Pengambilan Gudang (FIFO)</th>
+                <th className="p-4 w-32 text-center font-semibold">Status</th>
+                <th className="p-4 text-center font-semibold">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="p-10 text-center text-slate-500 animate-pulse">
-                    {t("salesDelivery.loading")}
-                  </td>
-                </tr>
-              ) : deliveries.length > 0 ? (
+                <tr><td colSpan={6} className="p-10 text-center text-slate-500">Memuat data...</td></tr>
+              ) : deliveries.length === 0 ? (
+                <tr><td colSpan={6} className="p-10 text-center text-slate-500">Belum ada riwayat pengiriman.</td></tr>
+              ) : (
                 deliveries.map((del) => (
-                  <tr key={del.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-4 text-sm font-medium text-slate-700">
-                      {new Date(del.date).toLocaleDateString(locale === "id" ? "id-ID" : "en-GB")}
+                  <tr key={del.id} className="border-b hover:bg-slate-50">
+                    <td className="p-4 text-sm font-medium">{formatDate(del.date)}</td>
+                    <td className="p-4 font-bold text-sm">{del.contact?.name || "-"}</td>
+                    <td className="p-4 text-xs max-w-[230px]">
+                      {del.items.length === 1 ? (
+                        <div>
+                          <div className="font-semibold truncate">{del.items[0].product?.name || del.items[0].product_sku}</div>
+                          <span className="text-[11px] text-slate-500">
+                            {del.items[0].quantity.toLocaleString("id-ID")} {del.items[0].product?.unit || "Unit"}
+                          </span>
+                        </div>
+                      ) : (
+                        <ul className="space-y-1">
+                          {del.items.map((item, i) => (
+                            <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-1 rounded border">
+                              <span className="truncate">• {item.product?.name || item.product_sku}</span>
+                              <span className="text-[10px] font-bold text-purple-600 shrink-0">
+                                {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </td>
-                    <td className="p-4 font-bold text-sm text-slate-800">{del.contact?.name || "-"}</td>
-                    <td className="p-4 text-xs font-medium text-slate-600 whitespace-pre-wrap">
-                      {del.notes || t("salesDelivery.noNotes")}
-                    </td>
+                    <td className="p-4 text-xs text-slate-600 whitespace-pre-wrap">{del.notes || "Tidak ada catatan"}</td>
                     <td className="p-4 text-center">
-                      <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-bold border border-purple-200">
-                        {t("salesDelivery.statusDelivered")}
-                      </span>
+                      <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-bold border border-purple-200">Terkirim</span>
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDetailSale(del)}
-                          title={t("salesDelivery.viewDetail")}
-                          className="text-purple-600 hover:bg-purple-50 p-2 rounded-lg"
-                        >
+                        <button onClick={() => setDetailDoc(del)} className="text-purple-600 hover:bg-purple-50 p-2 rounded-lg" title="Lihat Detail">
                           <Eye className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setReturnTarget(del)}
-                          title={t("salesDelivery.returnItem")}
-                          className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg"
-                        >
+                        <button onClick={() => setReturnTarget(del)} className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg" title="Retur Barang">
                           <CornerDownLeft className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="p-10 text-center text-slate-500">
-                    {t("salesDelivery.empty")}
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
+      {/* MODAL DETAIL */}
+      {detailDoc && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailDoc(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-purple-600" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+              <h3 className="text-xl font-bold">Rincian Pengiriman: {detailDoc.reference_no || `#${detailDoc.id}`}</h3>
+              <button onClick={() => setDetailDoc(null)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <div className="p-6">
+              <table className="w-full text-left border border-slate-200 text-sm">
+                <thead className="bg-slate-100">
+                  <tr>
+                    <th className="p-3">Produk</th>
+                    <th className="p-3 text-center">Qty Keluar</th>
+                    <th className="p-3 text-right">Harga Jual</th>
+                    <th className="p-3 text-right">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailDoc.items.map((item, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
+                      <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
+                      <td className="p-3 text-right">{formatRp(item.price)}</td>
+                      <td className="p-3 text-right font-bold">{formatRp(item.sub_total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-slate-50 border-t">
+                  <tr>
+                    <th colSpan={3} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
+                    <th className="p-3 text-right font-black text-purple-700 text-lg">{formatRp(detailDoc.total)}</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL PROSES PENGIRIMAN */}
       {showDeliverModal && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setShowDeliverModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-t-4 border-purple-600"
-          >
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-purple-600 shadow-2xl">
             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">{t("salesDelivery.modalDeliverTitle")}</h3>
-              <button type="button" onClick={() => setShowDeliverModal(false)} className="text-slate-400 hover:text-red-500">
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-xl font-bold">Kirim Barang ke Pelanggan</h3>
+              <button onClick={() => setShowDeliverModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleDeliver} className="p-6 space-y-5">
+            <form onSubmit={handleDeliver} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("salesDelivery.selectSoLabel")}
-                </label>
-                <select
-                  required
-                  value={selectedSoId}
-                  onChange={(e) => setSelectedSoId(e.target.value)}
-                  className="w-full border border-purple-200 bg-white rounded-lg p-3 font-semibold text-slate-700"
-                >
-                  <option value="">{t("salesDelivery.selectSoPlaceholder")}</option>
+                <label className="block text-sm font-semibold mb-1">Pilih Dokumen Pesanan (SO)</label>
+                <select required value={deliverSoId} onChange={(e) => setDeliverSoId(e.target.value)} className="w-full border border-purple-200 rounded-lg p-3 font-semibold">
+                  <option value="" disabled>-- Pilih SO yang Akan Dikirim --</option>
                   {pendingOrders.map((so) => (
-                    <option key={so.id} value={so.id}>
-                      [{so.reference_no || `SO #${so.id}`}] {so.contact?.name} - {formatRp(so.total)}
-                    </option>
+                    <option key={so.id} value={so.id}>[{so.reference_no || `SO #${so.id}`}] {so.contact?.name}</option>
                   ))}
                 </select>
               </div>
+              <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg text-sm text-orange-900">
+                <b>Info Sistem Stok:</b> Sistem akan memotong stok secara otomatis (FIFO) dan mencatat Jurnal Piutang + HPP.
+              </div>
               <div className="flex justify-end gap-3 pt-4 border-t">
-                <button
-                  type="button"
-                  onClick={() => setShowDeliverModal(false)}
-                  className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg"
-                >
-                  {t("salesOrder.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2"
-                >
-                  <Send className="w-4 h-4" /> {t("salesDelivery.processBtn")}
+                <button type="button" onClick={() => setShowDeliverModal(false)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+                <button type="submit" disabled={submitting} className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+                  <Send className="w-4 h-4" /> Proses Pengiriman
                 </button>
               </div>
             </form>
@@ -812,99 +1179,38 @@ export default function SalesDeliveryPage() {
 
       {/* MODAL RETUR */}
       {returnTarget && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setReturnTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600"
-          >
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-rose-600 shadow-2xl">
             <div className="flex justify-between items-center p-5 border-b bg-rose-50">
               <h3 className="text-lg font-bold text-rose-800 flex items-center gap-2">
-                <CornerDownLeft className="w-5 h-5" /> {t("salesDelivery.modalReturnTitle")}
+                <CornerDownLeft className="w-5 h-5" /> Retur Penjualan (Credit Note)
               </h3>
-              <button type="button" onClick={() => setReturnTarget(null)} className="text-slate-400 hover:text-rose-700">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setReturnTarget(null)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
             <form onSubmit={handleReturn} className="p-6 space-y-4">
-              <p className="text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border">
-                {t("salesDelivery.colCustomer")}: <b className="text-slate-800">{returnTarget.contact?.name}</b>
+              <p className="text-sm bg-slate-50 p-3 rounded-lg border">
+                Pelanggan: <b>{returnTarget.contact?.name}</b> ({returnTarget.reference_no || `SO #${returnTarget.id}`})
               </p>
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">
-                  {t("salesDelivery.returnReasonLabel")}
-                </label>
-                <textarea
-                  required
-                  rows={3}
-                  value={returnReason}
-                  onChange={(e) => setReturnReason(e.target.value)}
-                  placeholder={t("salesDelivery.returnReasonPlaceholder")}
-                  className="w-full border border-slate-300 rounded-lg p-3 text-sm"
-                />
+                <label className="block text-sm font-bold mb-1">Kembalikan Stok ke Gudang</label>
+                <select required value={returnWhId} onChange={(e) => setReturnWhId(e.target.value)} className="w-full border rounded-lg p-3">
+                  <option value="" disabled>-- Pilih Gudang Penyimpanan Retur --</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>{w.code ? `[${w.code}] ` : ""}{w.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-bold mb-1">Alasan Retur</label>
+                <textarea required rows={2} value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="Cth: Barang rusak saat pengiriman..." className="w-full border rounded-lg p-3" />
               </div>
               <div className="flex justify-end gap-3 pt-4 border-t">
-                <button
-                  type="button"
-                  onClick={() => setReturnTarget(null)}
-                  className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg"
-                >
-                  {t("salesOrder.cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold"
-                >
-                  {t("salesDelivery.processReturnBtn")}
+                <button type="button" onClick={() => setReturnTarget(null)} className="px-5 py-2.5 font-bold text-slate-600 hover:bg-slate-100 rounded-lg">Batal</button>
+                <button type="submit" disabled={submitting} className="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+                  <CornerDownLeft className="w-4 h-4" /> Proses Retur
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DETAIL */}
-      {detailSale && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setDetailSale(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-purple-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {t("salesDelivery.detailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
-              </h3>
-              <button type="button" onClick={() => setDetailSale(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6">
-              <table className="w-full text-left border-collapse border rounded-lg">
-                <thead className="bg-slate-100 text-slate-700">
-                  <tr>
-                    <th className="p-3 border-b text-sm font-semibold">{t("salesOrder.colProduct")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-center">{t("salesDelivery.colQtyOut")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSellPrice")}</th>
-                    <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSubtotal")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(detailSale.items || []).map((it) => (
-                    <tr key={it.id} className="border-b">
-                      <td className="p-3 text-sm font-medium">{it.product?.name || it.product_sku}</td>
-                      <td className="p-3 text-sm text-center font-bold">{it.quantity}</td>
-                      <td className="p-3 text-sm text-right">{formatRp(it.price)}</td>
-                      <td className="p-3 text-sm text-right font-bold">{formatRp(it.sub_total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
       )}

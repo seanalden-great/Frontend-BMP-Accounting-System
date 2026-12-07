@@ -968,15 +968,673 @@
 // }
 
 // src/pages/SalesOrderPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   ShoppingBag,
+//   Download,
+//   Plus,
+//   Eye,
+//   CheckCircle,
+//   XCircle,
+//   ArrowRightCircle,
+//   Trash2,
+//   X,
+//   Check,
+//   Clock,
+//   FileText,
+//   CornerDownLeft,
+// } from "lucide-react";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type Contact = { id: number; name: string; type?: string; address?: string };
+// type Product = { sku: string; name: string; sell_price: number; stock: number };
+// type SaleItem = {
+//   id: number;
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   tax_rate: number;
+//   tax_amount: number;
+//   sub_total: number;
+//   product?: Product;
+// };
+// type Sale = {
+//   id: number;
+//   date: string;
+//   due_date: string;
+//   reference_no: string;
+//   status: string;
+//   total: number;
+//   total_tax: number;
+//   notes: string;
+//   contact?: Contact;
+//   items?: SaleItem[];
+// };
+// type RowForm = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   tax_rate: number;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+// const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+
+// export default function SalesOrderPage() {
+//   const { locale, t } = useLanguage();
+//   const [sales, setSales] = useState<Sale[]>([]);
+//   const [nextDocNumber, setNextDocNumber] = useState("");
+//   const [customers, setCustomers] = useState<Contact[]>([]);
+//   const [products, setProducts] = useState<Product[]>([]);
+//   const [loading, setLoading] = useState(true);
+
+//   const [detailSale, setDetailSale] = useState<Sale | null>(null);
+//   const [showSoModal, setShowSoModal] = useState(false);
+
+//   const today = new Date().toISOString().split("T")[0];
+//   const [contactId, setContactId] = useState("");
+//   const [date, setDate] = useState(today);
+//   const [dueDate, setDueDate] = useState(today);
+//   const [rows, setRows] = useState<RowForm[]>([
+//     { product_sku: "", quantity: 1, price: 0, tax_rate: 12 },
+//   ]);
+//   const [submitting, setSubmitting] = useState(false);
+
+//   const formatDate = (s: string) => {
+//     const d = new Date(s);
+//     return Number.isNaN(d.getTime())
+//       ? s
+//       : d.toLocaleDateString(locale === "id" ? "id-ID" : "en-GB");
+//   };
+
+//   const authHeaders = (): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   };
+
+//   const fetchAll = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const [sRes, cRes, pRes] = await Promise.all([
+//         fetch(`${API_BASE}/sales`, { headers: authHeaders() }),
+//         fetch(`${API_BASE}/contacts`, { headers: authHeaders() }),
+//         fetch(`${API_BASE}/products`, { headers: authHeaders() }),
+//       ]);
+//       const sJson = await sRes.json();
+//       const cJson = await cRes.json();
+//       const pJson = await pRes.json();
+
+//       setSales(sJson.data || []);
+//       setNextDocNumber(sJson.nextDocNumber || "");
+//       const allContacts: Contact[] = cJson.data || [];
+//       setCustomers(allContacts.filter((c) => !c.type || c.type === "Customer"));
+//       setProducts(pJson.data || []);
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchAll();
+//   }, [fetchAll]);
+
+//   const updateRow = (idx: number, patch: Partial<RowForm>) => {
+//     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+//   };
+
+//   const calcRowSub = (r: RowForm) => {
+//     const dpp = r.quantity * r.price;
+//     return dpp + dpp * (r.tax_rate / 100);
+//   };
+
+//   const grandTotal = rows.reduce((sum, r) => sum + calcRowSub(r), 0);
+
+//   const handleSaveSale = async (e: FormEvent, action: "so" | "quotation") => {
+//     e.preventDefault();
+//     if (!contactId || rows.some((r) => !r.product_sku)) {
+//       alert(t("salesOrder.errFillForm"));
+//       return;
+//     }
+
+//     setSubmitting(true);
+//     try {
+//       const res = await fetch(`${API_BASE}/sales`, {
+//         method: "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({
+//           date,
+//           due_date: dueDate,
+//           contact_id: Number(contactId),
+//           action,
+//           items: rows,
+//         }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) throw new Error(json.error || t("salesOrder.errSave"));
+//       alert(json.message);
+//       setShowSoModal(false);
+//       setContactId("");
+//       setRows([{ product_sku: "", quantity: 1, price: 0, tax_rate: 12 }]);
+//       await fetchAll();
+//     } catch (err) {
+//       alert(err instanceof Error ? err.message : t("salesOrder.errGeneral"));
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleAction = async (
+//     id: number,
+//     endpoint: "convert" | "approve" | "reject",
+//     confirmMsg: string
+//   ) => {
+//     if (!window.confirm(confirmMsg)) return;
+//     const res = await fetch(`${API_BASE}/sales/${id}/${endpoint}`, {
+//       method: "POST",
+//       headers: authHeaders(),
+//     });
+//     const json = await res.json();
+//     if (!res.ok) {
+//       alert(json.error || t("salesOrder.errAction"));
+//       return;
+//     }
+//     alert(json.message);
+//     await fetchAll();
+//   };
+
+//   const handleExportEfaktur = () => {
+//     const taxable = sales.filter((s) => s.status !== "Pesanan" && s.total_tax > 0);
+//     const lines: string[] = [
+//       "FK,KD_JENIS_TRANSAKSI,FG_PENGGANTI,NOMOR_FAKTUR,MASA_PAJAK,TAHUN_PAJAK,TANGGAL_FAKTUR,NPWP,NAMA,ALAMAT_LENGKAP,JUMLAH_DPP,JUMLAH_PPN,JUMLAH_PPNBM,ID_KETERANGAN_TAMBAHAN,FG_UANG_MUKA,UANG_MUKA_DPP,UANG_MUKA_PPN,UANG_MUKA_PPNBM,REFERENSI",
+//       "OF,KODE_OBJEK,NAMA,HARGA_SATUAN,JUMLAH_BARANG,TOTAL_HARGA,DISKON,DPP,PPN,TARIF_PPNBM,PPNBM",
+//     ];
+//     taxable.forEach((s) => {
+//       const d = new Date(s.date);
+//       const dpp = s.total - s.total_tax;
+//       lines.push(
+//         `FK,01,0,${(s.reference_no || "").replace(/\//g, "")},${d.getMonth() + 1},${d.getFullYear()},${formatDate(s.date)},00.000.000.0-000.000,"${s.contact?.name || "-"}","${s.contact?.address || "-"}",${dpp},${s.total_tax},0,,0,0,0,0,${s.reference_no}`
+//       );
+//       (s.items || []).forEach((it) => {
+//         if (it.tax_rate > 0) {
+//           const dppItem = it.quantity * it.price;
+//           lines.push(
+//             `OF,${it.product_sku},"${it.product?.name || it.product_sku}",${it.price},${it.quantity},${dppItem},0,${dppItem},${it.tax_amount},0,0`
+//           );
+//         }
+//       });
+//     });
+
+//     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+//     const url = URL.createObjectURL(blob);
+//     const a = document.createElement("a");
+//     a.href = url;
+//     a.download = `eFaktur_Keluaran_${today.replace(/-/g, "")}.csv`;
+//     a.click();
+//     URL.revokeObjectURL(url);
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <ShoppingBag className="text-indigo-600 w-7 h-7" /> {t("salesOrder.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("salesOrder.subtitle")}</p>
+//         </div>
+
+//         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+//           <button
+//             type="button"
+//             onClick={handleExportEfaktur}
+//             className="w-full sm:w-auto bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+//           >
+//             <Download className="w-4 h-4" /> {t("salesOrder.exportEfaktur")}
+//           </button>
+//           <button
+//             type="button"
+//             onClick={() => setShowSoModal(true)}
+//             className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+//           >
+//             <Plus className="w-4 h-4" /> {t("salesOrder.createNew")}
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* TABEL SO */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colDate")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colRefNo")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colCustomer")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colDueDate")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("salesOrder.colTotal")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesOrder.colStatus")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesOrder.colAction")}</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td colSpan={7} className="p-10 text-center text-slate-500 animate-pulse">
+//                     {t("salesOrder.loading")}
+//                   </td>
+//                 </tr>
+//               ) : sales.length > 0 ? (
+//                 sales.map((so) => (
+//                   <tr key={so.id} className="border-b border-slate-100 hover:bg-slate-50">
+//                     <td className="p-4 text-sm text-slate-700">{formatDate(so.date)}</td>
+//                     <td className="p-4 text-sm font-bold text-slate-800">{so.reference_no || "-"}</td>
+//                     <td className="p-4 text-sm font-medium text-indigo-700">{so.contact?.name || "-"}</td>
+//                     <td className="p-4 text-sm">
+//                       <span className="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
+//                         {so.due_date ? formatDate(so.due_date) : "-"}
+//                       </span>
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 text-right">
+//                       {formatRp(so.total)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {so.status === "Penawaran" ? (
+//                         <span className="px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-bold inline-flex items-center gap-1">
+//                           <FileText className="w-3 h-3" /> {t("salesOrder.statusQuotation")}
+//                         </span>
+//                       ) : so.status === "Menunggu Persetujuan" ? (
+//                         <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold inline-flex items-center gap-1">
+//                           <Clock className="w-3 h-3" /> {t("salesOrder.statusPending")}
+//                         </span>
+//                       ) : so.status === "Pesanan" ? (
+//                         <span className="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold inline-flex items-center gap-1">
+//                           <Check className="w-3 h-3" /> {t("salesOrder.statusApproved")}
+//                         </span>
+//                       ) : so.status === "Ditolak" ? (
+//                         <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold line-through">
+//                           {t("salesOrder.statusRejected")}
+//                         </span>
+//                       ) : so.status === "Diretur" ? (
+//                         <span className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-xs font-bold inline-flex items-center gap-1">
+//                           <CornerDownLeft className="w-3 h-3" /> {t("salesOrder.statusReturned")}
+//                         </span>
+//                       ) : (
+//                         <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">
+//                           {so.status}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex justify-center items-center gap-2">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailSale(so)}
+//                           title={t("salesOrder.viewDetail")}
+//                           className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg border border-transparent hover:border-indigo-200"
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+
+//                         {so.status === "Penawaran" && (
+//                           <button
+//                             type="button"
+//                             onClick={() =>
+//                               handleAction(so.id, "convert", t("salesOrder.confirmConvert"))
+//                             }
+//                             title={t("salesOrder.convertToSo")}
+//                             className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg border border-transparent hover:border-indigo-200"
+//                           >
+//                             <ArrowRightCircle className="w-4 h-4" />
+//                           </button>
+//                         )}
+
+//                         {so.status === "Menunggu Persetujuan" && (
+//                           <>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleAction(so.id, "approve", t("salesOrder.confirmApprove"))
+//                               }
+//                               title={t("salesOrder.approveSo")}
+//                               className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg"
+//                             >
+//                               <CheckCircle className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleAction(so.id, "reject", t("salesOrder.confirmReject"))
+//                               }
+//                               title={t("salesOrder.rejectSo")}
+//                               className="text-red-500 hover:bg-red-50 p-2 rounded-lg"
+//                             >
+//                               <XCircle className="w-4 h-4" />
+//                             </button>
+//                           </>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={7} className="p-10 text-center text-slate-500">
+//                     {t("salesOrder.empty")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL DETAIL */}
+//       {detailSale && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailSale(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-indigo-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {t("salesOrder.detailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailSale(null)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6 overflow-y-auto">
+//               <div className="grid grid-cols-2 gap-4 mb-6">
+//                 <div>
+//                   <p className="text-xs text-slate-500 font-semibold mb-1">{t("salesOrder.customerLabel")}</p>
+//                   <p className="font-bold text-slate-800 text-lg">{detailSale.contact?.name || "-"}</p>
+//                 </div>
+//                 <div className="text-right">
+//                   <p className="text-xs text-slate-500 font-semibold mb-1">{t("salesOrder.orderDateLabel")}</p>
+//                   <p className="font-bold text-slate-800 text-lg">{formatDate(detailSale.date)}</p>
+//                 </div>
+//               </div>
+//               <div className="overflow-x-auto border border-slate-300 rounded-lg">
+//                 <table className="w-full text-left border-collapse">
+//                   <thead className="bg-slate-100 text-slate-700">
+//                     <tr>
+//                       <th className="p-3 border-b text-sm font-semibold">{t("salesOrder.colProduct")}</th>
+//                       <th className="p-3 border-b text-sm font-semibold text-center">{t("salesOrder.colQty")}</th>
+//                       <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSellPrice")}</th>
+//                       <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSubtotal")}</th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {(detailSale.items || []).map((item) => (
+//                       <tr key={item.id} className="border-b border-slate-100">
+//                         <td className="p-3 text-sm font-medium text-slate-800">
+//                           {item.product?.name || item.product_sku}
+//                         </td>
+//                         <td className="p-3 text-sm text-center font-bold text-slate-700">
+//                           {item.quantity.toLocaleString("id-ID")}
+//                         </td>
+//                         <td className="p-3 text-sm text-right text-slate-600">{formatRp(item.price)}</td>
+//                         <td className="p-3 text-sm text-right font-bold text-slate-800">
+//                           {formatRp(item.sub_total)}
+//                         </td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                   <tfoot>
+//                     <tr className="bg-slate-50">
+//                       <th colSpan={3} className="p-3 text-right font-bold text-slate-600 uppercase">
+//                         {t("salesOrder.grandTotalSales")}
+//                       </th>
+//                       <th className="p-3 text-right font-black text-indigo-700 text-lg">
+//                         {formatRp(detailSale.total)}
+//                       </th>
+//                     </tr>
+//                   </tfoot>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BUAT SO BARU */}
+//       {showSoModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowSoModal(false)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[95vh] border-t-4 border-indigo-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">{t("salesOrder.modalCreateTitle")}</h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowSoModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form className="flex flex-col flex-1 overflow-hidden">
+//               <div className="p-6 overflow-y-auto flex-1 space-y-6">
+//                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+//                   <div className="lg:col-span-2">
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                       {t("salesOrder.selectCustomer")}
+//                     </label>
+//                     <select
+//                       required
+//                       value={contactId}
+//                       onChange={(e) => setContactId(e.target.value)}
+//                       className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
+//                     >
+//                       <option value="">{t("salesOrder.selectCustomerPlaceholder")}</option>
+//                       {customers.map((c) => (
+//                         <option key={c.id} value={c.id}>
+//                           {c.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.soDate")}</label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={date}
+//                       onChange={(e) => setDate(e.target.value)}
+//                       className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.colDueDate")}</label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={dueDate}
+//                       onChange={(e) => setDueDate(e.target.value)}
+//                       className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.colRefNo")}</label>
+//                     <input
+//                       type="text"
+//                       value={nextDocNumber}
+//                       disabled
+//                       className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-slate-100 text-slate-500 font-bold text-center"
+//                     />
+//                   </div>
+//                 </div>
+
+//                 <div>
+//                   <div className="flex justify-between items-center mb-3">
+//                     <h4 className="font-bold text-slate-800">{t("salesOrder.itemsTitle")}</h4>
+//                     <button
+//                       type="button"
+//                       onClick={() =>
+//                         setRows((prev) => [
+//                           ...prev,
+//                           { product_sku: "", quantity: 1, price: 0, tax_rate: 12 },
+//                         ])
+//                       }
+//                       className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1"
+//                     >
+//                       <Plus className="w-3.5 h-3.5" /> {t("salesOrder.addRow")}
+//                     </button>
+//                   </div>
+
+//                   <div className="overflow-x-auto">
+//                     <table className="w-full text-left border-collapse border border-slate-300 min-w-[700px]">
+//                       <thead className="bg-slate-100 text-slate-700">
+//                         <tr>
+//                           <th className="p-2 border text-sm font-semibold">{t("salesOrder.colProduct")}</th>
+//                           <th className="p-2 border text-sm font-semibold w-24">{t("salesOrder.colQty")}</th>
+//                           <th className="p-2 border text-sm font-semibold w-36">{t("salesOrder.colSellPrice")}</th>
+//                           <th className="p-2 border text-sm font-semibold w-24 text-center">{t("salesOrder.colTax")}</th>
+//                           <th className="p-2 border text-sm font-semibold w-36 text-right">{t("salesOrder.colSubtotal")}</th>
+//                           <th className="p-2 border w-12"></th>
+//                         </tr>
+//                       </thead>
+//                       <tbody>
+//                         {rows.map((r, idx) => (
+//                           <tr key={idx} className="hover:bg-slate-50">
+//                             <td className="p-1.5 border">
+//                               <select
+//                                 required
+//                                 value={r.product_sku}
+//                                 onChange={(e) => {
+//                                   const prod = products.find((p) => p.sku === e.target.value);
+//                                   updateRow(idx, {
+//                                     product_sku: e.target.value,
+//                                     price: prod ? prod.sell_price : 0,
+//                                   });
+//                                 }}
+//                                 className="w-full p-1.5 text-sm bg-white text-slate-800 outline-none"
+//                               >
+//                                 <option value="">{t("salesOrder.selectProduct")}</option>
+//                                 {products.map((p) => (
+//                                   <option key={p.sku} value={p.sku}>
+//                                     [{p.sku}] {p.name} ({t("salesOrder.stockLabel")} {p.stock})
+//                                   </option>
+//                                 ))}
+//                               </select>
+//                             </td>
+//                             <td className="p-1.5 border">
+//                               <input
+//                                 type="number"
+//                                 min={1}
+//                                 value={r.quantity}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, { quantity: Math.max(1, Number(e.target.value)) })
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-center font-bold outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1.5 border">
+//                               <input
+//                                 type="number"
+//                                 min={0}
+//                                 value={r.price}
+//                                 onChange={(e) => updateRow(idx, { price: Number(e.target.value) })}
+//                                 className="w-full p-1.5 text-sm text-right outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1.5 border text-center">
+//                               <select
+//                                 value={r.tax_rate}
+//                                 onChange={(e) => updateRow(idx, { tax_rate: Number(e.target.value) })}
+//                                 className="w-full p-1.5 text-xs font-bold text-emerald-600 text-center outline-none"
+//                               >
+//                                 <option value={0}>0%</option>
+//                                 <option value={11}>11%</option>
+//                                 <option value={12}>12%</option>
+//                               </select>
+//                             </td>
+//                             <td className="p-2 border text-right text-sm font-bold bg-slate-50 text-slate-800">
+//                               {formatRp(calcRowSub(r))}
+//                             </td>
+//                             <td className="p-1 border text-center bg-red-50">
+//                               {rows.length > 1 && (
+//                                 <button
+//                                   type="button"
+//                                   onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+//                                   className="text-red-500 hover:text-red-700"
+//                                 >
+//                                   <Trash2 className="w-4 h-4 mx-auto" />
+//                                 </button>
+//                               )}
+//                             </td>
+//                           </tr>
+//                         ))}
+//                       </tbody>
+//                     </table>
+//                   </div>
+
+//                   <div className="mt-4 text-right text-lg font-bold text-indigo-700 p-4 bg-indigo-50 rounded-lg border border-indigo-100">
+//                     {t("salesOrder.grandTotal")} {formatRp(grandTotal)}
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="p-5 border-t border-slate-200 bg-slate-50 flex justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowSoModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-200 rounded-lg"
+//                 >
+//                   {t("salesOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSaveSale(e, "quotation")}
+//                   className="bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 px-5 py-2.5 rounded-lg font-bold shadow-sm"
+//                 >
+//                   {t("salesOrder.saveDraft")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSaveSale(e, "so")}
+//                   className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm flex items-center gap-2"
+//                 >
+//                   <Check className="w-4 h-4" /> {t("salesOrder.saveSo")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/sales/SalesOrderPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   ShoppingBag,
   Download,
   Plus,
   Eye,
+  ArrowRightCircle,
   CheckCircle,
   XCircle,
-  ArrowRightCircle,
   Trash2,
   X,
   Check,
@@ -984,224 +1642,235 @@ import {
   FileText,
   CornerDownLeft,
 } from "lucide-react";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api, { extractApiError } from "../lib/api";
 
-type Contact = { id: number; name: string; type?: string; address?: string };
-type Product = { sku: string; name: string; sell_price: number; stock: number };
-type SaleItem = {
+type ProductOption = {
+  sku: string;
+  name: string;
+  unit?: string;
+  sell_price: number;
+  total_stock?: number;
+};
+
+type CustomerOption = {
   id: number;
+  name: string;
+};
+
+type SaleItemRow = {
+  id?: number;
   product_sku: string;
   quantity: number;
   price: number;
+  discount: number;
   tax_rate: number;
-  tax_amount: number;
-  sub_total: number;
-  product?: Product;
+  sub_total?: number;
+  product?: { name: string; unit?: string };
 };
-type Sale = {
+
+type SaleDoc = {
   id: number;
   date: string;
-  due_date: string;
-  reference_no: string;
-  status: string;
+  due_date?: string | null;
+  reference_no?: string | null;
   total: number;
-  total_tax: number;
-  notes: string;
-  contact?: Contact;
-  items?: SaleItem[];
-};
-type RowForm = {
-  product_sku: string;
-  quantity: number;
-  price: number;
-  tax_rate: number;
+  status: string;
+  contact?: { name: string };
+  items: SaleItemRow[];
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string | null) =>
+  s ? new Date(s).toLocaleDateString("id-ID") : "-";
+const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function SalesOrderPage() {
-  const { locale, t } = useLanguage();
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<SaleDoc[]>([]);
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [nextDocNumber, setNextDocNumber] = useState("");
-  const [customers, setCustomers] = useState<Contact[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const [detailSale, setDetailSale] = useState<Sale | null>(null);
-  const [showSoModal, setShowSoModal] = useState(false);
-
-  const today = new Date().toISOString().split("T")[0];
-  const [contactId, setContactId] = useState("");
-  const [date, setDate] = useState(today);
-  const [dueDate, setDueDate] = useState(today);
-  const [rows, setRows] = useState<RowForm[]>([
-    { product_sku: "", quantity: 1, price: 0, tax_rate: 12 },
-  ]);
   const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
-  const formatDate = (s: string) => {
-    const d = new Date(s);
-    return Number.isNaN(d.getTime())
-      ? s
-      : d.toLocaleDateString(locale === "id" ? "id-ID" : "en-GB");
-  };
+  // Modals
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [detailSale, setDetailSale] = useState<SaleDoc | null>(null);
 
-  const authHeaders = (): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
+  // Form State
+  const [contactId, setContactId] = useState("");
+  const [soDate, setSoDate] = useState(todayStr());
+  const [dueDays, setDueDays] = useState(0);
+  const [dueDate, setDueDate] = useState(todayStr());
+  const [items, setItems] = useState<SaleItemRow[]>([
+    { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+  ]);
 
-  const fetchAll = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [sRes, cRes, pRes] = await Promise.all([
-        fetch(`${API_BASE}/sales`, { headers: authHeaders() }),
-        fetch(`${API_BASE}/contacts`, { headers: authHeaders() }),
-        fetch(`${API_BASE}/products`, { headers: authHeaders() }),
-      ]);
-      const sJson = await sRes.json();
-      const cJson = await cRes.json();
-      const pJson = await pRes.json();
-
-      setSales(sJson.data || []);
-      setNextDocNumber(sJson.nextDocNumber || "");
-      const allContacts: Contact[] = cJson.data || [];
-      setCustomers(allContacts.filter((c) => !c.type || c.type === "Customer"));
-      setProducts(pJson.data || []);
+      const res = await api.get("/sales");
+      const d = res.data?.data;
+      setSales(d?.sales ?? []);
+      setCustomers(d?.customers ?? []);
+      setProducts(d?.products ?? []);
+      setNextDocNumber(d?.nextDocNumber ?? "");
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memuat data penjualan.") });
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    fetchData();
+  }, [fetchData]);
 
-  const updateRow = (idx: number, patch: Partial<RowForm>) => {
-    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-  };
-
-  const calcRowSub = (r: RowForm) => {
-    const dpp = r.quantity * r.price;
-    return dpp + dpp * (r.tax_rate / 100);
-  };
-
-  const grandTotal = rows.reduce((sum, r) => sum + calcRowSub(r), 0);
-
-  const handleSaveSale = async (e: FormEvent, action: "so" | "quotation") => {
-    e.preventDefault();
-    if (!contactId || rows.some((r) => !r.product_sku)) {
-      alert(t("salesOrder.errFillForm"));
-      return;
+  // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
+  const handleDateChange = (newDate: string) => {
+    setSoDate(newDate);
+    if (newDate) {
+      const d = new Date(newDate);
+      d.setDate(d.getDate() + dueDays);
+      setDueDate(d.toISOString().split("T")[0]);
     }
+  };
 
+  const handleDueDaysChange = (days: number) => {
+    const safeDays = Math.max(0, Number.isNaN(days) ? 0 : days);
+    setDueDays(safeDays);
+    if (soDate) {
+      const d = new Date(soDate);
+      d.setDate(d.getDate() + safeDays);
+      setDueDate(d.toISOString().split("T")[0]);
+    }
+  };
+
+  const handleDueDateChange = (newDue: string) => {
+    setDueDate(newDue);
+    if (soDate && newDue) {
+      const diff = Math.round(
+        (new Date(newDue).getTime() - new Date(soDate).getTime()) / (1000 * 60 * 60 * 24)
+      );
+      setDueDays(diff >= 0 ? diff : 0);
+    }
+  };
+
+  // Item Table Helpers
+  const addRow = () =>
+    setItems((prev) => [
+      ...prev,
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+    ]);
+
+  const removeRow = (idx: number) =>
+    setItems((prev) => prev.filter((_, i) => i !== idx));
+
+  const updateRow = (idx: number, field: keyof SaleItemRow, value: string | number) => {
+    setItems((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        if (field === "product_sku") {
+          const found = products.find((p) => p.sku === value);
+          return { ...row, product_sku: String(value), price: found ? Number(found.sell_price) : 0 };
+        }
+        return { ...row, [field]: Number(value) || 0 };
+      })
+    );
+  };
+
+  const calcRowSubtotal = (row: SaleItemRow) => {
+    const bruto = row.quantity * row.price;
+    const disc = Math.min(bruto, row.discount);
+    const dpp = bruto - disc;
+    return dpp + dpp * (row.tax_rate / 100);
+  };
+
+  const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
+
+  const handleSubmit = async (e: FormEvent, action: "so" | "quotation") => {
+    e.preventDefault();
     setSubmitting(true);
+    setFeedback(null);
     try {
-      const res = await fetch(`${API_BASE}/sales`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          date,
-          due_date: dueDate,
-          contact_id: Number(contactId),
-          action,
-          items: rows,
-        }),
+      const res = await api.post("/sales", {
+        contact_id: Number(contactId),
+        date: soDate,
+        due_date: dueDate,
+        action,
+        items,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || t("salesOrder.errSave"));
-      alert(json.message);
-      setShowSoModal(false);
+      setFeedback({ type: "success", msg: res.data?.message || "Berhasil disimpan!" });
+      setShowCreateModal(false);
       setContactId("");
-      setRows([{ product_sku: "", quantity: 1, price: 0, tax_rate: 12 }]);
-      await fetchAll();
+      setItems([{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]);
+      await fetchData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : t("salesOrder.errGeneral"));
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal menyimpan dokumen.") });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleAction = async (
-    id: number,
-    endpoint: "convert" | "approve" | "reject",
-    confirmMsg: string
-  ) => {
-    if (!window.confirm(confirmMsg)) return;
-    const res = await fetch(`${API_BASE}/sales/${id}/${endpoint}`, {
-      method: "POST",
-      headers: authHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      alert(json.error || t("salesOrder.errAction"));
-      return;
+  const handleQuickAction = async (endpoint: string, confirmText: string) => {
+    if (!window.confirm(confirmText)) return;
+    try {
+      const res = await api.post(endpoint);
+      setFeedback({ type: "success", msg: res.data?.message || "Aksi berhasil." });
+      await fetchData();
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal memproses aksi.") });
     }
-    alert(json.message);
-    await fetchAll();
   };
 
-  const handleExportEfaktur = () => {
-    const taxable = sales.filter((s) => s.status !== "Pesanan" && s.total_tax > 0);
-    const lines: string[] = [
-      "FK,KD_JENIS_TRANSAKSI,FG_PENGGANTI,NOMOR_FAKTUR,MASA_PAJAK,TAHUN_PAJAK,TANGGAL_FAKTUR,NPWP,NAMA,ALAMAT_LENGKAP,JUMLAH_DPP,JUMLAH_PPN,JUMLAH_PPNBM,ID_KETERANGAN_TAMBAHAN,FG_UANG_MUKA,UANG_MUKA_DPP,UANG_MUKA_PPN,UANG_MUKA_PPNBM,REFERENSI",
-      "OF,KODE_OBJEK,NAMA,HARGA_SATUAN,JUMLAH_BARANG,TOTAL_HARGA,DISKON,DPP,PPN,TARIF_PPNBM,PPNBM",
-    ];
-    taxable.forEach((s) => {
-      const d = new Date(s.date);
-      const dpp = s.total - s.total_tax;
-      lines.push(
-        `FK,01,0,${(s.reference_no || "").replace(/\//g, "")},${d.getMonth() + 1},${d.getFullYear()},${formatDate(s.date)},00.000.000.0-000.000,"${s.contact?.name || "-"}","${s.contact?.address || "-"}",${dpp},${s.total_tax},0,,0,0,0,0,${s.reference_no}`
-      );
-      (s.items || []).forEach((it) => {
-        if (it.tax_rate > 0) {
-          const dppItem = it.quantity * it.price;
-          lines.push(
-            `OF,${it.product_sku},"${it.product?.name || it.product_sku}",${it.price},${it.quantity},${dppItem},0,${dppItem},${it.tax_amount},0,0`
-          );
-        }
-      });
-    });
-
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `eFaktur_Keluaran_${today.replace(/-/g, "")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportEfaktur = async () => {
+    try {
+      const res = await api.get("/sales/efaktur", { responseType: "blob" });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `eFaktur_Keluaran_${todayStr()}.csv`;
+      a.click();
+    } catch (err) {
+      setFeedback({ type: "error", msg: extractApiError(err, "Gagal ekspor e-Faktur.") });
+    }
   };
 
   return (
     <div className="space-y-6 pb-10 text-slate-800">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <ShoppingBag className="text-indigo-600 w-7 h-7" /> {t("salesOrder.title")}
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <ShoppingBag className="text-indigo-600 w-7 h-7" /> Pesanan Penjualan (SO)
           </h1>
-          <p className="text-slate-500 mt-1">{t("salesOrder.subtitle")}</p>
+          <p className="text-slate-500 mt-1">Buat dokumen pesanan barang dari Pelanggan (Customer)</p>
         </div>
-
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
           <button
-            type="button"
             onClick={handleExportEfaktur}
-            className="w-full sm:w-auto bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+            className="w-full sm:w-auto bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 px-4 py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2"
           >
-            <Download className="w-4 h-4" /> {t("salesOrder.exportEfaktur")}
+            <Download className="w-4 h-4" /> Ekspor e-Faktur DJP
           </button>
           <button
-            type="button"
-            onClick={() => setShowSoModal(true)}
-            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+            onClick={() => setShowCreateModal(true)}
+            className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2"
           >
-            <Plus className="w-4 h-4" /> {t("salesOrder.createNew")}
+            <Plus className="w-4 h-4" /> Buat SO Baru
           </button>
         </div>
       </div>
@@ -1209,109 +1878,106 @@ export default function SalesOrderPage() {
       {/* TABEL SO */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[900px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
+          <table className="w-full text-left border-collapse min-w-[950px]">
+            <thead className="bg-slate-50 border-b border-slate-200 text-sm text-slate-600">
               <tr>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colDate")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colRefNo")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colCustomer")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("salesOrder.colDueDate")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("salesOrder.colTotal")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesOrder.colStatus")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("salesOrder.colAction")}</th>
+                <th className="p-4 font-semibold">Tanggal</th>
+                <th className="p-4 font-semibold">No. Referensi</th>
+                <th className="p-4 font-semibold">Pelanggan</th>
+                <th className="p-4 font-semibold">Produk</th>
+                <th className="p-4 font-semibold">Jatuh Tempo</th>
+                <th className="p-4 font-semibold text-right">Total Penjualan</th>
+                <th className="p-4 font-semibold text-center">Status</th>
+                <th className="p-4 font-semibold text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="p-10 text-center text-slate-500 animate-pulse">
-                    {t("salesOrder.loading")}
-                  </td>
-                </tr>
-              ) : sales.length > 0 ? (
+                <tr><td colSpan={8} className="p-10 text-center text-slate-500">Memuat data...</td></tr>
+              ) : sales.length === 0 ? (
+                <tr><td colSpan={8} className="p-10 text-center text-slate-500">Belum ada dokumen pesanan penjualan.</td></tr>
+              ) : (
                 sales.map((so) => (
                   <tr key={so.id} className="border-b border-slate-100 hover:bg-slate-50">
                     <td className="p-4 text-sm text-slate-700">{formatDate(so.date)}</td>
-                    <td className="p-4 text-sm font-bold text-slate-800">{so.reference_no || "-"}</td>
+                    <td className="p-4 text-sm font-bold">{so.reference_no || "-"}</td>
                     <td className="p-4 text-sm font-medium text-indigo-700">{so.contact?.name || "-"}</td>
+                    <td className="p-4 text-xs max-w-[240px]">
+                      {so.items.length === 1 ? (
+                        <div>
+                          <div className="font-semibold truncate">{so.items[0].product?.name || so.items[0].product_sku}</div>
+                          <span className="text-[11px] text-slate-500">
+                            {so.items[0].quantity.toLocaleString("id-ID")} {so.items[0].product?.unit || "Unit"}
+                          </span>
+                        </div>
+                      ) : so.items.length > 1 ? (
+                        <ul className="space-y-1">
+                          {so.items.map((item, i) => (
+                            <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                              <span className="truncate">• {item.product?.name || item.product_sku}</span>
+                              <span className="text-[10px] font-bold text-indigo-600 shrink-0">
+                                {item.quantity.toLocaleString("id-ID")} {item.product?.unit || ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : "-"}
+                    </td>
                     <td className="p-4 text-sm">
-                      <span className="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
-                        {so.due_date ? formatDate(so.due_date) : "-"}
-                      </span>
+                      {so.due_date ? (
+                        <span className="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
+                          {formatDate(so.due_date)}
+                        </span>
+                      ) : "-"}
                     </td>
-                    <td className="p-4 text-sm font-bold text-slate-800 text-right">
-                      {formatRp(so.total)}
-                    </td>
+                    <td className="p-4 text-sm font-bold text-right">{formatRp(so.total)}</td>
                     <td className="p-4 text-center">
-                      {so.status === "Penawaran" ? (
-                        <span className="px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                          <FileText className="w-3 h-3" /> {t("salesOrder.statusQuotation")}
-                        </span>
-                      ) : so.status === "Menunggu Persetujuan" ? (
-                        <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> {t("salesOrder.statusPending")}
-                        </span>
-                      ) : so.status === "Pesanan" ? (
-                        <span className="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                          <Check className="w-3 h-3" /> {t("salesOrder.statusApproved")}
-                        </span>
-                      ) : so.status === "Ditolak" ? (
-                        <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold line-through">
-                          {t("salesOrder.statusRejected")}
-                        </span>
-                      ) : so.status === "Diretur" ? (
-                        <span className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                          <CornerDownLeft className="w-3 h-3" /> {t("salesOrder.statusReturned")}
-                        </span>
-                      ) : (
-                        <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">
-                          {so.status}
-                        </span>
+                      {so.status === "Penawaran" && (
+                        <span className="px-3 py-1 bg-slate-100 text-slate-600 border rounded-full text-xs font-bold inline-flex items-center gap-1"><FileText className="w-3 h-3" /> Penawaran</span>
+                      )}
+                      {so.status === "Menunggu Persetujuan" && (
+                        <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold inline-flex items-center gap-1"><Clock className="w-3 h-3" /> Menunggu</span>
+                      )}
+                      {so.status === "Pesanan" && (
+                        <span className="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs font-bold inline-flex items-center gap-1"><Check className="w-3 h-3" /> Disetujui</span>
+                      )}
+                      {so.status === "Ditolak" && (
+                        <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold line-through">Ditolak</span>
+                      )}
+                      {so.status === "Diretur" && (
+                        <span className="px-3 py-1 bg-rose-100 text-rose-800 rounded-full text-xs font-bold inline-flex items-center gap-1"><CornerDownLeft className="w-3 h-3" /> Diretur</span>
+                      )}
+                      {!["Penawaran", "Menunggu Persetujuan", "Pesanan", "Ditolak", "Diretur"].includes(so.status) && (
+                        <span className="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">{so.status}</span>
                       )}
                     </td>
                     <td className="p-4 text-center">
-                      <div className="flex justify-center items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDetailSale(so)}
-                          title={t("salesOrder.viewDetail")}
-                          className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg border border-transparent hover:border-indigo-200"
-                        >
+                      <div className="flex justify-center items-center gap-1.5">
+                        <button onClick={() => setDetailSale(so)} className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg" title="Lihat Detail">
                           <Eye className="w-4 h-4" />
                         </button>
-
                         {so.status === "Penawaran" && (
                           <button
-                            type="button"
-                            onClick={() =>
-                              handleAction(so.id, "convert", t("salesOrder.confirmConvert"))
-                            }
-                            title={t("salesOrder.convertToSo")}
-                            className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg border border-transparent hover:border-indigo-200"
+                            onClick={() => handleQuickAction(`/sales/${so.id}/convert`, "Konversi Penawaran ini ke Pesanan Penjualan (SO)?")}
+                            className="text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg"
+                            title="Konversi ke SO"
                           >
                             <ArrowRightCircle className="w-4 h-4" />
                           </button>
                         )}
-
                         {so.status === "Menunggu Persetujuan" && (
                           <>
                             <button
-                              type="button"
-                              onClick={() =>
-                                handleAction(so.id, "approve", t("salesOrder.confirmApprove"))
-                              }
-                              title={t("salesOrder.approveSo")}
+                              onClick={() => handleQuickAction(`/sales/${so.id}/approve`, "Setujui SO ini?")}
                               className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg"
+                              title="Setujui SO"
                             >
                               <CheckCircle className="w-4 h-4" />
                             </button>
                             <button
-                              type="button"
-                              onClick={() =>
-                                handleAction(so.id, "reject", t("salesOrder.confirmReject"))
-                              }
-                              title={t("salesOrder.rejectSo")}
+                              onClick={() => handleQuickAction(`/sales/${so.id}/reject`, "Tolak SO ini secara permanen?")}
                               className="text-red-500 hover:bg-red-50 p-2 rounded-lg"
+                              title="Tolak SO"
                             >
                               <XCircle className="w-4 h-4" />
                             </button>
@@ -1321,12 +1987,6 @@ export default function SalesOrderPage() {
                     </td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td colSpan={7} className="p-10 text-center text-slate-500">
-                    {t("salesOrder.empty")}
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>
@@ -1335,286 +1995,176 @@ export default function SalesOrderPage() {
 
       {/* MODAL DETAIL */}
       {detailSale && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setDetailSale(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-indigo-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {t("salesOrder.detailTitle")} {detailSale.reference_no || `#${detailSale.id}`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDetailSale(null)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm" onClick={() => setDetailSale(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-indigo-600" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+              <h3 className="text-xl font-bold">Rincian Dokumen: {detailSale.reference_no || `#${detailSale.id}`}</h3>
+              <button onClick={() => setDetailSale(null)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
             </div>
-            <div className="p-6 overflow-y-auto">
+            <div className="p-6 max-h-[75vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div>
-                  <p className="text-xs text-slate-500 font-semibold mb-1">{t("salesOrder.customerLabel")}</p>
-                  <p className="font-bold text-slate-800 text-lg">{detailSale.contact?.name || "-"}</p>
+                  <p className="text-xs text-slate-500 font-semibold">Pelanggan</p>
+                  <p className="font-bold text-lg">{detailSale.contact?.name}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-slate-500 font-semibold mb-1">{t("salesOrder.orderDateLabel")}</p>
-                  <p className="font-bold text-slate-800 text-lg">{formatDate(detailSale.date)}</p>
+                  <p className="text-xs text-slate-500 font-semibold">Tanggal Pesanan</p>
+                  <p className="font-bold text-lg">{formatDate(detailSale.date)}</p>
                 </div>
               </div>
-              <div className="overflow-x-auto border border-slate-300 rounded-lg">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-100 text-slate-700">
-                    <tr>
-                      <th className="p-3 border-b text-sm font-semibold">{t("salesOrder.colProduct")}</th>
-                      <th className="p-3 border-b text-sm font-semibold text-center">{t("salesOrder.colQty")}</th>
-                      <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSellPrice")}</th>
-                      <th className="p-3 border-b text-sm font-semibold text-right">{t("salesOrder.colSubtotal")}</th>
+              <table className="w-full text-left border border-slate-200 rounded-lg overflow-hidden">
+                <thead className="bg-slate-100 text-sm">
+                  <tr>
+                    <th className="p-3">Produk</th>
+                    <th className="p-3 text-center">Qty</th>
+                    <th className="p-3 text-right">Harga Jual</th>
+                    <th className="p-3 text-right">Diskon</th>
+                    <th className="p-3 text-right">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailSale.items.map((item, idx) => (
+                    <tr key={idx} className="border-t text-sm">
+                      <td className="p-3 font-medium">{item.product?.name || item.product_sku}</td>
+                      <td className="p-3 text-center font-bold">{item.quantity.toLocaleString("id-ID")}</td>
+                      <td className="p-3 text-right">{formatRp(item.price)}</td>
+                      <td className="p-3 text-right text-rose-600">{item.discount > 0 ? `-${formatRp(item.discount)}` : "-"}</td>
+                      <td className="p-3 text-right font-bold">{formatRp(item.sub_total ?? calcRowSubtotal(item))}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {(detailSale.items || []).map((item) => (
-                      <tr key={item.id} className="border-b border-slate-100">
-                        <td className="p-3 text-sm font-medium text-slate-800">
-                          {item.product?.name || item.product_sku}
-                        </td>
-                        <td className="p-3 text-sm text-center font-bold text-slate-700">
-                          {item.quantity.toLocaleString("id-ID")}
-                        </td>
-                        <td className="p-3 text-sm text-right text-slate-600">{formatRp(item.price)}</td>
-                        <td className="p-3 text-sm text-right font-bold text-slate-800">
-                          {formatRp(item.sub_total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-slate-50">
-                      <th colSpan={3} className="p-3 text-right font-bold text-slate-600 uppercase">
-                        {t("salesOrder.grandTotalSales")}
-                      </th>
-                      <th className="p-3 text-right font-black text-indigo-700 text-lg">
-                        {formatRp(detailSale.total)}
-                      </th>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+                <tfoot className="bg-slate-50 border-t">
+                  <tr>
+                    <th colSpan={4} className="p-3 text-right uppercase text-slate-600">Grand Total</th>
+                    <th className="p-3 text-right font-black text-indigo-700 text-lg">{formatRp(detailSale.total)}</th>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
         </div>
       )}
 
       {/* MODAL BUAT SO BARU */}
-      {showSoModal && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setShowSoModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[95vh] border-t-4 border-indigo-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">{t("salesOrder.modalCreateTitle")}</h3>
-              <button
-                type="button"
-                onClick={() => setShowSoModal(false)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col overflow-hidden border-t-4 border-indigo-600">
+            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+              <h3 className="text-xl font-bold">Buat Pesanan Penjualan Baru</h3>
+              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-red-500"><X className="w-5 h-5" /></button>
             </div>
-
             <form className="flex flex-col flex-1 overflow-hidden">
-              <div className="p-6 overflow-y-auto flex-1 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+              <div className="p-6 overflow-y-auto space-y-6 flex-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 p-4 rounded-lg border">
                   <div className="lg:col-span-2">
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">
-                      {t("salesOrder.selectCustomer")}
-                    </label>
+                    <label className="block text-sm font-semibold mb-1">Pilih Pelanggan</label>
                     <select
                       required
                       value={contactId}
                       onChange={(e) => setContactId(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
+                      className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white"
                     >
-                      <option value="">{t("salesOrder.selectCustomerPlaceholder")}</option>
+                      <option value="" disabled>-- Pilih Customer --</option>
                       {customers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
+                        <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.soDate")}</label>
-                    <input
-                      type="date"
-                      required
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
-                    />
+                    <label className="block text-sm font-semibold mb-1">Tanggal SO</label>
+                    <input type="date" required value={soDate} onChange={(e) => handleDateChange(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white" />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.colDueDate")}</label>
-                    <input
-                      type="date"
-                      required
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white text-slate-800"
-                    />
+                    <label className="block text-sm font-semibold mb-1">Tempo (Hari)</label>
+                    <input type="number" min={0} value={dueDays} onChange={(e) => handleDueDaysChange(Number(e.target.value))} className="w-full border border-slate-300 rounded-lg p-2.5 text-sm font-bold text-center bg-white" />
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-700 mb-1">{t("salesOrder.colRefNo")}</label>
-                    <input
-                      type="text"
-                      value={nextDocNumber}
-                      disabled
-                      className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-slate-100 text-slate-500 font-bold text-center"
-                    />
+                    <label className="block text-sm font-semibold mb-1">Jatuh Tempo</label>
+                    <input type="date" required value={dueDate} onChange={(e) => handleDueDateChange(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold mb-1">No. Referensi</label>
+                    <input type="text" value={nextDocNumber} disabled className="w-full border rounded-lg p-2.5 text-sm bg-slate-100 text-slate-500 font-bold text-center" />
                   </div>
                 </div>
 
                 <div>
                   <div className="flex justify-between items-center mb-3">
-                    <h4 className="font-bold text-slate-800">{t("salesOrder.itemsTitle")}</h4>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRows((prev) => [
-                          ...prev,
-                          { product_sku: "", quantity: 1, price: 0, tax_rate: 12 },
-                        ])
-                      }
-                      className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> {t("salesOrder.addRow")}
+                    <h4 className="font-bold">Detail Pesanan Barang</h4>
+                    <button type="button" onClick={addRow} className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1">
+                      <Plus className="w-4 h-4" /> Tambah Baris
                     </button>
                   </div>
-
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse border border-slate-300 min-w-[700px]">
-                      <thead className="bg-slate-100 text-slate-700">
+                    <table className="w-full text-left border-collapse border border-slate-300 min-w-[750px]">
+                      <thead className="bg-slate-100 text-sm">
                         <tr>
-                          <th className="p-2 border text-sm font-semibold">{t("salesOrder.colProduct")}</th>
-                          <th className="p-2 border text-sm font-semibold w-24">{t("salesOrder.colQty")}</th>
-                          <th className="p-2 border text-sm font-semibold w-36">{t("salesOrder.colSellPrice")}</th>
-                          <th className="p-2 border text-sm font-semibold w-24 text-center">{t("salesOrder.colTax")}</th>
-                          <th className="p-2 border text-sm font-semibold w-36 text-right">{t("salesOrder.colSubtotal")}</th>
-                          <th className="p-2 border w-12"></th>
+                          <th className="p-2 border">Produk</th>
+                          <th className="p-2 border w-20">Qty</th>
+                          <th className="p-2 border w-32">Harga Jual</th>
+                          <th className="p-2 border w-28">Diskon (Rp)</th>
+                          <th className="p-2 border w-20 text-center">PPN</th>
+                          <th className="p-2 border w-32 text-right">Subtotal</th>
+                          <th className="p-2 border w-10"></th>
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((r, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50">
-                            <td className="p-1.5 border">
+                        {items.map((row, idx) => (
+                          <tr key={idx}>
+                            <td className="p-1 border">
                               <select
                                 required
-                                value={r.product_sku}
-                                onChange={(e) => {
-                                  const prod = products.find((p) => p.sku === e.target.value);
-                                  updateRow(idx, {
-                                    product_sku: e.target.value,
-                                    price: prod ? prod.sell_price : 0,
-                                  });
-                                }}
-                                className="w-full p-1.5 text-sm bg-white text-slate-800 outline-none"
+                                value={row.product_sku}
+                                onChange={(e) => updateRow(idx, "product_sku", e.target.value)}
+                                className="w-full p-1.5 text-sm bg-transparent"
                               >
-                                <option value="">{t("salesOrder.selectProduct")}</option>
+                                <option value="" disabled>Pilih Produk...</option>
                                 {products.map((p) => (
                                   <option key={p.sku} value={p.sku}>
-                                    [{p.sku}] {p.name} ({t("salesOrder.stockLabel")} {p.stock})
+                                    [{p.sku}] {p.name} (Stok: {p.total_stock ?? 0})
                                   </option>
                                 ))}
                               </select>
                             </td>
-                            <td className="p-1.5 border">
-                              <input
-                                type="number"
-                                min={1}
-                                value={r.quantity}
-                                onChange={(e) =>
-                                  updateRow(idx, { quantity: Math.max(1, Number(e.target.value)) })
-                                }
-                                className="w-full p-1.5 text-sm text-center font-bold outline-none"
-                              />
+                            <td className="p-1 border">
+                              <input type="number" min={1} value={row.quantity} onChange={(e) => updateRow(idx, "quantity", e.target.value)} className="w-full p-1.5 text-sm text-center font-bold" />
                             </td>
-                            <td className="p-1.5 border">
-                              <input
-                                type="number"
-                                min={0}
-                                value={r.price}
-                                onChange={(e) => updateRow(idx, { price: Number(e.target.value) })}
-                                className="w-full p-1.5 text-sm text-right outline-none"
-                              />
+                            <td className="p-1 border">
+                              <input type="number" min={0} value={row.price} onChange={(e) => updateRow(idx, "price", e.target.value)} className="w-full p-1.5 text-sm text-right" />
                             </td>
-                            <td className="p-1.5 border text-center">
-                              <select
-                                value={r.tax_rate}
-                                onChange={(e) => updateRow(idx, { tax_rate: Number(e.target.value) })}
-                                className="w-full p-1.5 text-xs font-bold text-emerald-600 text-center outline-none"
-                              >
+                            <td className="p-1 border">
+                              <input type="number" min={0} value={row.discount} onChange={(e) => updateRow(idx, "discount", e.target.value)} className="w-full p-1.5 text-sm text-right text-rose-600" />
+                            </td>
+                            <td className="p-1 border text-center">
+                              <select value={row.tax_rate} onChange={(e) => updateRow(idx, "tax_rate", e.target.value)} className="w-full p-1.5 text-xs font-bold text-emerald-600 text-center">
                                 <option value={0}>0%</option>
                                 <option value={11}>11%</option>
                                 <option value={12}>12%</option>
                               </select>
                             </td>
-                            <td className="p-2 border text-right text-sm font-bold bg-slate-50 text-slate-800">
-                              {formatRp(calcRowSub(r))}
-                            </td>
+                            <td className="p-2 border text-right text-sm font-bold bg-slate-50">{formatRp(calcRowSubtotal(row))}</td>
                             <td className="p-1 border text-center bg-red-50">
-                              {rows.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
-                                  className="text-red-500 hover:text-red-700"
-                                >
-                                  <Trash2 className="w-4 h-4 mx-auto" />
-                                </button>
-                              )}
+                              <button type="button" onClick={() => removeRow(idx)} disabled={items.length === 1} className="text-red-500 disabled:opacity-30">
+                                <Trash2 className="w-4 h-4 mx-auto" />
+                              </button>
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-
                   <div className="mt-4 text-right text-lg font-bold text-indigo-700 p-4 bg-indigo-50 rounded-lg border border-indigo-100">
-                    {t("salesOrder.grandTotal")} {formatRp(grandTotal)}
+                    GRAND TOTAL: {formatRp(grandTotal)}
                   </div>
                 </div>
               </div>
-
-              <div className="p-5 border-t border-slate-200 bg-slate-50 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowSoModal(false)}
-                  className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-200 rounded-lg"
-                >
-                  {t("salesOrder.cancel")}
+              <div className="p-5 border-t bg-slate-50 flex justify-end gap-3">
+                <button type="button" onClick={() => setShowCreateModal(false)} className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-200 rounded-lg">Batal</button>
+                <button type="button" disabled={submitting} onClick={(e) => handleSubmit(e, "quotation")} className="bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 px-5 py-2.5 rounded-lg font-bold">
+                  Simpan Draf Penawaran
                 </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={(e) => handleSaveSale(e, "quotation")}
-                  className="bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 px-5 py-2.5 rounded-lg font-bold shadow-sm"
-                >
-                  {t("salesOrder.saveDraft")}
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={(e) => handleSaveSale(e, "so")}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm flex items-center gap-2"
-                >
-                  <Check className="w-4 h-4" /> {t("salesOrder.saveSo")}
+                <button type="button" disabled={submitting} onClick={(e) => handleSubmit(e, "so")} className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2">
+                  <Check className="w-4 h-4" /> Simpan Pesanan (SO)
                 </button>
               </div>
             </form>
