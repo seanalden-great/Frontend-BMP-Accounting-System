@@ -393,7 +393,7 @@ import WarehousesPage from "./pages/WarehousesPage";
 import StockInPage from "./pages/StockInPage";
 import StockOutPage from "./pages/StockOutPage";
 import InventoryPage from "./pages/InventoryPage";
-import InventoryReportPage from "./pages/InventoryPage";
+import InventoryReportPage from "./pages/InventoryReportPage";
 
 // Pembelian (Purchase)
 import PurchaseOverviewPage from "./pages/PurchaseOverviewPage";
