@@ -1,0 +1,523 @@
+// src/pages/inventory/StockInPage.tsx
+import { useEffect, useState, useCallback, type FormEvent } from "react";
+import {
+  ArrowDownCircle,
+  PlusCircle,
+  FileText,
+  X,
+  Save,
+} from "lucide-react";
+import api, { extractApiError } from "../lib/api";
+
+type ProductOpt = { sku: string; name: string; unit?: string };
+type WarehouseOpt = { id: number; code?: string; name: string };
+type SupplierOpt = { id: number; name: string };
+
+type StockInRow = {
+  id: number;
+  date: string;
+  product_sku: string;
+  quantity: number;
+  total_value: number;
+  reason?: string;
+  status?: string;
+  evidence_photo_url?: string | null;
+  warehouse?: { name: string };
+  product?: { name: string; unit?: string };
+};
+
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+const formatDate = (s?: string) =>
+  s ? new Date(s).toLocaleDateString("id-ID") : "-";
+const todayStr = () => new Date().toISOString().split("T")[0];
+
+export default function StockInPage() {
+  const [stockIns, setStockIns] = useState<StockInRow[]>([]);
+  const [products, setProducts] = useState<ProductOpt[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseOpt[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierOpt[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
+
+  // Modal Form
+  const [showModal, setShowModal] = useState(false);
+  const [date, setDate] = useState(todayStr());
+  const [contactId, setContactId] = useState("");
+  const [warehouseId, setWarehouseId] = useState("");
+  const [productSku, setProductSku] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [price, setPrice] = useState(0);
+  const [taxMode, setTaxMode] = useState<"include" | "exclude">("include");
+  const [suratJalan, setSuratJalan] = useState<File | null>(null);
+  const [notes, setNotes] = useState("");
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.get("/inventory/stock-in");
+      const d = res.data?.data;
+      setStockIns(d?.stockIns ?? []);
+      setProducts(d?.products ?? []);
+      setWarehouses(d?.warehouses ?? []);
+      setSuppliers(d?.suppliers ?? []);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data barang masuk."),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const openModal = () => {
+    setDate(todayStr());
+    setContactId("");
+    setWarehouseId("");
+    setProductSku("");
+    setQuantity(1);
+    setPrice(0);
+    setTaxMode("include");
+    setSuratJalan(null);
+    setNotes("");
+    setShowModal(true);
+  };
+
+  // Preview Pajak PPN 11%
+  const preview = (() => {
+    if (taxMode === "include") {
+      const total = price * quantity;
+      const dpp = (price / 1.11) * quantity;
+      return { dpp, ppn: total - dpp, total };
+    }
+    const dpp = price * quantity;
+    const ppn = dpp * 0.11;
+    return { dpp, ppn, total: dpp + ppn };
+  })();
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!suratJalan) {
+      setFeedback({ type: "error", msg: "File Surat Jalan wajib diunggah." });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const fd = new FormData();
+      fd.append("date", date);
+      fd.append("contact_id", contactId);
+      fd.append("warehouse_id", warehouseId);
+      fd.append("product_sku", productSku);
+      fd.append("quantity", String(quantity));
+      fd.append("price", String(price));
+      fd.append("tax_mode", taxMode);
+      fd.append("surat_jalan", suratJalan);
+      if (notes.trim()) fd.append("notes", notes.trim());
+
+      const res = await api.post("/inventory/stock-in", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Barang masuk berhasil dicatat.",
+      });
+      setShowModal(false);
+      await fetchData();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan transaksi barang masuk."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* HEADER */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <ArrowDownCircle className="text-emerald-600 dark:text-emerald-400 w-7 h-7" />{" "}
+            Barang Masuk
+          </h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Catat penerimaan barang dari Supplier / PG lengkap dengan kalkulasi
+            DPP/PPN dan Surat Jalan
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openModal}
+          className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm"
+        >
+          <PlusCircle className="w-4 h-4" /> Tambah Barang Masuk
+        </button>
+      </div>
+
+      {/* TABEL RIWAYAT BARANG MASUK */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[1000px]">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+              <tr>
+                <th className="p-4 w-28 font-semibold">Tanggal</th>
+                <th className="p-4 font-semibold">Gudang Tujuan</th>
+                <th className="p-4 font-semibold">Produk</th>
+                <th className="p-4 text-center w-32 font-semibold">
+                  Qty Masuk
+                </th>
+                <th className="p-4 text-right w-40 font-semibold">
+                  Total Nilai
+                </th>
+                <th className="p-4 font-semibold">Keterangan / Pajak</th>
+                <th className="p-4 text-center w-36 font-semibold">
+                  Surat Jalan &amp; Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr
+                    key={i}
+                    className="border-b dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-20 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mx-auto" />
+                    </td>
+                  </tr>
+                ))
+              ) : stockIns.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-8 text-center text-slate-500 dark:text-slate-400"
+                  >
+                    Belum ada riwayat barang masuk.
+                  </td>
+                </tr>
+              ) : (
+                stockIns.map((adj) => (
+                  <tr
+                    key={adj.id}
+                    className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                  >
+                    <td className="p-4 text-sm font-mono text-slate-500 dark:text-slate-400">
+                      {formatDate(adj.date)}
+                    </td>
+                    <td className="p-4 text-sm font-bold text-indigo-700 dark:text-indigo-400">
+                      {adj.warehouse?.name || "-"}
+                    </td>
+                    <td className="p-4 text-sm font-bold text-slate-700 dark:text-slate-200">
+                      [{adj.product_sku}] {adj.product?.name || "-"}
+                    </td>
+                    <td className="p-4 text-center">
+                      <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded text-xs font-bold">
+                        +{adj.quantity.toLocaleString("id-ID")}{" "}
+                        {adj.product?.unit || ""}
+                      </span>
+                    </td>
+                    <td className="p-4 text-sm font-bold text-right">
+                      {formatRp(adj.total_value)}
+                    </td>
+                    <td className="p-4 text-sm text-slate-500 dark:text-slate-400 italic">
+                      {adj.reason || "-"}
+                    </td>
+                    <td className="p-4 text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        {adj.evidence_photo_url && (
+                          <a
+                            href={adj.evidence_photo_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg"
+                            title="Lihat Surat Jalan"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </a>
+                        )}
+                        <span className="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-[11px] font-bold">
+                          {adj.status || "Approved"}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL FORM BARANG MASUK */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-emerald-600">
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-emerald-50 dark:bg-emerald-900/20">
+              <h3 className="text-xl font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-2">
+                <ArrowDownCircle className="w-5 h-5" /> Catat Barang Masuk
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmit}
+              className="p-6 space-y-4 overflow-y-auto"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Tanggal Masuk
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Supplier / Nama PG
+                  </label>
+                  <select
+                    required
+                    value={contactId}
+                    onChange={(e) => setContactId(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Supplier / PG --
+                    </option>
+                    {suppliers.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Gudang Tujuan
+                  </label>
+                  <select
+                    required
+                    value={warehouseId}
+                    onChange={(e) => setWarehouseId(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Gudang Tujuan --
+                    </option>
+                    {warehouses.map((wh) => (
+                      <option key={wh.id} value={wh.id}>
+                        {wh.code ? `[${wh.code}] ` : ""}
+                        {wh.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Pilih Barang
+                  </label>
+                  <select
+                    required
+                    value={productSku}
+                    onChange={(e) => setProductSku(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+                  >
+                    <option value="" disabled>
+                      -- Pilih Produk --
+                    </option>
+                    {products.map((p) => (
+                      <option key={p.sku} value={p.sku}>
+                        [{p.sku}] {p.name} ({p.unit || "Unit"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Qty Masuk
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={quantity}
+                    onChange={(e) => setQuantity(Number(e.target.value) || 1)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-bold text-center"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Harga Beli / Unit (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={price || ""}
+                    onChange={(e) => setPrice(Number(e.target.value) || 0)}
+                    placeholder="0"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-bold text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
+                    Tipe Pajak (PPN 11%)
+                  </label>
+                  <select
+                    value={taxMode}
+                    onChange={(e) =>
+                      setTaxMode(e.target.value as "include" | "exclude")
+                    }
+                    className="w-full border border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-900/20 rounded-lg p-2.5 font-bold"
+                  >
+                    <option value="include">Include PPN</option>
+                    <option value="exclude">Exclude PPN</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* PREVIEW DPP & PPN */}
+              <div className="grid grid-cols-3 gap-3 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 text-center">
+                <div>
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Total DPP
+                  </p>
+                  <p className="text-sm font-black mt-0.5">
+                    {formatRp(preview.dpp)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Total PPN (11%)
+                  </p>
+                  <p className="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5">
+                    {formatRp(preview.ppn)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Grand Total
+                  </p>
+                  <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    {formatRp(preview.total)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-1">
+                  Upload Surat Jalan (JPG / PNG / PDF, Max 2MB)
+                </label>
+                <input
+                  type="file"
+                  required
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  onChange={(e) => setSuratJalan(e.target.files?.[0] ?? null)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-1">
+                  Catatan / No. Surat Jalan (Opsional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Cth: SJ-001/PG-Krebet, driver Ahmad..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md"
+                >
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting ? "Menyimpan..." : "Simpan Barang Masuk"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

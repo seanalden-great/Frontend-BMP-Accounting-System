@@ -445,444 +445,824 @@
 // }
 
 // src/pages/WarehousesPage.tsx
-import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Database, Plus, Edit, Trash2, X, Save } from "lucide-react";
-import Swal from "sweetalert2";
-import { useAuth } from "../../contexts/AuthContext";
-import { useLanguage } from "../../contexts/LanguageContext";
+// import { useState, useEffect, useCallback, type FormEvent } from "react";
+// import { Database, Plus, Edit, Trash2, X, Save } from "lucide-react";
+// import Swal from "sweetalert2";
+// import { useAuth } from "../../contexts/AuthContext";
+// import { useLanguage } from "../../contexts/LanguageContext";
 
-type Warehouse = {
+// type Warehouse = {
+//   id: number;
+//   code: string;
+//   name: string;
+//   location: string;
+// };
+
+// type AuthWithPermissions = {
+//   canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+// const escapeHtml = (str: string): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// export default function WarehousesPage() {
+//   const { t } = useLanguage();
+//   const auth = useAuth() as AuthWithPermissions;
+//   const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
+//     typeof auth?.canAction === "function"
+//       ? auth.canAction(action, moduleName)
+//       : true;
+
+//   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+//   const [loading, setLoading] = useState(true);
+
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [code, setCode] = useState("");
+//   const [name, setName] = useState("");
+//   const [location, setLocation] = useState("");
+//   const [saving, setSaving] = useState(false);
+
+//   const authHeaders = useCallback((): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   }, []);
+
+//   const fetchWarehouses = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await fetch(`${API_BASE}/warehouses`, {
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal mengambil data gudang.");
+//       }
+//       setWarehouses(json.data || []);
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text: err instanceof Error ? err.message : "Gagal memuat data gudang.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, [authHeaders, t]);
+
+//   useEffect(() => {
+//     fetchWarehouses();
+//   }, [fetchWarehouses]);
+
+//   const openModal = (mode: "create" | "edit", wh?: Warehouse) => {
+//     if (mode === "edit" && wh) {
+//       setModalMode("edit");
+//       setEditingId(wh.id);
+//       setCode(wh.code);
+//       setName(wh.name);
+//       setLocation(wh.location || "");
+//     } else {
+//       setModalMode("create");
+//       setEditingId(null);
+//       setCode("");
+//       setName("");
+//       setLocation("");
+//     }
+//   };
+
+//   const handleSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSaving(true);
+
+//     Swal.fire({
+//       title: t("product.swalSavingTitle"),
+//       text: t("warehouse.swalSavingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const isEdit = modalMode === "edit" && editingId !== null;
+//       const url = isEdit
+//         ? `${API_BASE}/warehouses/${editingId}`
+//         : `${API_BASE}/warehouses`;
+
+//       const res = await fetch(url, {
+//         method: isEdit ? "PUT" : "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({
+//           code: code.trim().toUpperCase(),
+//           name: name.trim(),
+//           location: location.trim(),
+//         }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menyimpan data gudang.");
+//       }
+
+//       setModalMode(null);
+//       await fetchWarehouses();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text: json.message || "Data gudang berhasil disimpan.",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text: err instanceof Error ? err.message : "Terjadi kesalahan.",
+//         timer: 5000,
+//         timerProgressBar: true,
+//         showConfirmButton: true,
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setSaving(false);
+//     }
+//   };
+
+//   const handleDelete = async (wh: Warehouse) => {
+//     if (wh.id === 1) return;
+
+//     const result = await Swal.fire({
+//       title: t("warehouse.swalDeleteTitle"),
+//       html: `${escapeHtml(
+//         t("warehouse.swalDeleteBody", { name: wh.name })
+//       )}<br><br><span class="text-sm text-red-500 font-medium">${escapeHtml(
+//         t("warehouse.swalDeleteWarn")
+//       )}</span>`,
+//       icon: "warning",
+//       showCancelButton: true,
+//       confirmButtonColor: "#ef4444",
+//       cancelButtonColor: "#64748b",
+//       confirmButtonText: t("expense.swalDeleteConfirm"),
+//       cancelButtonText: t("expense.cancel"),
+//       reverseButtons: true,
+//     });
+
+//     if (!result.isConfirmed) return;
+
+//     Swal.fire({
+//       title: t("warehouse.swalDeletingTitle"),
+//       text: t("expense.swalDeletingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const res = await fetch(`${API_BASE}/warehouses/${wh.id}`, {
+//         method: "DELETE",
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menghapus gudang.");
+//       }
+
+//       await fetchWarehouses();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text: json.message || "Gudang berhasil dihapus.",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text: err instanceof Error ? err.message : "Gagal menghapus gudang.",
+//         timer: 5000,
+//         timerProgressBar: true,
+//         showConfirmButton: true,
+//         confirmButtonColor: "#ef4444",
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 relative text-slate-800">
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <Database className="w-7 h-7 text-indigo-600" />{" "}
+//             {t("warehouse.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("warehouse.subtitle")}</p>
+//         </div>
+
+//         {canAction("C", "Inventori") && (
+//           <button
+//             type="button"
+//             onClick={() => openModal("create")}
+//             className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors shadow-sm flex items-center gap-2"
+//           >
+//             <Plus className="w-4 h-4" /> {t("warehouse.addBtn")}
+//           </button>
+//         )}
+//       </div>
+
+//       {/* TABEL GUDANG */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[700px]">
+//             <thead className="bg-slate-50 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 w-16 text-center">
+//                   {t("warehouse.colNo")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 w-32">
+//                   {t("warehouse.colCode")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">
+//                   {t("warehouse.colName")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 w-64">
+//                   {t("warehouse.colLocation")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center w-28">
+//                   {t("warehouse.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td
+//                     colSpan={5}
+//                     className="p-8 text-center text-slate-500 animate-pulse"
+//                   >
+//                     {t("warehouse.loading")}
+//                   </td>
+//                 </tr>
+//               ) : warehouses.length > 0 ? (
+//                 warehouses.map((wh, index) => (
+//                   <tr
+//                     key={wh.id}
+//                     className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-center font-medium text-slate-500">
+//                       {index + 1}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-indigo-600 font-mono">
+//                       {wh.code}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800">
+//                       {wh.name}
+//                       {wh.id === 1 && (
+//                         <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
+//                           {t("warehouse.defaultBadge")}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td
+//                       className="p-4 text-sm text-slate-600 truncate max-w-xs"
+//                       title={wh.location || ""}
+//                     >
+//                       {wh.location || "-"}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-2">
+//                         {canAction("U", "Inventori") && (
+//                           <button
+//                             type="button"
+//                             onClick={() => openModal("edit", wh)}
+//                             title={t("warehouse.editTitle")}
+//                             className="text-blue-500 hover:bg-blue-100 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-blue-200"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                         )}
+
+//                         {canAction("D", "Inventori") &&
+//                           (wh.id !== 1 ? (
+//                             <button
+//                               type="button"
+//                               onClick={() => handleDelete(wh)}
+//                               title={t("warehouse.deleteTitle")}
+//                               className="text-red-500 hover:bg-red-100 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-red-200"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           ) : (
+//                             <button
+//                               type="button"
+//                               disabled
+//                               title={t("warehouse.cantDeleteDefault")}
+//                               className="text-slate-300 p-2 cursor-not-allowed"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           ))}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={5} className="p-8 text-center text-slate-500">
+//                     {t("warehouse.empty")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL FORM TAMBAH / EDIT GUDANG */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setModalMode(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-lg font-bold text-slate-800">
+//                 {modalMode === "edit"
+//                   ? t("warehouse.modalEditTitle")
+//                   : t("warehouse.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setModalMode(null)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSubmit} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("warehouse.colCode")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   maxLength={50}
+//                   value={code}
+//                   onChange={(e) => setCode(e.target.value)}
+//                   placeholder={t("warehouse.codePlaceholder")}
+//                   className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono uppercase bg-slate-50 text-slate-800"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("warehouse.colName")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   maxLength={100}
+//                   value={name}
+//                   onChange={(e) => setName(e.target.value)}
+//                   placeholder={t("warehouse.namePlaceholder")}
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("warehouse.locationLabel")}
+//                 </label>
+//                 <textarea
+//                   rows={3}
+//                   value={location}
+//                   onChange={(e) => setLocation(e.target.value)}
+//                   placeholder={t("warehouse.locationPlaceholder")}
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={() => setModalMode(null)}
+//                   className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg text-sm transition-colors"
+//                 >
+//                   {t("expense.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={saving}
+//                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {saving ? t("expense.saving") : t("warehouse.saveBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/inventory/WarehousesPage.tsx
+import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { Database, Plus, Edit, Trash2, X, Save } from "lucide-react";
+import api, { extractApiError } from "../lib/api";
+
+type WarehouseRow = {
   id: number;
   code: string;
   name: string;
-  location: string;
+  location?: string | null;
+  pic_name?: string | null;
 };
-
-type AuthWithPermissions = {
-  canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
-};
-
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-
-const escapeHtml = (str: string): string =>
-  String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 
 export default function WarehousesPage() {
-  const { t } = useLanguage();
-  const auth = useAuth() as AuthWithPermissions;
-  const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
-    typeof auth?.canAction === "function"
-      ? auth.canAction(action, moduleName)
-      : true;
-
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
-  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+  // Modal Create / Edit
+  const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const authHeaders = useCallback((): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  }, []);
+  const [picName, setPicName] = useState("");
 
   const fetchWarehouses = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/warehouses`, {
-        headers: authHeaders(),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal mengambil data gudang.");
-      }
-      setWarehouses(json.data || []);
+      const res = await api.get("/warehouses");
+      setWarehouses(res.data?.data ?? []);
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text: err instanceof Error ? err.message : "Gagal memuat data gudang.",
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data gudang."),
       });
     } finally {
       setLoading(false);
     }
-  }, [authHeaders, t]);
+  }, []);
 
   useEffect(() => {
     fetchWarehouses();
   }, [fetchWarehouses]);
 
-  const openModal = (mode: "create" | "edit", wh?: Warehouse) => {
-    if (mode === "edit" && wh) {
-      setModalMode("edit");
-      setEditingId(wh.id);
-      setCode(wh.code);
-      setName(wh.name);
-      setLocation(wh.location || "");
-    } else {
-      setModalMode("create");
-      setEditingId(null);
-      setCode("");
-      setName("");
-      setLocation("");
-    }
+  const openCreateModal = () => {
+    setEditingId(null);
+    setCode("");
+    setName("");
+    setLocation("");
+    setPicName("");
+    setShowModal(true);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
+  const openEditModal = (wh: WarehouseRow) => {
+    setEditingId(wh.id);
+    setCode(wh.code);
+    setName(wh.name);
+    setLocation(wh.location || "");
+    setPicName(wh.pic_name || "");
+    setShowModal(true);
+  };
 
-    Swal.fire({
-      title: t("product.swalSavingTitle"),
-      text: t("warehouse.swalSavingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload = {
+      code: code.trim().toUpperCase(),
+      name: name.trim(),
+      location: location.trim() || null,
+      pic_name: picName.trim() || null,
+    };
 
     try {
-      const isEdit = modalMode === "edit" && editingId !== null;
-      const url = isEdit
-        ? `${API_BASE}/warehouses/${editingId}`
-        : `${API_BASE}/warehouses`;
+      const res = editingId
+        ? await api.put(`/warehouses/${editingId}`, payload)
+        : await api.post("/warehouses", payload);
 
-      const res = await fetch(url, {
-        method: isEdit ? "PUT" : "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          code: code.trim().toUpperCase(),
-          name: name.trim(),
-          location: location.trim(),
-        }),
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Data gudang berhasil disimpan.",
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menyimpan data gudang.");
-      }
-
-      setModalMode(null);
+      setShowModal(false);
       await fetchWarehouses();
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text: json.message || "Data gudang berhasil disimpan.",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text: err instanceof Error ? err.message : "Terjadi kesalahan.",
-        timer: 5000,
-        timerProgressBar: true,
-        showConfirmButton: true,
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan data gudang."),
       });
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
-  const handleDelete = async (wh: Warehouse) => {
+  const handleDelete = async (wh: WarehouseRow) => {
     if (wh.id === 1) return;
+    if (
+      !window.confirm(
+        `Anda yakin ingin menghapus gudang "${wh.name}" secara permanen? Pastikan tidak ada sisa stok di gudang ini.`
+      )
+    )
+      return;
 
-    const result = await Swal.fire({
-      title: t("warehouse.swalDeleteTitle"),
-      html: `${escapeHtml(
-        t("warehouse.swalDeleteBody", { name: wh.name })
-      )}<br><br><span class="text-sm text-red-500 font-medium">${escapeHtml(
-        t("warehouse.swalDeleteWarn")
-      )}</span>`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: t("expense.swalDeleteConfirm"),
-      cancelButtonText: t("expense.cancel"),
-      reverseButtons: true,
-    });
-
-    if (!result.isConfirmed) return;
-
-    Swal.fire({
-      title: t("warehouse.swalDeletingTitle"),
-      text: t("expense.swalDeletingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
-
+    setFeedback(null);
     try {
-      const res = await fetch(`${API_BASE}/warehouses/${wh.id}`, {
-        method: "DELETE",
-        headers: authHeaders(),
+      const res = await api.delete(`/warehouses/${wh.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Gudang berhasil dihapus.",
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menghapus gudang.");
-      }
-
       await fetchWarehouses();
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text: json.message || "Gudang berhasil dihapus.",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text: err instanceof Error ? err.message : "Gagal menghapus gudang.",
-        timer: 5000,
-        timerProgressBar: true,
-        showConfirmButton: true,
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menghapus gudang."),
       });
     }
   };
 
   return (
-    <div className="space-y-6 pb-10 relative text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <Database className="w-7 h-7 text-indigo-600" />{" "}
-            {t("warehouse.title")}
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+            <Database className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />{" "}
+            Master Data Gudang
           </h1>
-          <p className="text-slate-500 mt-1">{t("warehouse.subtitle")}</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">
+            Kelola lokasi gudang dan cabang penyimpanan barang
+          </p>
         </div>
 
-        {canAction("C", "Inventori") && (
-          <button
-            type="button"
-            onClick={() => openModal("create")}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors shadow-sm flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" /> {t("warehouse.addBtn")}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm"
+        >
+          <Plus className="w-4 h-4" /> Tambah Gudang
+        </button>
       </div>
 
       {/* TABEL GUDANG */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[700px]">
-            <thead className="bg-slate-50 border-b border-slate-200">
+          <table className="w-full text-left border-collapse min-w-[750px]">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="p-4 text-sm font-semibold text-slate-600 w-16 text-center">
-                  {t("warehouse.colNo")}
+                <th className="p-4 w-16 text-center font-semibold">No</th>
+                <th className="p-4 w-32 font-semibold">Kode Gudang</th>
+                <th className="p-4 font-semibold">Nama Gudang / Cabang</th>
+                <th className="p-4 w-64 font-semibold">
+                  Lokasi / Alamat Lengkap
                 </th>
-                <th className="p-4 text-sm font-semibold text-slate-600 w-32">
-                  {t("warehouse.colCode")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600">
-                  {t("warehouse.colName")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600 w-64">
-                  {t("warehouse.colLocation")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center w-28">
-                  {t("warehouse.colAction")}
-                </th>
+                <th className="p-4 w-56 font-semibold">Penanggung Jawab</th>
+                <th className="p-4 text-center w-28 font-semibold">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-6 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+                    </td>
+                  </tr>
+                ))
+              ) : warehouses.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
-                    className="p-8 text-center text-slate-500 animate-pulse"
+                    colSpan={6}
+                    className="p-8 text-center text-slate-500 dark:text-slate-400"
                   >
-                    {t("warehouse.loading")}
+                    Belum ada data gudang tercatat.
                   </td>
                 </tr>
-              ) : warehouses.length > 0 ? (
+              ) : (
                 warehouses.map((wh, index) => (
                   <tr
                     key={wh.id}
-                    className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+                    className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                   >
-                    <td className="p-4 text-sm text-center font-medium text-slate-500">
+                    <td className="p-4 text-sm text-center font-medium text-slate-500 dark:text-slate-400">
                       {index + 1}
                     </td>
-                    <td className="p-4 text-sm font-bold text-indigo-600 font-mono">
+                    <td className="p-4 text-sm font-bold font-mono text-indigo-600 dark:text-indigo-400">
                       {wh.code}
                     </td>
-                    <td className="p-4 text-sm font-bold text-slate-800">
+                    <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
                       {wh.name}
                       {wh.id === 1 && (
-                        <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                          {t("warehouse.defaultBadge")}
+                        <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-400">
+                          BAWAAN
                         </span>
                       )}
                     </td>
                     <td
-                      className="p-4 text-sm text-slate-600 truncate max-w-xs"
+                      className="p-4 text-sm text-slate-600 dark:text-slate-400 truncate max-w-xs"
                       title={wh.location || ""}
                     >
                       {wh.location || "-"}
                     </td>
+                    <td className="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
+                      {wh.pic_name || "-"}
+                    </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2">
-                        {canAction("U", "Inventori") && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(wh)}
+                          className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          title="Edit Data Gudang"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        {wh.id !== 1 ? (
                           <button
                             type="button"
-                            onClick={() => openModal("edit", wh)}
-                            title={t("warehouse.editTitle")}
-                            className="text-blue-500 hover:bg-blue-100 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-blue-200"
+                            onClick={() => handleDelete(wh)}
+                            className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+                            title="Hapus Gudang"
                           >
-                            <Edit className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            className="text-slate-300 dark:text-slate-600 p-2 cursor-not-allowed"
+                            title="Gudang Bawaan tidak dapat dihapus"
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
-
-                        {canAction("D", "Inventori") &&
-                          (wh.id !== 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(wh)}
-                              title={t("warehouse.deleteTitle")}
-                              className="text-red-500 hover:bg-red-100 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-red-200"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled
-                              title={t("warehouse.cantDeleteDefault")}
-                              className="text-slate-300 p-2 cursor-not-allowed"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          ))}
                       </div>
                     </td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-500">
-                    {t("warehouse.empty")}
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* MODAL FORM TAMBAH / EDIT GUDANG */}
-      {modalMode && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
-          onClick={() => setModalMode(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-lg font-bold text-slate-800">
-                {modalMode === "edit"
-                  ? t("warehouse.modalEditTitle")
-                  : t("warehouse.modalCreateTitle")}
+      {/* MODAL TAMBAH / EDIT GUDANG */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600">
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+                {editingId ? "Edit Data Gudang" : "Tambah Gudang Baru"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleSave} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("warehouse.colCode")}
+                <label className="block text-sm font-semibold mb-1">
+                  Kode Gudang
                 </label>
                 <input
                   type="text"
                   required
-                  maxLength={50}
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder={t("warehouse.codePlaceholder")}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono uppercase bg-slate-50 text-slate-800"
+                  placeholder="Misal: WH-002"
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-700"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("warehouse.colName")}
+                <label className="block text-sm font-semibold mb-1">
+                  Nama Gudang / Cabang
                 </label>
                 <input
                   type="text"
                   required
-                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={t("warehouse.namePlaceholder")}
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium"
+                  placeholder="Misal: Gudang Transit Jakarta"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("warehouse.locationLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Alamat Lokasi (Opsional)
                 </label>
                 <textarea
                   rows={3}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder={t("warehouse.locationPlaceholder")}
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"
+                  placeholder="Alamat lengkap gudang..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm resize-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <div>
+                <label className="block text-sm font-semibold mb-1">
+                  Penanggung Jawab (PIC)
+                </label>
+                <input
+                  type="text"
+                  value={picName}
+                  onChange={(e) => setPicName(e.target.value)}
+                  placeholder="Nama Kepala Gudang..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
-                  className="px-5 py-2.5 text-slate-600 font-bold hover:bg-slate-100 rounded-lg text-sm transition-colors"
+                  onClick={() => setShowModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm"
                 >
-                  {t("expense.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2"
+                  disabled={submitting}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2"
                 >
                   <Save className="w-4 h-4" />{" "}
-                  {saving ? t("expense.saving") : t("warehouse.saveBtn")}
+                  {submitting ? "Menyimpan..." : "Simpan Data"}
                 </button>
               </div>
             </form>
