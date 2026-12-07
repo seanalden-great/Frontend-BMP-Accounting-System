@@ -3562,7 +3562,1229 @@
 //   );
 // }
 
-// src/pages/ExpensePage.tsx
+// // src/pages/ExpensePage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   FileText,
+//   Printer,
+//   Plus,
+//   Filter,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   Minus,
+// } from "lucide-react";
+// import Swal from "sweetalert2";
+// import { useAuth } from "../../contexts/AuthContext";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+//   isHeader?: boolean;
+// };
+
+// type Expense = {
+//   id: number;
+//   date: string;
+//   reference_no: string;
+//   kbd_no: string | null;
+//   contact_id: number | null;
+//   account_code: string;
+//   payment_code: string;
+//   amount: number;
+//   ppn_amount: number;
+//   pph_amount: number;
+//   description: string;
+// };
+
+// type AuthWithPermissions = {
+//   user?: {
+//     full_name?: string;
+//     name?: string;
+//   } | null;
+//   canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+// const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+
+// const formatRibuanValue = (raw: string | number): string => {
+//   const digits = String(raw ?? "").replace(/[^0-9]/g, "");
+//   if (!digits) return "";
+//   return parseInt(digits, 10).toLocaleString("id-ID");
+// };
+
+// const parseRibuanValue = (formatted: string): number => {
+//   const digits = formatted.replace(/\./g, "").replace(/[^0-9]/g, "");
+//   return digits ? Number(digits) : 0;
+// };
+
+// const formatDateDMY = (dateStr: string): string => {
+//   if (!dateStr) return "-";
+//   const datePart = dateStr.split("T")[0];
+//   const parts = datePart.split("-");
+//   if (parts.length === 3) {
+//     return `${parts[2]}/${parts[1]}/${parts[0]}`;
+//   }
+//   return new Date(dateStr).toLocaleDateString("id-ID", {
+//     day: "2-digit",
+//     month: "2-digit",
+//     year: "numeric",
+//   });
+// };
+
+// const escapeHtml = (str: string): string =>
+//   str
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// export default function ExpensePage() {
+//   const { t } = useLanguage();
+//   const auth = useAuth() as AuthWithPermissions;
+//   const user = auth?.user;
+//   const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
+//     typeof auth?.canAction === "function"
+//       ? auth.canAction(action, moduleName)
+//       : true;
+
+//   const [expenses, setExpenses] = useState<Expense[]>([]);
+//   const [expenseAccounts, setExpenseAccounts] = useState<AccountOption[]>([]);
+//   const [paymentAccounts, setPaymentAccounts] = useState<AccountOption[]>([]);
+//   const [loading, setLoading] = useState(true);
+
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+//   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [saving, setSaving] = useState(false);
+
+//   const today = new Date().toISOString().split("T")[0];
+//   const [formDate, setFormDate] = useState(today);
+//   const [formRef, setFormRef] = useState("");
+//   const [formAccCode, setFormAccCode] = useState("");
+//   const [formPayCode, setFormPayCode] = useState("");
+//   const [formAmount, setFormAmount] = useState("");
+//   const [formPpn, setFormPpn] = useState("");
+//   const [formPph, setFormPph] = useState("");
+//   const [formDesc, setFormDesc] = useState("");
+
+//   const [showQuickAcc, setShowQuickAcc] = useState(false);
+//   const [qaCode, setQaCode] = useState("");
+//   const [qaName, setQaName] = useState("");
+//   const [qaIsHeader, setQaIsHeader] = useState(false);
+//   const [qaPos, setQaPos] = useState<"-" | "D" | "K">("D");
+//   const [qaLevel, setQaLevel] = useState(1);
+//   const [savingAcc, setSavingAcc] = useState(false);
+
+//   const authHeaders = useCallback((): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   }, []);
+
+//   const fetchExpenses = useCallback(
+//     async (sd = "", ed = "") => {
+//       setLoading(true);
+//       try {
+//         const params = new URLSearchParams();
+//         if (sd) params.set("start_date", sd);
+//         if (ed) params.set("end_date", ed);
+//         const qs = params.toString() ? `?${params.toString()}` : "";
+
+//         const res = await fetch(`${API_BASE}/expenses${qs}`, {
+//           headers: authHeaders(),
+//         });
+//         const json = await res.json();
+//         if (!res.ok) {
+//           throw new Error(json.error || "Gagal mengambil data pengeluaran biaya.");
+//         }
+//         setExpenses(json.data || []);
+//         setSelectedIds([]);
+//       } catch (err) {
+//         Swal.fire({
+//           icon: "error",
+//           title: t("expense.swalErrorTitle"),
+//           text: err instanceof Error ? err.message : "Gagal memuat data biaya.",
+//           confirmButtonColor: "#ef4444",
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [authHeaders, t]
+//   );
+
+//   const fetchAccounts = useCallback(async () => {
+//     try {
+//       const res = await fetch(`${API_BASE}/accounts`, {
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       const all: AccountOption[] = (json.data || []).filter(
+//         (a: AccountOption) => !a.isHeader
+//       );
+//       setExpenseAccounts(all.filter((a) => a.code.startsWith("7")));
+//       setPaymentAccounts(
+//         all.filter((a) => a.code.startsWith("10") || a.code.startsWith("11"))
+//       );
+//     } catch (err) {
+//       console.error("Failed loading accounts:", err);
+//     }
+//   }, [authHeaders]);
+
+//   useEffect(() => {
+//     fetchExpenses("", "");
+//     fetchAccounts();
+//   }, [fetchExpenses, fetchAccounts]);
+
+//   const isAllChecked =
+//     expenses.length > 0 && selectedIds.length === expenses.length;
+
+//   const toggleAll = (checked: boolean) => {
+//     setSelectedIds(checked ? expenses.map((e) => e.id) : []);
+//   };
+
+//   const toggleOne = (id: number) => {
+//     setSelectedIds((prev) =>
+//       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+//     );
+//   };
+
+//   const openCreateModal = () => {
+//     setModalMode("create");
+//     setEditingId(null);
+//     setFormDate(today);
+//     setFormRef("");
+//     setFormAccCode("");
+//     setFormPayCode("");
+//     setFormAmount("");
+//     setFormPpn("");
+//     setFormPph("");
+//     setFormDesc("");
+//   };
+
+//   const openEditModal = (exp: Expense) => {
+//     setModalMode("edit");
+//     setEditingId(exp.id);
+//     setFormDate((exp.date || today).split("T")[0]);
+//     setFormRef(exp.reference_no || "");
+//     setFormAccCode(exp.account_code);
+//     setFormPayCode(exp.payment_code);
+
+//     const rawAmount = Math.floor(Number(exp.amount) || 0);
+//     setFormAmount(formatRibuanValue(rawAmount));
+
+//     const rawPpn = Math.floor(Number(exp.ppn_amount) || 0);
+//     setFormPpn(rawPpn > 0 ? formatRibuanValue(rawPpn) : "");
+
+//     const rawPph = Math.floor(Number(exp.pph_amount) || 0);
+//     setFormPph(rawPph > 0 ? formatRibuanValue(rawPph) : "");
+
+//     setFormDesc(exp.description);
+//   };
+
+//   const handleSubmitExpense = async (e: FormEvent) => {
+//     e.preventDefault();
+
+//     const amountVal = parseRibuanValue(formAmount);
+//     const ppnVal = parseRibuanValue(formPpn);
+//     const pphVal = parseRibuanValue(formPph);
+
+//     if (amountVal < 1) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalInvalidAmountTitle"),
+//         text: t("expense.swalInvalidAmountText"),
+//         confirmButtonColor: "#ef4444",
+//       });
+//       return;
+//     }
+
+//     setSaving(true);
+//     Swal.fire({
+//       title: t("expense.swalProcessingTitle"),
+//       text: t("expense.swalProcessingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const isEdit = modalMode === "edit" && editingId !== null;
+//       const url = isEdit
+//         ? `${API_BASE}/expenses/${editingId}`
+//         : `${API_BASE}/expenses`;
+
+//       const res = await fetch(url, {
+//         method: isEdit ? "PUT" : "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({
+//           date: formDate,
+//           reference_no: formRef.trim(),
+//           account_code: formAccCode,
+//           payment_code: formPayCode,
+//           amount: amountVal,
+//           ppn_amount: ppnVal,
+//           pph_amount: pphVal,
+//           description: formDesc.trim(),
+//         }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menyimpan pengeluaran biaya.");
+//       }
+
+//       setModalMode(null);
+//       await fetchExpenses(startDate, endDate);
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text: json.message || "Biaya berhasil dicatat beserta Jurnalnya!",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text: err instanceof Error ? err.message : "Terjadi kesalahan.",
+//         timer: 5000,
+//         timerProgressBar: true,
+//         showConfirmButton: true,
+//         confirmButtonColor: "#ef4444",
+//       });
+//     } finally {
+//       setSaving(false);
+//     }
+//   };
+
+//   const handleDelete = async (id: number) => {
+//     const result = await Swal.fire({
+//       title: t("expense.swalDeleteTitle"),
+//       html: `${escapeHtml(
+//         t("expense.swalDeleteBody")
+//       )}<br><br><span class="text-sm text-red-500 font-medium">${escapeHtml(
+//         t("expense.swalDeleteWarn")
+//       )}</span>`,
+//       icon: "warning",
+//       showCancelButton: true,
+//       confirmButtonColor: "#ef4444",
+//       cancelButtonColor: "#64748b",
+//       confirmButtonText: t("expense.swalDeleteConfirm"),
+//       cancelButtonText: t("expense.cancel"),
+//       reverseButtons: true,
+//     });
+
+//     if (!result.isConfirmed) return;
+
+//     Swal.fire({
+//       title: t("expense.swalDeletingTitle"),
+//       text: t("expense.swalDeletingText"),
+//       allowOutsideClick: false,
+//       showConfirmButton: false,
+//       didOpen: () => {
+//         Swal.showLoading();
+//       },
+//     });
+
+//     try {
+//       const res = await fetch(`${API_BASE}/expenses/${id}`, {
+//         method: "DELETE",
+//         headers: authHeaders(),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal menghapus catatan biaya.");
+//       }
+
+//       await fetchExpenses(startDate, endDate);
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSuccessTitle"),
+//         text: json.message || "Catatan biaya berhasil dihapus.",
+//         timer: 3500,
+//         timerProgressBar: true,
+//         showConfirmButton: false,
+//         position: "center",
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text:
+//           err instanceof Error ? err.message : "Gagal menghapus catatan biaya.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     }
+//   };
+
+//   const closeQuickAccountModal = () => {
+//     setShowQuickAcc(false);
+//     setQaCode("");
+//     setQaName("");
+//     setQaIsHeader(false);
+//     setQaPos("D");
+//     setQaLevel(1);
+//   };
+
+//   const handleQuickAccountSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSavingAcc(true);
+
+//     const trimmedCode = qaCode.trim();
+//     const trimmedName = qaName.trim();
+
+//     try {
+//       const res = await fetch(`${API_BASE}/accounts`, {
+//         method: "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({
+//           code: trimmedCode,
+//           name: trimmedName,
+//           isHeader: qaIsHeader,
+//           pos: qaPos,
+//           level: Number(qaLevel),
+//         }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(
+//           json.error || json.message || "Kode Akun mungkin sudah digunakan."
+//         );
+//       }
+
+//       const createdAccount: AccountOption = {
+//         code: json.account?.code || json.data?.code || trimmedCode,
+//         name: json.account?.name || json.data?.name || trimmedName,
+//         isHeader: qaIsHeader,
+//       };
+
+//       await fetchAccounts();
+
+//       if (!qaIsHeader) {
+//         const firstChar = createdAccount.code.charAt(0);
+//         if (["6", "7", "8", "9"].includes(firstChar)) {
+//           setExpenseAccounts((prev) =>
+//             prev.some((a) => a.code === createdAccount.code)
+//               ? prev
+//               : [...prev, createdAccount]
+//           );
+//           setFormAccCode(createdAccount.code);
+//         } else {
+//           setPaymentAccounts((prev) =>
+//             prev.some((a) => a.code === createdAccount.code)
+//               ? prev
+//               : [...prev, createdAccount]
+//           );
+//           setFormPayCode(createdAccount.code);
+//         }
+//       }
+
+//       closeQuickAccountModal();
+
+//       Swal.fire({
+//         icon: "success",
+//         title: t("expense.swalSavedToastTitle"),
+//         text: t("expense.swalSavedToastText"),
+//         toast: true,
+//         position: "top-end",
+//         showConfirmButton: false,
+//         timer: 3000,
+//         timerProgressBar: true,
+//       });
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalSaveAccFailTitle"),
+//         text:
+//           err instanceof Error
+//             ? err.message
+//             : "Tidak dapat menghubungi server. Periksa koneksi internet Anda.",
+//         confirmButtonColor: "#3b82f6",
+//       });
+//     } finally {
+//       setSavingAcc(false);
+//     }
+//   };
+
+//   const handleExportKbd = async (
+//     format: "csv" | "print",
+//     type: "internal" | "pajak"
+//   ) => {
+//     if (selectedIds.length === 0) {
+//       Swal.fire({
+//         icon: "info",
+//         title: t("expense.swalSelectKbdTitle"),
+//         text: t("expense.swalSelectKbdText"),
+//         confirmButtonColor: "#10b981",
+//       });
+//       return;
+//     }
+
+//     try {
+//       const res = await fetch(`${API_BASE}/expenses/kbd`, {
+//         method: "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({ ids: selectedIds, type }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) {
+//         throw new Error(json.error || "Gagal membuat dokumen KBD.");
+//       }
+
+//       const kbdNo: string = json.kbd_no;
+//       const total: number = Number(json.total || 0);
+//       const items: Expense[] = json.expenses || [];
+//       const creatorName = user?.full_name || user?.name || "Nita";
+//       const dateStr: string =
+//         json.date_str ||
+//         new Date().toLocaleDateString("id-ID", {
+//           day: "2-digit",
+//           month: "long",
+//           year: "numeric",
+//         });
+//       const reportTitle: string =
+//         json.report_title ||
+//         (type === "pajak"
+//           ? "ANGGARAN DANA (PAJAK)"
+//           : "ANGGARAN DANA (INTERNAL)");
+
+//       await fetchExpenses(startDate, endDate);
+
+//       if (format === "csv") {
+//         const lines: string[] = [
+//           `"PT. MEKATATA PERKASA MAKMUR"`,
+//           `"${reportTitle}"`,
+//           `"No. ${kbdNo}"`,
+//           "",
+//           `"Keperluan :"`,
+//           ...items.map((exp, i) => {
+//             const netPaid =
+//               Number(exp.amount || 0) +
+//               Number(exp.ppn_amount || 0) -
+//               Number(exp.pph_amount || 0);
+//             const taxSuffix =
+//               Number(exp.ppn_amount || 0) > 0 || Number(exp.pph_amount || 0) > 0
+//                 ? ` (DPP: ${exp.amount}${
+//                     Number(exp.ppn_amount || 0) > 0
+//                       ? ` | +PPN: ${exp.ppn_amount}`
+//                       : ""
+//                   }${
+//                     Number(exp.pph_amount || 0) > 0
+//                       ? ` | -PPh: ${exp.pph_amount}`
+//                       : ""
+//                   })`
+//                 : "";
+//             const desc = `${exp.description}${taxSuffix}`.replace(/"/g, '""');
+//             return `${i + 1},"${desc}",Rp,${netPaid}`;
+//           }),
+//           "",
+//           `,TOTAL,Rp,${total}`,
+//           "",
+//           `"Surabaya, ${dateStr}"`,
+//           `Dibuat Oleh,Mengetahui,Menyetujui`,
+//           "",
+//           "",
+//           `"${creatorName.replace(/"/g, '""')}",Melisa,HARIJANTO`,
+//         ];
+
+//         const blob = new Blob(["\uFEFF" + lines.join("\n")], {
+//           type: "text/csv;charset=utf-8;",
+//         });
+//         const url = URL.createObjectURL(blob);
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `KBD_${type}_${kbdNo.replace(/\//g, "_")}.csv`;
+//         a.click();
+//         URL.revokeObjectURL(url);
+//         return;
+//       }
+
+//       const rowsHtml = items
+//         .map((exp, idx) => {
+//           const amount = Number(exp.amount || 0);
+//           const ppn = Number(exp.ppn_amount || 0);
+//           const pph = Number(exp.pph_amount || 0);
+//           const netPaid = amount + ppn - pph;
+
+//           const taxNote =
+//             ppn > 0 || pph > 0
+//               ? `<div style="font-size:11px;color:#555;margin-top:3px;font-weight:normal;">
+//                   (DPP: ${formatRp(amount)}
+//                   ${ppn > 0 ? ` | <span style="color:#059669;">+ PPN: ${formatRp(ppn)}</span>` : ""}
+//                   ${pph > 0 ? ` | <span style="color:#e11d48;">- PPh: ${formatRp(pph)}</span>` : ""}
+//                   )
+//                 </div>`
+//               : "";
+
+//           return `<tr>
+//             <td class="col-no">${idx + 1}</td>
+//             <td class="col-desc">${escapeHtml(exp.description)}${taxNote}</td>
+//             <td class="col-curr">Rp</td>
+//             <td class="col-amount">${Math.round(netPaid).toLocaleString("id-ID")}</td>
+//           </tr>`;
+//         })
+//         .join("");
+
+//       const printHtml = `<!DOCTYPE html>
+// <html lang="id">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>${escapeHtml(reportTitle)}</title>
+//   <style>
+//     body { font-family: Arial, sans-serif; font-size: 14px; color: #000; background-color: #fff; margin: 0; padding: 20px 40px; }
+//     .header-company { font-size: 16px; font-weight: bold; margin-bottom: 30px; }
+//     .doc-title-container { text-align: center; font-weight: bold; margin-bottom: 20px; }
+//     .doc-title { font-size: 15px; }
+//     .doc-number { font-size: 14px; margin-top: 3px; }
+//     .border-line { border-top: 1.5px solid #000; margin-bottom: 10px; }
+//     table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+//     td { padding: 4px 0; vertical-align: top; }
+//     .col-no { width: 30px; text-align: center; }
+//     .col-desc { width: 60%; }
+//     .col-curr { width: 30px; text-align: left; }
+//     .col-amount { text-align: right; width: 120px; }
+//     .total-row td { font-weight: bold; padding-top: 10px; }
+//     .total-amount-box { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; text-align: right; }
+//     .total-curr-box { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; }
+//     .signatures { margin-top: 40px; width: 100%; text-align: center; }
+//     .signatures table { width: 100%; }
+//     .signatures td { padding-top: 60px; font-weight: bold; }
+//     .city-date { text-align: left; margin-bottom: 20px; }
+//     @media print { @page { margin: 15mm; size: A4 portrait; } }
+//   </style>
+// </head>
+// <body onload="window.print()">
+//   <div class="header-company">PT. MEKATATA PERKASA MAKMUR</div>
+//   <div class="doc-title-container">
+//     <div class="doc-title">${escapeHtml(reportTitle)}</div>
+//     <div class="doc-number">No. ${escapeHtml(kbdNo)}</div>
+//   </div>
+//   <div class="border-line"></div>
+//   <div style="font-weight:bold;margin-bottom:5px;">Keperluan :</div>
+//   <table>
+//     <tbody>
+//       ${rowsHtml}
+//       <tr><td colspan="4" style="height:15px;"></td></tr>
+//       <tr class="total-row">
+//         <td colspan="2"></td>
+//         <td class="total-curr-box">Rp</td>
+//         <td class="total-amount-box">${Math.round(total).toLocaleString("id-ID")}</td>
+//       </tr>
+//     </tbody>
+//   </table>
+//   <div class="city-date">Surabaya, ${escapeHtml(dateStr)}</div>
+//   <div class="signatures">
+//     <table>
+//       <tr>
+//         <td style="text-align:left;font-weight:normal;padding-top:0;">Dibuat Oleh</td>
+//         <td style="text-align:center;font-weight:normal;padding-top:0;">Mengetahui,</td>
+//         <td style="text-align:right;font-weight:normal;padding-top:0;">Menyetujui,</td>
+//       </tr>
+//       <tr>
+//         <td style="text-align:left;">${escapeHtml(creatorName)}</td>
+//         <td style="text-align:center;">Melisa</td>
+//         <td style="text-align:right;">HARIJANTO</td>
+//       </tr>
+//     </table>
+//   </div>
+// </body>
+// </html>`;
+
+//       const win = window.open("", "_blank");
+//       if (win) {
+//         win.document.open();
+//         win.document.write(printHtml);
+//         win.document.close();
+//       }
+//     } catch (err) {
+//       Swal.fire({
+//         icon: "error",
+//         title: t("expense.swalErrorTitle"),
+//         text: err instanceof Error ? err.message : "Gagal mengekspor KBD.",
+//         confirmButtonColor: "#ef4444",
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 relative text-slate-800">
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3 transition-colors">
+//             <FileText className="text-orange-600 w-7 h-7" /> {t("expense.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1 transition-colors">
+//             {t("expense.subtitle")}
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3">
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> {t("expense.exportKbdBtn")}
+//             </button>
+//             <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
+//               <div className="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-400 uppercase">
+//                 {t("expense.internalReport")}
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("csv", "internal")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+//               >
+//                 {t("expense.downloadCsv")}
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("print", "internal")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b transition-colors"
+//               >
+//                 {t("expense.printPdf")}
+//               </button>
+
+//               <div className="px-3 py-2 bg-purple-50 border-b font-bold text-xs text-purple-500 uppercase">
+//                 {t("expense.taxReport")}
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("csv", "pajak")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+//               >
+//                 {t("expense.downloadCsv")}
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("print", "pajak")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+//               >
+//                 {t("expense.printPdf")}
+//               </button>
+//             </div>
+//           </div>
+
+//           {canAction("C", "Biaya") && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+//             >
+//               <Plus className="w-4 h-4" /> {t("expense.recordBtn")}
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* FILTER TANGGAL */}
+//       <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 transition-colors">
+//         <form
+//           onSubmit={(e) => {
+//             e.preventDefault();
+//             fetchExpenses(startDate, endDate);
+//           }}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 text-sm">
+//               {t("expense.periodLabel")}
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 bg-white text-slate-800 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors"
+//             />
+//             <span className="text-slate-400 font-bold">-</span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 bg-white text-slate-800 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors"
+//             />
+//           </div>
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               className="bg-orange-100 hover:bg-orange-200 text-orange-700 px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2 w-full sm:w-auto justify-center"
+//             >
+//               <Filter className="w-4 h-4" /> {t("expense.filterBtn")}
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={() => {
+//                   setStartDate("");
+//                   setEndDate("");
+//                   fetchExpenses("", "");
+//                 }}
+//                 title={t("expense.clearFilter")}
+//                 className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+//       </div>
+
+//       {/* TABEL DAFTAR BIAYA */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 border-b border-slate-200 transition-colors">
+//               <tr>
+//                 <th className="p-4 w-12 text-center">
+//                   <input
+//                     type="checkbox"
+//                     checked={isAllChecked}
+//                     onChange={(e) => toggleAll(e.target.checked)}
+//                     className="w-4 h-4 rounded border-slate-300 bg-white text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">
+//                   {t("expense.colDate")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">
+//                   {t("expense.colKbdNo")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">
+//                   {t("expense.colDesc")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-right">
+//                   {t("expense.colAmount")}
+//                 </th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">
+//                   {t("expense.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td
+//                     colSpan={6}
+//                     className="p-8 text-center text-slate-500 animate-pulse"
+//                   >
+//                     {t("expense.loading")}
+//                   </td>
+//                 </tr>
+//               ) : expenses.length > 0 ? (
+//                 expenses.map((exp) => (
+//                   <tr
+//                     key={exp.id}
+//                     className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+//                   >
+//                     <td className="p-4 text-center">
+//                       <input
+//                         type="checkbox"
+//                         checked={selectedIds.includes(exp.id)}
+//                         onChange={() => toggleOne(exp.id)}
+//                         className="w-4 h-4 rounded border-slate-300 bg-white text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                       />
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-700">
+//                       {formatDateDMY(exp.date)}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-orange-700">
+//                       {exp.kbd_no || "-"}
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-800 font-medium">
+//                       {exp.description}
+//                       {exp.reference_no && (
+//                         <span className="text-xs text-slate-400 block">
+//                           {exp.reference_no}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 text-right">
+//                       {formatRp(Number(exp.amount || 0))}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-1">
+//                         {canAction("U", "Biaya") && (
+//                           <button
+//                             type="button"
+//                             onClick={() => openEditModal(exp)}
+//                             title={t("expense.editTitle")}
+//                             className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {canAction("D", "Biaya") && (
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDelete(exp.id)}
+//                             title={t("expense.deleteTitle")}
+//                             className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={6} className="p-8 text-center text-slate-500">
+//                     {t("expense.empty")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL CATAT / EDIT BIAYA */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all"
+//           onClick={() => setModalMode(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500 transition-colors"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold text-slate-800">
+//                 {modalMode === "edit"
+//                   ? t("expense.modalEditTitle")
+//                   : t("expense.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setModalMode(null)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSubmitExpense} className="p-6 space-y-4">
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("expense.colDate")}
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={formDate}
+//                     onChange={(e) => setFormDate(e.target.value)}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("expense.refBonLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     value={formRef}
+//                     onChange={(e) => setFormRef(e.target.value)}
+//                     placeholder={t("expense.refBonPlaceholder")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="mt-4 border-t border-slate-200 pt-4">
+//                 <div className="flex justify-between items-center mb-2">
+//                   <label className="block text-sm font-bold text-slate-700">
+//                     {t("expense.journalSection")}
+//                   </label>
+//                   <button
+//                     type="button"
+//                     onClick={() => setShowQuickAcc(true)}
+//                     className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 bg-blue-50 px-2 py-1 rounded transition-colors"
+//                   >
+//                     <Plus className="w-3 h-3" /> {t("expense.addCoaBtn")}
+//                   </button>
+//                 </div>
+
+//                 <div className="grid grid-cols-2 gap-4 bg-orange-50 p-4 rounded-lg border border-orange-100 transition-colors">
+//                   <div>
+//                     <label className="block text-sm font-bold text-orange-900 mb-1">
+//                       {t("expense.expenseAccLabel")}
+//                     </label>
+//                     <select
+//                       required
+//                       value={formAccCode}
+//                       onChange={(e) => setFormAccCode(e.target.value)}
+//                       className="w-full border border-orange-200 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                     >
+//                       <option value="" disabled>
+//                         {t("expense.selectExpenseAcc")}
+//                       </option>
+//                       {expenseAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-bold text-slate-700 mb-1">
+//                       {t("expense.paymentAccLabel")}
+//                     </label>
+//                     <select
+//                       required
+//                       value={formPayCode}
+//                       onChange={(e) => setFormPayCode(e.target.value)}
+//                       className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                     >
+//                       <option value="" disabled>
+//                         {t("expense.selectPaymentAcc")}
+//                       </option>
+//                       {paymentAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("expense.dppLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     inputMode="numeric"
+//                     required
+//                     value={formAmount}
+//                     onChange={(e) =>
+//                       setFormAmount(formatRibuanValue(e.target.value))
+//                     }
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 text-center font-bold outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label
+//                     className="block text-sm font-semibold text-slate-700 mb-1"
+//                     title={t("expense.ppnTooltip")}
+//                   >
+//                     <Plus className="w-3 h-3 inline text-emerald-600" />{" "}
+//                     {t("expense.ppnLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     inputMode="numeric"
+//                     value={formPpn}
+//                     onChange={(e) =>
+//                       setFormPpn(formatRibuanValue(e.target.value))
+//                     }
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 bg-white text-emerald-700 rounded-lg p-2.5 text-center font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label
+//                     className="block text-sm font-semibold text-slate-700 mb-1"
+//                     title={t("expense.pphTooltip")}
+//                   >
+//                     <Minus className="w-3 h-3 inline text-rose-600" />{" "}
+//                     {t("expense.pphLabel")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     inputMode="numeric"
+//                     value={formPph}
+//                     onChange={(e) =>
+//                       setFormPph(formatRibuanValue(e.target.value))
+//                     }
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 bg-white text-rose-700 rounded-lg p-2.5 text-center font-bold outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("expense.descLabel")}
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={2}
+//                   value={formDesc}
+//                   onChange={(e) => setFormDesc(e.target.value)}
+//                   placeholder={t("expense.descPlaceholder")}
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none transition-colors"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={() => setModalMode(null)}
+//                   className="px-5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("expense.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={saving}
+//                   className="bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors"
+//                 >
+//                   {saving ? t("expense.saving") : t("expense.saveAndJournal")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
+//       {showQuickAcc && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all"
+//           onClick={closeQuickAccountModal}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="font-bold text-slate-800">
+//                 {t("expense.quickAccTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={closeQuickAccountModal}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleQuickAccountSubmit} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("expense.accCodeLabel")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={qaCode}
+//                   onChange={(e) => setQaCode(e.target.value)}
+//                   placeholder={t("expense.accCodePlaceholder")}
+//                   className="w-full border border-slate-300 bg-slate-50 text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-mono transition-colors"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   {t("expense.accNameLabel")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={qaName}
+//                   onChange={(e) => setQaName(e.target.value)}
+//                   placeholder={t("expense.accNamePlaceholder")}
+//                   className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium transition-colors"
+//                 />
+//               </div>
+
+//               <div className="flex items-center gap-2 mt-2">
+//                 <input
+//                   type="checkbox"
+//                   id="qaIsHeader"
+//                   checked={qaIsHeader}
+//                   onChange={(e) => setQaIsHeader(e.target.checked)}
+//                   className="w-4 h-4 text-blue-600 bg-white border-gray-300 rounded cursor-pointer"
+//                 />
+//                 <label
+//                   htmlFor="qaIsHeader"
+//                   className="text-sm font-medium text-slate-700 cursor-pointer"
+//                 >
+//                   {t("expense.isHeaderLabel")}
+//                 </label>
+//               </div>
+
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("expense.posLabel")}
+//                   </label>
+//                   <select
+//                     value={qaPos}
+//                     onChange={(e) => setQaPos(e.target.value as "-" | "D" | "K")}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-colors"
+//                   >
+//                     <option value="-">{t("expense.posNeutral")}</option>
+//                     <option value="D">{t("expense.posDebit")}</option>
+//                     <option value="K">{t("expense.posCredit")}</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                     {t("expense.levelLabel")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={qaLevel}
+//                     onChange={(e) => setQaLevel(Number(e.target.value))}
+//                     className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 mt-6 border-t border-slate-100 pt-4">
+//                 <button
+//                   type="button"
+//                   onClick={closeQuickAccountModal}
+//                   className="px-4 py-2 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg transition-colors"
+//                 >
+//                   {t("expense.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingAcc}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-md transition-colors flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {savingAcc ? t("expense.saving") : t("expense.saveAccBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/expenses/ExpensesPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
   FileText,
@@ -3573,181 +4795,133 @@ import {
   Edit,
   Trash2,
   Save,
-  Minus,
+  ChevronDown,
 } from "lucide-react";
-import Swal from "sweetalert2";
-import { useAuth } from "../../contexts/AuthContext";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api, { extractApiError } from "../lib/api";
 
 type AccountOption = {
   code: string;
   name: string;
-  isHeader?: boolean;
 };
 
-type Expense = {
+type ExpenseRow = {
   id: number;
   date: string;
-  reference_no: string;
-  kbd_no: string | null;
-  contact_id: number | null;
+  kbd_no?: string | null;
+  reference_no?: string | null;
+  contact_id?: number | null;
   account_code: string;
   payment_code: string;
   amount: number;
-  ppn_amount: number;
-  pph_amount: number;
+  ppn_amount?: number;
+  pph_amount?: number;
   description: string;
+  account?: AccountOption;
+  payment_account?: AccountOption;
 };
 
-type AuthWithPermissions = {
-  user?: {
-    full_name?: string;
-    name?: string;
-  } | null;
-  canAction?: (action: "C" | "R" | "U" | "D", moduleName: string) => boolean;
+type KbdPrintData = {
+  expenses: ExpenseRow[];
+  kbdNo: string;
+  total: number;
+  dateStr: string;
+  creatorName: string;
+  reportTitle: string;
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
+const formatRp = (val: number) =>
+  `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
-const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+const formatDate = (s?: string | null) =>
+  s ? new Date(s).toLocaleDateString("id-ID") : "-";
 
-const formatRibuanValue = (raw: string | number): string => {
-  const digits = String(raw ?? "").replace(/[^0-9]/g, "");
-  if (!digits) return "";
-  return parseInt(digits, 10).toLocaleString("id-ID");
-};
+const todayStr = () => new Date().toISOString().split("T")[0];
 
-const parseRibuanValue = (formatted: string): number => {
-  const digits = formatted.replace(/\./g, "").replace(/[^0-9]/g, "");
-  return digits ? Number(digits) : 0;
-};
-
-const formatDateDMY = (dateStr: string): string => {
-  if (!dateStr) return "-";
-  const datePart = dateStr.split("T")[0];
-  const parts = datePart.split("-");
-  if (parts.length === 3) {
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  }
-  return new Date(dateStr).toLocaleDateString("id-ID", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-};
-
-const escapeHtml = (str: string): string =>
-  str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-
-export default function ExpensePage() {
-  const { t } = useLanguage();
-  const auth = useAuth() as AuthWithPermissions;
-  const user = auth?.user;
-  const canAction = (action: "C" | "R" | "U" | "D", moduleName: string) =>
-    typeof auth?.canAction === "function"
-      ? auth.canAction(action, moduleName)
-      : true;
-
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+export default function ExpensesPage() {
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
   const [expenseAccounts, setExpenseAccounts] = useState<AccountOption[]>([]);
   const [paymentAccounts, setPaymentAccounts] = useState<AccountOption[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
-  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+  // Filter state
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
+  // UI state
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
+
+  // Modal Create / Edit Expense
+  const [showExpModal, setShowExpModal] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [formDate, setFormDate] = useState(todayStr());
+  const [formRefNo, setFormRefNo] = useState("");
+  const [formAccountCode, setFormAccountCode] = useState("");
+  const [formPaymentCode, setFormPaymentCode] = useState("");
+  const [formAmount, setFormAmount] = useState<number>(0);
+  const [formPpn, setFormPpn] = useState<number>(0);
+  const [formPph, setFormPph] = useState<number>(0);
+  const [formDescription, setFormDescription] = useState("");
 
-  const today = new Date().toISOString().split("T")[0];
-  const [formDate, setFormDate] = useState(today);
-  const [formRef, setFormRef] = useState("");
-  const [formAccCode, setFormAccCode] = useState("");
-  const [formPayCode, setFormPayCode] = useState("");
-  const [formAmount, setFormAmount] = useState("");
-  const [formPpn, setFormPpn] = useState("");
-  const [formPph, setFormPph] = useState("");
-  const [formDesc, setFormDesc] = useState("");
-
-  const [showQuickAcc, setShowQuickAcc] = useState(false);
-  const [qaCode, setQaCode] = useState("");
-  const [qaName, setQaName] = useState("");
-  const [qaIsHeader, setQaIsHeader] = useState(false);
-  const [qaPos, setQaPos] = useState<"-" | "D" | "K">("D");
-  const [qaLevel, setQaLevel] = useState(1);
+  // Modal Quick Account CoA
+  const [showAccModal, setShowAccModal] = useState(false);
+  const [accCode, setAccCode] = useState("");
+  const [accName, setAccName] = useState("");
+  const [accIsHeader, setAccIsHeader] = useState(false);
+  const [accNormalBalance, setAccNormalBalance] = useState("D");
+  const [accLevel, setAccLevel] = useState(1);
   const [savingAcc, setSavingAcc] = useState(false);
 
-  const authHeaders = useCallback((): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  }, []);
+  // Modal Print Preview KBD (A4)
+  const [kbdPrintData, setKbdPrintData] = useState<KbdPrintData | null>(null);
 
   const fetchExpenses = useCallback(
-    async (sd = "", ed = "") => {
+    async (sDate = startDate, eDate = endDate) => {
       setLoading(true);
       try {
-        const params = new URLSearchParams();
-        if (sd) params.set("start_date", sd);
-        if (ed) params.set("end_date", ed);
-        const qs = params.toString() ? `?${params.toString()}` : "";
+        const params: Record<string, string> = {};
+        if (sDate) params.start_date = sDate;
+        if (eDate) params.end_date = eDate;
 
-        const res = await fetch(`${API_BASE}/expenses${qs}`, {
-          headers: authHeaders(),
-        });
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json.error || "Gagal mengambil data pengeluaran biaya.");
-        }
-        setExpenses(json.data || []);
+        const res = await api.get("/expenses", { params });
+        const d = res.data?.data;
+        setExpenses(d?.expenses ?? []);
+        setExpenseAccounts(d?.expenseAccounts ?? []);
+        setPaymentAccounts(d?.paymentAccounts ?? []);
         setSelectedIds([]);
       } catch (err) {
-        Swal.fire({
-          icon: "error",
-          title: t("expense.swalErrorTitle"),
-          text: err instanceof Error ? err.message : "Gagal memuat data biaya.",
-          confirmButtonColor: "#ef4444",
+        setFeedback({
+          type: "error",
+          msg: extractApiError(err, "Gagal memuat data pengeluaran biaya."),
         });
       } finally {
         setLoading(false);
       }
     },
-    [authHeaders, t]
+    [startDate, endDate]
   );
-
-  const fetchAccounts = useCallback(async () => {
-    try {
-      const res = await fetch(`${API_BASE}/accounts`, {
-        headers: authHeaders(),
-      });
-      const json = await res.json();
-      const all: AccountOption[] = (json.data || []).filter(
-        (a: AccountOption) => !a.isHeader
-      );
-      setExpenseAccounts(all.filter((a) => a.code.startsWith("7")));
-      setPaymentAccounts(
-        all.filter((a) => a.code.startsWith("10") || a.code.startsWith("11"))
-      );
-    } catch (err) {
-      console.error("Failed loading accounts:", err);
-    }
-  }, [authHeaders]);
 
   useEffect(() => {
     fetchExpenses("", "");
-    fetchAccounts();
-  }, [fetchExpenses, fetchAccounts]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  const handleFilterSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    fetchExpenses(startDate, endDate);
+  };
+
+  const handleResetFilter = () => {
+    setStartDate("");
+    setEndDate("");
+    fetchExpenses("", "");
+  };
+
+  // Checkbox selection
   const isAllChecked =
     expenses.length > 0 && selectedIds.length === expenses.length;
 
@@ -3757,589 +4931,319 @@ export default function ExpensePage() {
 
   const toggleOne = (id: number) => {
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
-  const openCreateModal = () => {
-    setModalMode("create");
-    setEditingId(null);
-    setFormDate(today);
-    setFormRef("");
-    setFormAccCode("");
-    setFormPayCode("");
-    setFormAmount("");
-    setFormPpn("");
-    setFormPph("");
-    setFormDesc("");
-  };
-
-  const openEditModal = (exp: Expense) => {
-    setModalMode("edit");
-    setEditingId(exp.id);
-    setFormDate((exp.date || today).split("T")[0]);
-    setFormRef(exp.reference_no || "");
-    setFormAccCode(exp.account_code);
-    setFormPayCode(exp.payment_code);
-
-    const rawAmount = Math.floor(Number(exp.amount) || 0);
-    setFormAmount(formatRibuanValue(rawAmount));
-
-    const rawPpn = Math.floor(Number(exp.ppn_amount) || 0);
-    setFormPpn(rawPpn > 0 ? formatRibuanValue(rawPpn) : "");
-
-    const rawPph = Math.floor(Number(exp.pph_amount) || 0);
-    setFormPph(rawPph > 0 ? formatRibuanValue(rawPph) : "");
-
-    setFormDesc(exp.description);
-  };
-
-  const handleSubmitExpense = async (e: FormEvent) => {
-    e.preventDefault();
-
-    const amountVal = parseRibuanValue(formAmount);
-    const ppnVal = parseRibuanValue(formPpn);
-    const pphVal = parseRibuanValue(formPph);
-
-    if (amountVal < 1) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalInvalidAmountTitle"),
-        text: t("expense.swalInvalidAmountText"),
-        confirmButtonColor: "#ef4444",
+  // Export KBD (CSV or Print Preview)
+  const handleExportKbd = async (
+    format: "csv" | "print",
+    type: "internal" | "pajak"
+  ) => {
+    if (selectedIds.length === 0) {
+      setFeedback({
+        type: "error",
+        msg: "Silakan centang minimal 1 catatan biaya terlebih dahulu sebelum mengekspor KBD.",
       });
       return;
     }
 
-    setSaving(true);
-    Swal.fire({
-      title: t("expense.swalProcessingTitle"),
-      text: t("expense.swalProcessingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
+    setFeedback(null);
+    const idsParam = selectedIds.join(",");
 
     try {
-      const isEdit = modalMode === "edit" && editingId !== null;
-      const url = isEdit
-        ? `${API_BASE}/expenses/${editingId}`
-        : `${API_BASE}/expenses`;
-
-      const res = await fetch(url, {
-        method: isEdit ? "PUT" : "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          date: formDate,
-          reference_no: formRef.trim(),
-          account_code: formAccCode,
-          payment_code: formPayCode,
-          amount: amountVal,
-          ppn_amount: ppnVal,
-          pph_amount: pphVal,
-          description: formDesc.trim(),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menyimpan pengeluaran biaya.");
+      if (format === "csv") {
+        const res = await api.get("/expenses/export-kbd", {
+          params: { ids: idsParam, format: "csv", type },
+          responseType: "blob",
+        });
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `KBD_${type}_${todayStr()}.csv`;
+        a.click();
+        await fetchExpenses();
+      } else {
+        const res = await api.get("/expenses/export-kbd", {
+          params: { ids: idsParam, format: "json", type },
+        });
+        const d = res.data?.data;
+        if (d) {
+          setKbdPrintData(d);
+          await fetchExpenses();
+        }
       }
-
-      setModalMode(null);
-      await fetchExpenses(startDate, endDate);
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text: json.message || "Biaya berhasil dicatat beserta Jurnalnya!",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text: err instanceof Error ? err.message : "Terjadi kesalahan.",
-        timer: 5000,
-        timerProgressBar: true,
-        showConfirmButton: true,
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal mengekspor dokumen KBD."),
+      });
+    }
+  };
+
+  // Open Create / Edit Modal
+  const openCreateModal = () => {
+    setEditingId(null);
+    setFormDate(todayStr());
+    setFormRefNo("");
+    setFormAccountCode("");
+    setFormPaymentCode("");
+    setFormAmount(0);
+    setFormPpn(0);
+    setFormPph(0);
+    setFormDescription("");
+    setShowExpModal(true);
+  };
+
+  const openEditModal = (exp: ExpenseRow) => {
+    setEditingId(exp.id);
+    setFormDate(exp.date.split("T")[0]);
+    setFormRefNo(exp.reference_no || "");
+    setFormAccountCode(exp.account_code);
+    setFormPaymentCode(exp.payment_code);
+    setFormAmount(Math.floor(Number(exp.amount) || 0));
+    setFormPpn(Math.floor(Number(exp.ppn_amount) || 0));
+    setFormPph(Math.floor(Number(exp.pph_amount) || 0));
+    setFormDescription(exp.description);
+    setShowExpModal(true);
+  };
+
+  const handleSaveExpense = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload = {
+      date: formDate,
+      reference_no: formRefNo.trim() || null,
+      account_code: formAccountCode,
+      payment_code: formPaymentCode,
+      amount: formAmount,
+      ppn_amount: formPpn || 0,
+      pph_amount: formPph || 0,
+      description: formDescription.trim(),
+    };
+
+    try {
+      const res = editingId
+        ? await api.put(`/expenses/${editingId}`, payload)
+        : await api.post("/expenses", payload);
+
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Catatan biaya berhasil disimpan.",
+      });
+      setShowExpModal(false);
+      await fetchExpenses();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan catatan biaya."),
       });
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    const result = await Swal.fire({
-      title: t("expense.swalDeleteTitle"),
-      html: `${escapeHtml(
-        t("expense.swalDeleteBody")
-      )}<br><br><span class="text-sm text-red-500 font-medium">${escapeHtml(
-        t("expense.swalDeleteWarn")
-      )}</span>`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: t("expense.swalDeleteConfirm"),
-      cancelButtonText: t("expense.cancel"),
-      reverseButtons: true,
-    });
-
-    if (!result.isConfirmed) return;
-
-    Swal.fire({
-      title: t("expense.swalDeletingTitle"),
-      text: t("expense.swalDeletingText"),
-      allowOutsideClick: false,
-      showConfirmButton: false,
-      didOpen: () => {
-        Swal.showLoading();
-      },
-    });
+  const handleDeleteExpense = async (id: number) => {
+    if (
+      !window.confirm(
+        "Yakin ingin menghapus catatan biaya ini secara permanen?"
+      )
+    )
+      return;
 
     try {
-      const res = await fetch(`${API_BASE}/expenses/${id}`, {
-        method: "DELETE",
-        headers: authHeaders(),
+      const res = await api.delete(`/expenses/${id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Catatan biaya berhasil dihapus.",
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal menghapus catatan biaya.");
-      }
-
-      await fetchExpenses(startDate, endDate);
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSuccessTitle"),
-        text: json.message || "Catatan biaya berhasil dihapus.",
-        timer: 3500,
-        timerProgressBar: true,
-        showConfirmButton: false,
-        position: "center",
-      });
+      await fetchExpenses();
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text:
-          err instanceof Error ? err.message : "Gagal menghapus catatan biaya.",
-        confirmButtonColor: "#ef4444",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menghapus catatan biaya."),
       });
     }
   };
 
-  const closeQuickAccountModal = () => {
-    setShowQuickAcc(false);
-    setQaCode("");
-    setQaName("");
-    setQaIsHeader(false);
-    setQaPos("D");
-    setQaLevel(1);
-  };
-
-  const handleQuickAccountSubmit = async (e: FormEvent) => {
+  // Quick Add Account CoA
+  const handleSaveQuickAccount = async (e: FormEvent) => {
     e.preventDefault();
     setSavingAcc(true);
-
-    const trimmedCode = qaCode.trim();
-    const trimmedName = qaName.trim();
-
     try {
-      const res = await fetch(`${API_BASE}/accounts`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({
-          code: trimmedCode,
-          name: trimmedName,
-          isHeader: qaIsHeader,
-          pos: qaPos,
-          level: Number(qaLevel),
-        }),
+      const res = await api.post("/accounts", {
+        code: accCode.trim(),
+        name: accName.trim(),
+        is_header: accIsHeader ? 1 : 0,
+        normal_balance: accNormalBalance,
+        level: accLevel,
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(
-          json.error || json.message || "Kode Akun mungkin sudah digunakan."
-        );
-      }
 
-      const createdAccount: AccountOption = {
-        code: json.account?.code || json.data?.code || trimmedCode,
-        name: json.account?.name || json.data?.name || trimmedName,
-        isHeader: qaIsHeader,
-      };
+      const created: AccountOption | undefined =
+        res.data?.account ?? res.data?.data;
 
-      await fetchAccounts();
-
-      if (!qaIsHeader) {
-        const firstChar = createdAccount.code.charAt(0);
-        if (["6", "7", "8", "9"].includes(firstChar)) {
-          setExpenseAccounts((prev) =>
-            prev.some((a) => a.code === createdAccount.code)
-              ? prev
-              : [...prev, createdAccount]
-          );
-          setFormAccCode(createdAccount.code);
+      if (created?.code) {
+        if (["6", "7", "8", "9"].includes(created.code.charAt(0))) {
+          setExpenseAccounts((prev) => [...prev, created]);
+          setFormAccountCode(created.code);
         } else {
-          setPaymentAccounts((prev) =>
-            prev.some((a) => a.code === createdAccount.code)
-              ? prev
-              : [...prev, createdAccount]
-          );
-          setFormPayCode(createdAccount.code);
+          setPaymentAccounts((prev) => [...prev, created]);
+          setFormPaymentCode(created.code);
         }
       }
 
-      closeQuickAccountModal();
-
-      Swal.fire({
-        icon: "success",
-        title: t("expense.swalSavedToastTitle"),
-        text: t("expense.swalSavedToastText"),
-        toast: true,
-        position: "top-end",
-        showConfirmButton: false,
-        timer: 3000,
-        timerProgressBar: true,
+      setShowAccModal(false);
+      setAccCode("");
+      setAccName("");
+      setAccIsHeader(false);
+      setFeedback({
+        type: "success",
+        msg: "Akun CoA baru berhasil ditambahkan.",
       });
     } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalSaveAccFailTitle"),
-        text:
-          err instanceof Error
-            ? err.message
-            : "Tidak dapat menghubungi server. Periksa koneksi internet Anda.",
-        confirmButtonColor: "#3b82f6",
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menambahkan akun CoA."),
       });
     } finally {
       setSavingAcc(false);
     }
   };
 
-  const handleExportKbd = async (
-    format: "csv" | "print",
-    type: "internal" | "pajak"
-  ) => {
-    if (selectedIds.length === 0) {
-      Swal.fire({
-        icon: "info",
-        title: t("expense.swalSelectKbdTitle"),
-        text: t("expense.swalSelectKbdText"),
-        confirmButtonColor: "#10b981",
-      });
-      return;
-    }
-
-    try {
-      const res = await fetch(`${API_BASE}/expenses/kbd`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ ids: selectedIds, type }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal membuat dokumen KBD.");
-      }
-
-      const kbdNo: string = json.kbd_no;
-      const total: number = Number(json.total || 0);
-      const items: Expense[] = json.expenses || [];
-      const creatorName = user?.full_name || user?.name || "Nita";
-      const dateStr: string =
-        json.date_str ||
-        new Date().toLocaleDateString("id-ID", {
-          day: "2-digit",
-          month: "long",
-          year: "numeric",
-        });
-      const reportTitle: string =
-        json.report_title ||
-        (type === "pajak"
-          ? "ANGGARAN DANA (PAJAK)"
-          : "ANGGARAN DANA (INTERNAL)");
-
-      await fetchExpenses(startDate, endDate);
-
-      if (format === "csv") {
-        const lines: string[] = [
-          `"PT. MEKATATA PERKASA MAKMUR"`,
-          `"${reportTitle}"`,
-          `"No. ${kbdNo}"`,
-          "",
-          `"Keperluan :"`,
-          ...items.map((exp, i) => {
-            const netPaid =
-              Number(exp.amount || 0) +
-              Number(exp.ppn_amount || 0) -
-              Number(exp.pph_amount || 0);
-            const taxSuffix =
-              Number(exp.ppn_amount || 0) > 0 || Number(exp.pph_amount || 0) > 0
-                ? ` (DPP: ${exp.amount}${
-                    Number(exp.ppn_amount || 0) > 0
-                      ? ` | +PPN: ${exp.ppn_amount}`
-                      : ""
-                  }${
-                    Number(exp.pph_amount || 0) > 0
-                      ? ` | -PPh: ${exp.pph_amount}`
-                      : ""
-                  })`
-                : "";
-            const desc = `${exp.description}${taxSuffix}`.replace(/"/g, '""');
-            return `${i + 1},"${desc}",Rp,${netPaid}`;
-          }),
-          "",
-          `,TOTAL,Rp,${total}`,
-          "",
-          `"Surabaya, ${dateStr}"`,
-          `Dibuat Oleh,Mengetahui,Menyetujui`,
-          "",
-          "",
-          `"${creatorName.replace(/"/g, '""')}",Melisa,HARIJANTO`,
-        ];
-
-        const blob = new Blob(["\uFEFF" + lines.join("\n")], {
-          type: "text/csv;charset=utf-8;",
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `KBD_${type}_${kbdNo.replace(/\//g, "_")}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        return;
-      }
-
-      const rowsHtml = items
-        .map((exp, idx) => {
-          const amount = Number(exp.amount || 0);
-          const ppn = Number(exp.ppn_amount || 0);
-          const pph = Number(exp.pph_amount || 0);
-          const netPaid = amount + ppn - pph;
-
-          const taxNote =
-            ppn > 0 || pph > 0
-              ? `<div style="font-size:11px;color:#555;margin-top:3px;font-weight:normal;">
-                  (DPP: ${formatRp(amount)}
-                  ${ppn > 0 ? ` | <span style="color:#059669;">+ PPN: ${formatRp(ppn)}</span>` : ""}
-                  ${pph > 0 ? ` | <span style="color:#e11d48;">- PPh: ${formatRp(pph)}</span>` : ""}
-                  )
-                </div>`
-              : "";
-
-          return `<tr>
-            <td class="col-no">${idx + 1}</td>
-            <td class="col-desc">${escapeHtml(exp.description)}${taxNote}</td>
-            <td class="col-curr">Rp</td>
-            <td class="col-amount">${Math.round(netPaid).toLocaleString("id-ID")}</td>
-          </tr>`;
-        })
-        .join("");
-
-      const printHtml = `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <title>${escapeHtml(reportTitle)}</title>
-  <style>
-    body { font-family: Arial, sans-serif; font-size: 14px; color: #000; background-color: #fff; margin: 0; padding: 20px 40px; }
-    .header-company { font-size: 16px; font-weight: bold; margin-bottom: 30px; }
-    .doc-title-container { text-align: center; font-weight: bold; margin-bottom: 20px; }
-    .doc-title { font-size: 15px; }
-    .doc-number { font-size: 14px; margin-top: 3px; }
-    .border-line { border-top: 1.5px solid #000; margin-bottom: 10px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-    td { padding: 4px 0; vertical-align: top; }
-    .col-no { width: 30px; text-align: center; }
-    .col-desc { width: 60%; }
-    .col-curr { width: 30px; text-align: left; }
-    .col-amount { text-align: right; width: 120px; }
-    .total-row td { font-weight: bold; padding-top: 10px; }
-    .total-amount-box { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; text-align: right; }
-    .total-curr-box { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; }
-    .signatures { margin-top: 40px; width: 100%; text-align: center; }
-    .signatures table { width: 100%; }
-    .signatures td { padding-top: 60px; font-weight: bold; }
-    .city-date { text-align: left; margin-bottom: 20px; }
-    @media print { @page { margin: 15mm; size: A4 portrait; } }
-  </style>
-</head>
-<body onload="window.print()">
-  <div class="header-company">PT. MEKATATA PERKASA MAKMUR</div>
-  <div class="doc-title-container">
-    <div class="doc-title">${escapeHtml(reportTitle)}</div>
-    <div class="doc-number">No. ${escapeHtml(kbdNo)}</div>
-  </div>
-  <div class="border-line"></div>
-  <div style="font-weight:bold;margin-bottom:5px;">Keperluan :</div>
-  <table>
-    <tbody>
-      ${rowsHtml}
-      <tr><td colspan="4" style="height:15px;"></td></tr>
-      <tr class="total-row">
-        <td colspan="2"></td>
-        <td class="total-curr-box">Rp</td>
-        <td class="total-amount-box">${Math.round(total).toLocaleString("id-ID")}</td>
-      </tr>
-    </tbody>
-  </table>
-  <div class="city-date">Surabaya, ${escapeHtml(dateStr)}</div>
-  <div class="signatures">
-    <table>
-      <tr>
-        <td style="text-align:left;font-weight:normal;padding-top:0;">Dibuat Oleh</td>
-        <td style="text-align:center;font-weight:normal;padding-top:0;">Mengetahui,</td>
-        <td style="text-align:right;font-weight:normal;padding-top:0;">Menyetujui,</td>
-      </tr>
-      <tr>
-        <td style="text-align:left;">${escapeHtml(creatorName)}</td>
-        <td style="text-align:center;">Melisa</td>
-        <td style="text-align:right;">HARIJANTO</td>
-      </tr>
-    </table>
-  </div>
-</body>
-</html>`;
-
-      const win = window.open("", "_blank");
-      if (win) {
-        win.document.open();
-        win.document.write(printHtml);
-        win.document.close();
-      }
-    } catch (err) {
-      Swal.fire({
-        icon: "error",
-        title: t("expense.swalErrorTitle"),
-        text: err instanceof Error ? err.message : "Gagal mengekspor KBD.",
-        confirmButtonColor: "#ef4444",
-      });
-    }
-  };
+  const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
 
   return (
-    <div className="space-y-6 pb-10 relative text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 relative">
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+            feedback.type === "success"
+              ? "bg-green-100 border-green-400 text-green-800"
+              : "bg-red-100 border-red-400 text-red-800"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button onClick={() => setFeedback(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3 transition-colors">
-            <FileText className="text-orange-600 w-7 h-7" /> {t("expense.title")}
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <FileText className="text-orange-600 w-7 h-7" /> Pengeluaran Biaya
           </h1>
-          <p className="text-slate-500 mt-1 transition-colors">
-            {t("expense.subtitle")}
+          <p className="text-slate-500 mt-1">
+            Catat biaya operasional dan cetak Anggaran Dana (KBD)
           </p>
         </div>
 
         <div className="flex items-center gap-3">
+          {/* DROPDOWN EKSPOR KBD */}
           <div className="relative group z-20">
             <button
               type="button"
               className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
             >
-              <Printer className="w-4 h-4" /> {t("expense.exportKbdBtn")}
+              <Printer className="w-4 h-4" /> Ekspor KBD Terpilih
+              {selectedIds.length > 0 && (
+                <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 text-white">
+                  {selectedIds.length}
+                </span>
+              )}
+              <ChevronDown className="w-4 h-4" />
             </button>
             <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
               <div className="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-400 uppercase">
-                {t("expense.internalReport")}
+                Lap. Internal (Asli)
               </div>
               <button
                 type="button"
                 onClick={() => handleExportKbd("csv", "internal")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
               >
-                {t("expense.downloadCsv")}
+                Unduh Excel (CSV)
               </button>
               <button
                 type="button"
                 onClick={() => handleExportKbd("print", "internal")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b transition-colors"
+                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b"
               >
-                {t("expense.printPdf")}
+                Cetak PDF / Layar
               </button>
 
               <div className="px-3 py-2 bg-purple-50 border-b font-bold text-xs text-purple-500 uppercase">
-                {t("expense.taxReport")}
+                Lap. Pajak (Tax)
               </div>
               <button
                 type="button"
                 onClick={() => handleExportKbd("csv", "pajak")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
               >
-                {t("expense.downloadCsv")}
+                Unduh Excel (CSV)
               </button>
               <button
                 type="button"
                 onClick={() => handleExportKbd("print", "pajak")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 transition-colors"
+                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
               >
-                {t("expense.printPdf")}
+                Cetak PDF / Layar
               </button>
             </div>
           </div>
 
-          {canAction("C", "Biaya") && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" /> {t("expense.recordBtn")}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" /> Catat Biaya
+          </button>
         </div>
       </div>
 
       {/* FILTER TANGGAL */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 transition-colors">
+      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 print:hidden">
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            fetchExpenses(startDate, endDate);
-          }}
+          onSubmit={handleFilterSubmit}
           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
         >
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <label className="font-semibold text-slate-500 text-sm">
-              {t("expense.periodLabel")}
+              Periode KBD:
             </label>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="border border-slate-300 bg-white text-slate-800 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors"
+              className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
             />
             <span className="text-slate-400 font-bold">-</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="border border-slate-300 bg-white text-slate-800 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors"
+              className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
             />
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="submit"
-              className="bg-orange-100 hover:bg-orange-200 text-orange-700 px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2 w-full sm:w-auto justify-center"
+              className="bg-orange-100 hover:bg-orange-200 text-orange-700 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center"
             >
-              <Filter className="w-4 h-4" /> {t("expense.filterBtn")}
+              <Filter className="w-4 h-4" /> Filter
             </button>
             {(startDate || endDate) && (
               <button
                 type="button"
-                onClick={() => {
-                  setStartDate("");
-                  setEndDate("");
-                  fetchExpenses("", "");
-                }}
-                title={t("expense.clearFilter")}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors"
+                onClick={handleResetFilter}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3.5 py-2 rounded-lg font-bold text-sm"
+                title="Hapus Filter"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -4349,195 +5253,213 @@ export default function ExpensePage() {
       </div>
 
       {/* TABEL DAFTAR BIAYA */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-colors">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print:hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
-            <thead className="bg-slate-50 border-b border-slate-200 transition-colors">
+            <thead className="bg-slate-50 border-b border-slate-200 text-sm text-slate-600">
               <tr>
                 <th className="p-4 w-12 text-center">
                   <input
                     type="checkbox"
                     checked={isAllChecked}
                     onChange={(e) => toggleAll(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 bg-white text-orange-600 focus:ring-orange-500 cursor-pointer"
+                    disabled={expenses.length === 0}
+                    className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
                   />
                 </th>
-                <th className="p-4 text-sm font-semibold text-slate-600">
-                  {t("expense.colDate")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600">
-                  {t("expense.colKbdNo")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600">
-                  {t("expense.colDesc")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-right">
-                  {t("expense.colAmount")}
-                </th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">
-                  {t("expense.colAction")}
-                </th>
+                <th className="p-4 font-semibold">Tanggal</th>
+                <th className="p-4 font-semibold">No. KBD</th>
+                <th className="p-4 font-semibold">Deskripsi</th>
+                <th className="p-4 font-semibold text-right">Nominal (Rp)</th>
+                <th className="p-4 font-semibold text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="p-8 text-center text-slate-500 animate-pulse"
-                  >
-                    {t("expense.loading")}
-                  </td>
-                </tr>
-              ) : expenses.length > 0 ? (
-                expenses.map((exp) => (
-                  <tr
-                    key={exp.id}
-                    className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
-                  >
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={i} className="border-b border-slate-100 animate-pulse">
                     <td className="p-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(exp.id)}
-                        onChange={() => toggleOne(exp.id)}
-                        className="w-4 h-4 rounded border-slate-300 bg-white text-orange-600 focus:ring-orange-500 cursor-pointer"
-                      />
+                      <div className="h-4 w-4 bg-slate-200 rounded mx-auto" />
                     </td>
-                    <td className="p-4 text-sm text-slate-700">
-                      {formatDateDMY(exp.date)}
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 rounded w-24" />
                     </td>
-                    <td className="p-4 text-sm font-bold text-orange-700">
-                      {exp.kbd_no || "-"}
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 rounded w-36" />
                     </td>
-                    <td className="p-4 text-sm text-slate-800 font-medium">
-                      {exp.description}
-                      {exp.reference_no && (
-                        <span className="text-xs text-slate-400 block">
-                          {exp.reference_no}
-                        </span>
-                      )}
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 rounded w-64" />
                     </td>
-                    <td className="p-4 text-sm font-bold text-slate-800 text-right">
-                      {formatRp(Number(exp.amount || 0))}
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 rounded w-28 ml-auto" />
                     </td>
-                    <td className="p-4 text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        {canAction("U", "Biaya") && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(exp)}
-                            title={t("expense.editTitle")}
-                            className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                        )}
-                        {canAction("D", "Biaya") && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(exp.id)}
-                            title={t("expense.deleteTitle")}
-                            className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
+                    <td className="p-4">
+                      <div className="h-6 bg-slate-200 rounded w-16 mx-auto" />
                     </td>
                   </tr>
                 ))
-              ) : (
+              ) : expenses.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-500">
-                    {t("expense.empty")}
+                    Belum ada catatan biaya pada rentang waktu ini.
                   </td>
                 </tr>
+              ) : (
+                expenses.map((exp) => {
+                  const ppn = Number(exp.ppn_amount ?? 0);
+                  const pph = Number(exp.pph_amount ?? 0);
+                  const net = Number(exp.amount) + ppn - pph;
+
+                  return (
+                    <tr
+                      key={exp.id}
+                      className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+                    >
+                      <td className="p-4 text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(exp.id)}
+                          onChange={() => toggleOne(exp.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="p-4 text-sm text-slate-700">
+                        {formatDate(exp.date)}
+                      </td>
+                      <td className="p-4 text-sm font-bold text-orange-700">
+                        {exp.kbd_no || "-"}
+                      </td>
+                      <td className="p-4 text-sm text-slate-800 font-medium">
+                        <div>{exp.description}</div>
+                        {exp.reference_no && (
+                          <span className="text-xs text-slate-400 block">
+                            {exp.reference_no}
+                          </span>
+                        )}
+                        {(ppn > 0 || pph > 0) && (
+                          <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
+                            {ppn > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                                +PPN: {formatRp(ppn)}
+                              </span>
+                            )}
+                            {pph > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                                -PPh: {formatRp(pph)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4 text-sm font-bold text-right">
+                        <div>{formatRp(exp.amount)}</div>
+                        {(ppn > 0 || pph > 0) && (
+                          <span className="text-[11px] font-semibold text-slate-500 block">
+                            Netto: {formatRp(net)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-4 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(exp)}
+                            className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+                            title="Edit Biaya"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExpense(exp.id)}
+                            className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors"
+                            title="Hapus Biaya"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* MODAL CATAT / EDIT BIAYA */}
-      {modalMode && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all"
-          onClick={() => setModalMode(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500 transition-colors"
-          >
+      {/* MODAL FORM CATAT / EDIT BIAYA */}
+      {showExpModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500">
             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
-                {modalMode === "edit"
-                  ? t("expense.modalEditTitle")
-                  : t("expense.modalCreateTitle")}
+              <h3 className="text-xl font-bold">
+                {editingId ? "Edit Data Pengeluaran" : "Catat Pengeluaran Baru"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+                onClick={() => setShowExpModal(false)}
+                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitExpense} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSaveExpense} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("expense.colDate")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Tanggal
                   </label>
                   <input
                     type="date"
                     required
                     value={formDate}
                     onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+                    className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("expense.refBonLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Nomor Referensi Bon (Opsional)
                   </label>
                   <input
                     type="text"
-                    value={formRef}
-                    onChange={(e) => setFormRef(e.target.value)}
-                    placeholder={t("expense.refBonPlaceholder")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+                    value={formRefNo}
+                    onChange={(e) => setFormRefNo(e.target.value)}
+                    placeholder="Cth: INV-PLN-12"
+                    className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-slate-200 pt-4">
+              <div className="border-t border-slate-200 pt-4">
                 <div className="flex justify-between items-center mb-2">
-                  <label className="block text-sm font-bold text-slate-700">
-                    {t("expense.journalSection")}
+                  <label className="block text-sm font-bold">
+                    Jurnal Akuntansi
                   </label>
                   <button
                     type="button"
-                    onClick={() => setShowQuickAcc(true)}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 bg-blue-50 px-2 py-1 rounded transition-colors"
+                    onClick={() => setShowAccModal(true)}
+                    className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 bg-blue-50 px-2 py-1 rounded"
                   >
-                    <Plus className="w-3 h-3" /> {t("expense.addCoaBtn")}
+                    <Plus className="w-3 h-3" /> Tambah Akun CoA Baru
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 bg-orange-50 p-4 rounded-lg border border-orange-100 transition-colors">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-50 p-4 rounded-lg border border-orange-100">
                   <div>
                     <label className="block text-sm font-bold text-orange-900 mb-1">
-                      {t("expense.expenseAccLabel")}
+                      Akun Biaya (Debit)
                     </label>
                     <select
                       required
-                      value={formAccCode}
-                      onChange={(e) => setFormAccCode(e.target.value)}
-                      className="w-full border border-orange-200 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+                      value={formAccountCode}
+                      onChange={(e) => setFormAccountCode(e.target.value)}
+                      className="w-full border border-orange-200 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
                     >
                       <option value="" disabled>
-                        {t("expense.selectExpenseAcc")}
+                        -- Pilih Beban --
                       </option>
                       {expenseAccounts.map((a) => (
                         <option key={a.code} value={a.code}>
@@ -4548,16 +5470,16 @@ export default function ExpensePage() {
                   </div>
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-1">
-                      {t("expense.paymentAccLabel")}
+                      Bayar Dari Akun (Kredit)
                     </label>
                     <select
                       required
-                      value={formPayCode}
-                      onChange={(e) => setFormPayCode(e.target.value)}
-                      className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+                      value={formPaymentCode}
+                      onChange={(e) => setFormPaymentCode(e.target.value)}
+                      className="w-full border border-slate-300 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
                     >
                       <option value="" disabled>
-                        {t("expense.selectPaymentAcc")}
+                        -- Pilih Kas/Bank --
                       </option>
                       {paymentAccounts.map((a) => (
                         <option key={a.code} value={a.code}>
@@ -4571,89 +5493,84 @@ export default function ExpensePage() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("expense.dppLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Total Nominal (DPP)
                   </label>
                   <input
-                    type="text"
-                    inputMode="numeric"
+                    type="number"
                     required
-                    value={formAmount}
-                    onChange={(e) =>
-                      setFormAmount(formatRibuanValue(e.target.value))
-                    }
+                    min={1}
+                    value={formAmount || ""}
+                    onChange={(e) => setFormAmount(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 text-center font-bold outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500 transition-colors"
+                    className="w-full border border-slate-300 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 <div>
-                  <label
-                    className="block text-sm font-semibold text-slate-700 mb-1"
-                    title={t("expense.ppnTooltip")}
-                  >
-                    <Plus className="w-3 h-3 inline text-emerald-600" />{" "}
-                    {t("expense.ppnLabel")}
+                  <label className="block text-sm font-semibold mb-1 text-emerald-700">
+                    + PPN (Masukan)
                   </label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    value={formPpn}
-                    onChange={(e) =>
-                      setFormPpn(formatRibuanValue(e.target.value))
-                    }
+                    type="number"
+                    min={0}
+                    value={formPpn || ""}
+                    onChange={(e) => setFormPpn(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 bg-white text-emerald-700 rounded-lg p-2.5 text-center font-bold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500 transition-colors"
+                    className="w-full border border-slate-300 text-emerald-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
-                  <label
-                    className="block text-sm font-semibold text-slate-700 mb-1"
-                    title={t("expense.pphTooltip")}
-                  >
-                    <Minus className="w-3 h-3 inline text-rose-600" />{" "}
-                    {t("expense.pphLabel")}
+                  <label className="block text-sm font-semibold mb-1 text-rose-700">
+                    - PPh (Potongan)
                   </label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    value={formPph}
-                    onChange={(e) =>
-                      setFormPph(formatRibuanValue(e.target.value))
-                    }
+                    type="number"
+                    min={0}
+                    value={formPph || ""}
+                    onChange={(e) => setFormPph(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 bg-white text-rose-700 rounded-lg p-2.5 text-center font-bold outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 transition-colors"
+                    className="w-full border border-slate-300 text-rose-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
               </div>
 
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm">
+                <span className="font-semibold text-slate-600">
+                  Total Netto Keluar Kas/Bank:
+                </span>
+                <span className="font-black text-orange-700 text-base">
+                  {formatRp(netKeluarBank)}
+                </span>
+              </div>
+
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("expense.descLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Deskripsi / Keterangan KBD
                 </label>
                 <textarea
                   required
                   rows={2}
-                  value={formDesc}
-                  onChange={(e) => setFormDesc(e.target.value)}
-                  placeholder={t("expense.descPlaceholder")}
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none transition-colors"
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="Cth: XL (0817770299) atau BPJS Kesehatan..."
+                  className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none"
                 />
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
-                  className="px-5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-bold transition-colors"
+                  onClick={() => setShowExpModal(false)}
+                  className="px-5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-bold"
                 >
-                  {t("expense.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors"
+                  disabled={submitting}
+                  className="bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md"
                 >
-                  {saving ? t("expense.saving") : t("expense.saveAndJournal")}
+                  {submitting ? "Menyimpan..." : "Simpan & Buat Jurnal"}
                 </button>
               </div>
             </form>
@@ -4662,121 +5579,227 @@ export default function ExpensePage() {
       )}
 
       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
-      {showQuickAcc && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all"
-          onClick={closeQuickAccountModal}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
-          >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="font-bold text-slate-800">
-                {t("expense.quickAccTitle")}
-              </h3>
+      {showAccModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600">
+            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+              <h3 className="font-bold">Tambah Akun CoA Baru</h3>
               <button
                 type="button"
-                onClick={closeQuickAccountModal}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm transition-colors"
+                onClick={() => setShowAccModal(false)}
+                className="text-slate-400 hover:text-red-500"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <form onSubmit={handleQuickAccountSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleSaveQuickAccount} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("expense.accCodeLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Kode Akun
                 </label>
                 <input
                   type="text"
                   required
-                  value={qaCode}
-                  onChange={(e) => setQaCode(e.target.value)}
-                  placeholder={t("expense.accCodePlaceholder")}
-                  className="w-full border border-slate-300 bg-slate-50 text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-mono transition-colors"
+                  value={accCode}
+                  onChange={(e) => setAccCode(e.target.value)}
+                  placeholder="Misal: 706 atau 115"
+                  className="w-full border rounded-lg p-2.5 text-sm font-mono bg-slate-50"
                 />
               </div>
-
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
-                  {t("expense.accNameLabel")}
+                <label className="block text-sm font-semibold mb-1">
+                  Nama Akun
                 </label>
                 <input
                   type="text"
                   required
-                  value={qaName}
-                  onChange={(e) => setQaName(e.target.value)}
-                  placeholder={t("expense.accNamePlaceholder")}
-                  className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium transition-colors"
+                  value={accName}
+                  onChange={(e) => setAccName(e.target.value)}
+                  placeholder="Misal: Biaya Langganan Server"
+                  className="w-full border rounded-lg p-2.5 text-sm font-medium"
                 />
               </div>
-
-              <div className="flex items-center gap-2 mt-2">
+              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
                 <input
                   type="checkbox"
-                  id="qaIsHeader"
-                  checked={qaIsHeader}
-                  onChange={(e) => setQaIsHeader(e.target.checked)}
-                  className="w-4 h-4 text-blue-600 bg-white border-gray-300 rounded cursor-pointer"
+                  checked={accIsHeader}
+                  onChange={(e) => setAccIsHeader(e.target.checked)}
+                  className="w-4 h-4 text-blue-600 rounded"
                 />
-                <label
-                  htmlFor="qaIsHeader"
-                  className="text-sm font-medium text-slate-700 cursor-pointer"
-                >
-                  {t("expense.isHeaderLabel")}
-                </label>
-              </div>
-
+                Jadikan Akun Induk (Header)
+              </label>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("expense.posLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Pos Saldo
                   </label>
                   <select
-                    value={qaPos}
-                    onChange={(e) => setQaPos(e.target.value as "-" | "D" | "K")}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm transition-colors"
+                    value={accNormalBalance}
+                    onChange={(e) => setAccNormalBalance(e.target.value)}
+                    className="w-full border rounded-lg p-2.5 text-sm"
                   >
-                    <option value="-">{t("expense.posNeutral")}</option>
-                    <option value="D">{t("expense.posDebit")}</option>
-                    <option value="K">{t("expense.posCredit")}</option>
+                    <option value="-">- (Netral)</option>
+                    <option value="D">D (Debit)</option>
+                    <option value="K">K (Kredit)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    {t("expense.levelLabel")}
+                  <label className="block text-sm font-semibold mb-1">
+                    Level Indentasi
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={10}
-                    value={qaLevel}
-                    onChange={(e) => setQaLevel(Number(e.target.value))}
-                    className="w-full border border-slate-300 bg-white text-slate-800 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm text-center transition-colors"
+                    value={accLevel}
+                    onChange={(e) => setAccLevel(Number(e.target.value))}
+                    className="w-full border rounded-lg p-2.5 text-sm text-center"
                   />
                 </div>
               </div>
-
-              <div className="flex justify-end gap-3 mt-6 border-t border-slate-100 pt-4">
+              <div className="flex justify-end gap-3 pt-4 border-t">
                 <button
                   type="button"
-                  onClick={closeQuickAccountModal}
-                  className="px-4 py-2 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg transition-colors"
+                  onClick={() => setShowAccModal(false)}
+                  className="px-4 py-2 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg"
                 >
-                  {t("expense.cancel")}
+                  Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingAcc}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-md transition-colors flex items-center gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2"
                 >
-                  <Save className="w-4 h-4" />{" "}
-                  {savingAcc ? t("expense.saving") : t("expense.saveAccBtn")}
+                  <Save className="w-4 h-4" /> Simpan Akun
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL / OVERLAY CETAK KBD A4 (PENGGANTI kbd_print.blade.php) */}
+      {kbdPrintData && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+            {/* Toolbar Non-Print */}
+            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+              <span className="font-bold text-sm">
+                Pratinjau Cetak KBD — {kbdPrintData.kbdNo}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKbdPrintData(null)}
+                  className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Kertas Dokumen KBD */}
+            <div className="p-8 sm:p-12 text-black font-sans text-sm">
+              <div className="text-base font-bold mb-7">
+                PT. BERLIAN MANDIRI PERKASA
+              </div>
+
+              <div className="text-center font-bold mb-5">
+                <div className="text-[15px]">{kbdPrintData.reportTitle}</div>
+                <div className="text-sm mt-1">No. {kbdPrintData.kbdNo}</div>
+              </div>
+
+              <div className="border-t-[1.5px] border-black mb-3" />
+
+              <div className="font-bold mb-2">Keperluan :</div>
+
+              <table className="w-full border-collapse mb-4">
+                <tbody>
+                  {kbdPrintData.expenses.map((exp, idx) => {
+                    const ppn = Number(exp.ppn_amount ?? 0);
+                    const pph = Number(exp.pph_amount ?? 0);
+                    const netPaid = Number(exp.amount) + ppn - pph;
+
+                    return (
+                      <tr key={exp.id} className="align-top">
+                        <td className="w-8 text-center py-1">{idx + 1}</td>
+                        <td className="w-[62%] py-1">
+                          <div>{exp.description}</div>
+                          {(ppn > 0 || pph > 0) && (
+                            <div className="text-[11px] text-slate-600 mt-0.5">
+                              (DPP: {formatRp(Number(exp.amount))}
+                              {ppn > 0 && (
+                                <span className="text-emerald-700">
+                                  {" "}
+                                  | + PPN: {formatRp(ppn)}
+                                </span>
+                              )}
+                              {pph > 0 && (
+                                <span className="text-rose-700">
+                                  {" "}
+                                  | - PPh: {formatRp(pph)}
+                                </span>
+                              )}
+                              )
+                            </div>
+                          )}
+                        </td>
+                        <td className="w-8 text-left py-1">Rp</td>
+                        <td className="w-32 text-right py-1">
+                          {Math.round(netPaid).toLocaleString("id-ID")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  <tr>
+                    <td colSpan={4} className="h-4" />
+                  </tr>
+
+                  <tr className="font-bold">
+                    <td colSpan={2} />
+                    <td className="border-y-[1.5px] border-black py-1 text-left">
+                      Rp
+                    </td>
+                    <td className="border-y-[1.5px] border-black py-1 text-right">
+                      {Math.round(kbdPrintData.total).toLocaleString("id-ID")}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div className="mt-6 mb-5">
+                Surabaya, {kbdPrintData.dateStr}
+              </div>
+
+              <table className="w-full text-center mt-6">
+                <tbody>
+                  <tr>
+                    <td className="text-left font-normal w-1/3">Dibuat Oleh</td>
+                    <td className="text-center font-normal w-1/3">
+                      Mengetahui,
+                    </td>
+                    <td className="text-right font-normal w-1/3">
+                      Menyetujui,
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="text-left font-bold pt-16">
+                      {kbdPrintData.creatorName}
+                    </td>
+                    <td className="text-center font-bold pt-16">Melisa</td>
+                    <td className="text-right font-bold pt-16">HARIJANTO</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
