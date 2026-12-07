@@ -209,9 +209,221 @@
 // }
 
 // src/pages/PurchaseAgingPage.tsx
+// import { useEffect, useState } from "react";
+// import { PieChart, Printer } from "lucide-react";
+// import { useLanguage } from "../../contexts/LanguageContext";
+
+// type AgingData = {
+//   belum_jatuh_tempo: number;
+//   "1_30_hari": number;
+//   "31_60_hari": number;
+//   "61_90_hari": number;
+//   lebih_90_hari: number;
+// };
+
+// type AgingDetail = {
+//   id: number;
+//   reference_no: string;
+//   supplier: string;
+//   phone: string;
+//   due_date: string;
+//   total: number;
+//   category: string;
+//   days_overdue: number;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+// const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+
+// export default function PurchaseAgingPage() {
+//   const { locale, t } = useLanguage();
+//   const [agingData, setAgingData] = useState<AgingData>({
+//     belum_jatuh_tempo: 0,
+//     "1_30_hari": 0,
+//     "31_60_hari": 0,
+//     "61_90_hari": 0,
+//     lebih_90_hari: 0,
+//   });
+//   const [details, setDetails] = useState<AgingDetail[]>([]);
+//   const [totalHutang, setTotalHutang] = useState(0);
+//   const [loading, setLoading] = useState(true);
+
+//   useEffect(() => {
+//     const token = localStorage.getItem("token");
+//     fetch(`${API_BASE}/purchases/aging`, {
+//       headers: {
+//         Accept: "application/json",
+//         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//       },
+//     })
+//       .then((r) => r.json())
+//       .then((json) => {
+//         if (json.agingData) setAgingData(json.agingData);
+//         setDetails(json.details || []);
+//         setTotalHutang(Number(json.totalHutang || 0));
+//       })
+//       .finally(() => setLoading(false));
+//   }, []);
+
+//   const pct = (val: number) => (totalHutang > 0 ? (val / totalHutang) * 100 : 0);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <PieChart className="text-orange-600 w-7 h-7" /> {t("purchaseAging.title")}
+//           </h1>
+//           <p className="text-slate-500 mt-1">{t("purchaseAging.subtitle")}</p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => window.print()}
+//           className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 print:hidden"
+//         >
+//           <Printer className="w-4 h-4" /> {t("purchaseAging.printBtn")}
+//         </button>
+//       </div>
+
+//       {/* 5 KOTAK METRIK */}
+//       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+//         <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl shadow-sm text-center">
+//           <h4 className="text-slate-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.notDue")}</h4>
+//           <p className="text-lg font-black text-slate-600">{formatRp(agingData.belum_jatuh_tempo)}</p>
+//         </div>
+//         <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow-sm text-center">
+//           <h4 className="text-amber-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue1_30")}</h4>
+//           <p className="text-lg font-black text-amber-600">{formatRp(agingData["1_30_hari"])}</p>
+//         </div>
+//         <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl shadow-sm text-center">
+//           <h4 className="text-orange-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue31_60")}</h4>
+//           <p className="text-lg font-black text-orange-600">{formatRp(agingData["31_60_hari"])}</p>
+//         </div>
+//         <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl shadow-sm text-center">
+//           <h4 className="text-rose-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue61_90")}</h4>
+//           <p className="text-lg font-black text-rose-600">{formatRp(agingData["61_90_hari"])}</p>
+//         </div>
+//         <div className="bg-red-50 border border-red-200 p-4 rounded-xl shadow-sm text-center">
+//           <h4 className="text-red-900 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue90Plus")}</h4>
+//           <p className="text-lg font-black text-red-700">{formatRp(agingData.lebih_90_hari)}</p>
+//         </div>
+//       </div>
+
+//       {/* PROGRESS BAR AP STRESS LEVEL */}
+//       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm print:hidden">
+//         <div className="flex justify-between items-center mb-3">
+//           <h3 className="font-bold text-slate-700">{t("purchaseAging.stressTitle")}</h3>
+//           <span className="font-black text-orange-700 text-lg">
+//             {t("purchaseAging.totalLabel")} {formatRp(totalHutang)}
+//           </span>
+//         </div>
+//         <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200">
+//           {totalHutang > 0 ? (
+//             <>
+//               <div style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }} className="bg-slate-400 h-full flex items-center justify-center text-[10px] text-white font-bold">
+//                 {pct(agingData.belum_jatuh_tempo) > 10 && `${Math.round(pct(agingData.belum_jatuh_tempo))}%`}
+//               </div>
+//               <div style={{ width: `${pct(agingData["1_30_hari"])}%` }} className="bg-amber-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
+//                 {pct(agingData["1_30_hari"]) > 10 && `${Math.round(pct(agingData["1_30_hari"]))}%`}
+//               </div>
+//               <div style={{ width: `${pct(agingData["31_60_hari"])}%` }} className="bg-orange-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
+//                 {pct(agingData["31_60_hari"]) > 10 && `${Math.round(pct(agingData["31_60_hari"]))}%`}
+//               </div>
+//               <div style={{ width: `${pct(agingData["61_90_hari"])}%` }} className="bg-rose-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
+//                 {pct(agingData["61_90_hari"]) > 10 && `${Math.round(pct(agingData["61_90_hari"]))}%`}
+//               </div>
+//               <div style={{ width: `${pct(agingData.lebih_90_hari)}%` }} className="bg-red-700 h-full flex items-center justify-center text-[10px] text-white font-bold">
+//                 {pct(agingData.lebih_90_hari) > 10 && `${Math.round(pct(agingData.lebih_90_hari))}%`}
+//               </div>
+//             </>
+//           ) : (
+//             <div className="w-full bg-slate-100 h-full flex items-center justify-center text-xs font-bold text-slate-400">
+//               {t("purchaseAging.allPaid")}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL RINCIAN */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="p-4 border-b border-slate-200 bg-slate-50 print:hidden">
+//           <h3 className="font-bold text-slate-800">{t("purchaseAging.tableTitle")}</h3>
+//         </div>
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse">
+//             <thead className="bg-slate-100 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colSupplier")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colPhone")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colRefNo")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colDueDate")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("purchaseAging.colStatus")}</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("purchaseAging.colRemaining")}</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td colSpan={6} className="p-10 text-center text-slate-500 animate-pulse">
+//                     {t("purchaseAging.loading")}
+//                   </td>
+//                 </tr>
+//               ) : details.length > 0 ? (
+//                 details.map((row) => (
+//                   <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50">
+//                     <td className="p-4 text-sm font-bold text-slate-800">{row.supplier}</td>
+//                     <td className="p-4 text-sm text-slate-600">{row.phone || t("purchaseAging.noPhone")}</td>
+//                     <td className="p-4 text-sm font-bold text-orange-700">{row.reference_no}</td>
+//                     <td className="p-4 text-sm text-slate-600">
+//                       {new Date(row.due_date).toLocaleDateString(locale === "id" ? "id-ID" : "en-GB")}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {row.category === "belum_jatuh_tempo" ? (
+//                         <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold">
+//                           {t("purchaseAging.statusSafe")}
+//                         </span>
+//                       ) : row.category === "1_30_hari" ? (
+//                         <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">
+//                           {t("purchaseAging.statusLate", { days: row.days_overdue })}
+//                         </span>
+//                       ) : row.category === "31_60_hari" ? (
+//                         <span className="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">
+//                           {t("purchaseAging.statusLate", { days: row.days_overdue })}
+//                         </span>
+//                       ) : row.category === "61_90_hari" ? (
+//                         <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">
+//                           {t("purchaseAging.statusLate", { days: row.days_overdue })}
+//                         </span>
+//                       ) : (
+//                         <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold">
+//                           {t("purchaseAging.statusCritical", { days: row.days_overdue })}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm font-black text-slate-800 text-right">
+//                       {Math.round(row.total).toLocaleString("id-ID")}
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={6} className="p-10 text-center text-slate-500 font-bold">
+//                     {t("purchaseAging.empty")}
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+//     </div>
+//   );
+// }
+
+// src/pages/purchases/PurchaseAgingPage.tsx
 import { useEffect, useState } from "react";
 import { PieChart, Printer } from "lucide-react";
-import { useLanguage } from "../../contexts/LanguageContext";
+import api from "../lib/api";
 
 type AgingData = {
   belum_jatuh_tempo: number;
@@ -221,22 +433,21 @@ type AgingData = {
   lebih_90_hari: number;
 };
 
-type AgingDetail = {
+type AgingRow = {
   id: number;
   reference_no: string;
   supplier: string;
-  phone: string;
+  phone?: string;
   due_date: string;
   total: number;
   category: string;
   days_overdue: number;
+  items?: { product_sku: string; quantity: number; product?: { name: string; unit?: string } }[];
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-const formatRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`;
+const formatRp = (val: number) => `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
 export default function PurchaseAgingPage() {
-  const { locale, t } = useLanguage();
   const [agingData, setAgingData] = useState<AgingData>({
     belum_jatuh_tempo: 0,
     "1_30_hari": 0,
@@ -244,101 +455,95 @@ export default function PurchaseAgingPage() {
     "61_90_hari": 0,
     lebih_90_hari: 0,
   });
-  const [details, setDetails] = useState<AgingDetail[]>([]);
+  const [details, setDetails] = useState<AgingRow[]>([]);
   const [totalHutang, setTotalHutang] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    fetch(`${API_BASE}/purchases/aging`, {
-      headers: {
-        Accept: "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    })
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.agingData) setAgingData(json.agingData);
-        setDetails(json.details || []);
-        setTotalHutang(Number(json.totalHutang || 0));
-      })
-      .finally(() => setLoading(false));
+    api.get("/purchases/aging").then((res) => {
+      const d = res.data?.data;
+      if (d?.agingData) setAgingData(d.agingData);
+      setDetails(d?.details ?? []);
+      setTotalHutang(Number(d?.totalHutang ?? 0));
+    }).finally(() => setLoading(false));
   }, []);
 
   const pct = (val: number) => (totalHutang > 0 ? (val / totalHutang) * 100 : 0);
+
+  if (loading) {
+    return (
+      <div className="space-y-6 pb-10 animate-pulse">
+        <div className="h-9 bg-slate-200 rounded w-64" />
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-24 bg-slate-200 rounded-xl" />
+          ))}
+        </div>
+        <div className="h-24 bg-slate-200 rounded-xl" />
+        <div className="h-64 bg-slate-200 rounded-xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-10 text-slate-800">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <PieChart className="text-orange-600 w-7 h-7" /> {t("purchaseAging.title")}
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <PieChart className="text-orange-600 w-7 h-7" /> Laporan Umur Hutang
           </h1>
-          <p className="text-slate-500 mt-1">{t("purchaseAging.subtitle")}</p>
+          <p className="text-slate-500 mt-1">Account Payable (AP) Aging - Ringkasan Kewajiban ke Pemasok</p>
         </div>
         <button
-          type="button"
           onClick={() => window.print()}
-          className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 print:hidden"
+          className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden"
         >
-          <Printer className="w-4 h-4" /> {t("purchaseAging.printBtn")}
+          <Printer className="w-4 h-4" /> Cetak Laporan Kewajiban
         </button>
       </div>
 
       {/* 5 KOTAK METRIK */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl shadow-sm text-center">
-          <h4 className="text-slate-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.notDue")}</h4>
+        <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl text-center">
+          <h4 className="text-slate-700 font-bold text-xs uppercase mb-1">Aman (Belum Tempo)</h4>
           <p className="text-lg font-black text-slate-600">{formatRp(agingData.belum_jatuh_tempo)}</p>
         </div>
-        <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow-sm text-center">
-          <h4 className="text-amber-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue1_30")}</h4>
+        <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center">
+          <h4 className="text-amber-800 font-bold text-xs uppercase mb-1">Telat 1-30 Hari</h4>
           <p className="text-lg font-black text-amber-600">{formatRp(agingData["1_30_hari"])}</p>
         </div>
-        <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl shadow-sm text-center">
-          <h4 className="text-orange-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue31_60")}</h4>
+        <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl text-center">
+          <h4 className="text-orange-800 font-bold text-xs uppercase mb-1">Telat 31-60 Hari</h4>
           <p className="text-lg font-black text-orange-600">{formatRp(agingData["31_60_hari"])}</p>
         </div>
-        <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl shadow-sm text-center">
-          <h4 className="text-rose-800 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue61_90")}</h4>
+        <div className="bg-rose-50 border border-rose-200 p-4 rounded-xl text-center">
+          <h4 className="text-rose-800 font-bold text-xs uppercase mb-1">Telat 61-90 Hari</h4>
           <p className="text-lg font-black text-rose-600">{formatRp(agingData["61_90_hari"])}</p>
         </div>
-        <div className="bg-red-50 border border-red-200 p-4 rounded-xl shadow-sm text-center">
-          <h4 className="text-red-900 font-bold text-xs uppercase mb-1">{t("purchaseAging.overdue90Plus")}</h4>
+        <div className="bg-red-50 border border-red-200 p-4 rounded-xl text-center">
+          <h4 className="text-red-900 font-bold text-xs uppercase mb-1">Kritis &gt; 90 Hari</h4>
           <p className="text-lg font-black text-red-700">{formatRp(agingData.lebih_90_hari)}</p>
         </div>
       </div>
 
-      {/* PROGRESS BAR AP STRESS LEVEL */}
+      {/* PROGRESS BAR */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm print:hidden">
         <div className="flex justify-between items-center mb-3">
-          <h3 className="font-bold text-slate-700">{t("purchaseAging.stressTitle")}</h3>
-          <span className="font-black text-orange-700 text-lg">
-            {t("purchaseAging.totalLabel")} {formatRp(totalHutang)}
-          </span>
+          <h3 className="font-bold text-slate-700">Rasio Kewajiban Hutang Usaha (AP Stress Level)</h3>
+          <span className="font-black text-orange-700 text-lg">Total: {formatRp(totalHutang)}</span>
         </div>
         <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200">
           {totalHutang > 0 ? (
             <>
-              <div style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }} className="bg-slate-400 h-full flex items-center justify-center text-[10px] text-white font-bold">
-                {pct(agingData.belum_jatuh_tempo) > 10 && `${Math.round(pct(agingData.belum_jatuh_tempo))}%`}
-              </div>
-              <div style={{ width: `${pct(agingData["1_30_hari"])}%` }} className="bg-amber-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
-                {pct(agingData["1_30_hari"]) > 10 && `${Math.round(pct(agingData["1_30_hari"]))}%`}
-              </div>
-              <div style={{ width: `${pct(agingData["31_60_hari"])}%` }} className="bg-orange-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
-                {pct(agingData["31_60_hari"]) > 10 && `${Math.round(pct(agingData["31_60_hari"]))}%`}
-              </div>
-              <div style={{ width: `${pct(agingData["61_90_hari"])}%` }} className="bg-rose-500 h-full flex items-center justify-center text-[10px] text-white font-bold">
-                {pct(agingData["61_90_hari"]) > 10 && `${Math.round(pct(agingData["61_90_hari"]))}%`}
-              </div>
-              <div style={{ width: `${pct(agingData.lebih_90_hari)}%` }} className="bg-red-700 h-full flex items-center justify-center text-[10px] text-white font-bold">
-                {pct(agingData.lebih_90_hari) > 10 && `${Math.round(pct(agingData.lebih_90_hari))}%`}
-              </div>
+              <div style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }} className="bg-slate-400 h-full" />
+              <div style={{ width: `${pct(agingData["1_30_hari"])}%` }} className="bg-amber-500 h-full" />
+              <div style={{ width: `${pct(agingData["31_60_hari"])}%` }} className="bg-orange-500 h-full" />
+              <div style={{ width: `${pct(agingData["61_90_hari"])}%` }} className="bg-rose-500 h-full" />
+              <div style={{ width: `${pct(agingData.lebih_90_hari)}%` }} className="bg-red-700 h-full" />
             </>
           ) : (
             <div className="w-full bg-slate-100 h-full flex items-center justify-center text-xs font-bold text-slate-400">
-              {t("purchaseAging.allPaid")}
+              SELURUH HUTANG TELAH DILUNASI
             </div>
           )}
         </div>
@@ -346,71 +551,59 @@ export default function PurchaseAgingPage() {
 
       {/* TABEL RINCIAN */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50 print:hidden">
-          <h3 className="font-bold text-slate-800">{t("purchaseAging.tableTitle")}</h3>
-        </div>
+        <div className="p-4 border-b bg-slate-50 font-bold">Daftar Hutang Pemasok (Prioritas Pembayaran Kas)</div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-slate-100 border-b border-slate-200">
+            <thead className="bg-slate-100 border-b text-sm text-slate-600">
               <tr>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colSupplier")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colPhone")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colRefNo")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">{t("purchaseAging.colDueDate")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center">{t("purchaseAging.colStatus")}</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-right">{t("purchaseAging.colRemaining")}</th>
+                <th className="p-4">Supplier / Pemasok</th>
+                <th className="p-4">Telepon</th>
+                <th className="p-4">No. Referensi (PO)</th>
+                <th className="p-4">Produk</th>
+                <th className="p-4">Jatuh Tempo</th>
+                <th className="p-4 text-center">Status Kewajiban</th>
+                <th className="p-4 text-right">Sisa Hutang (Rp)</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="p-10 text-center text-slate-500 animate-pulse">
-                    {t("purchaseAging.loading")}
-                  </td>
-                </tr>
-              ) : details.length > 0 ? (
+              {details.length === 0 ? (
+                <tr><td colSpan={7} className="p-10 text-center text-slate-500 font-bold">Tidak ada tanggungan hutang ke supplier saat ini.</td></tr>
+              ) : (
                 details.map((row) => (
-                  <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-4 text-sm font-bold text-slate-800">{row.supplier}</td>
-                    <td className="p-4 text-sm text-slate-600">{row.phone || t("purchaseAging.noPhone")}</td>
-                    <td className="p-4 text-sm font-bold text-orange-700">{row.reference_no}</td>
-                    <td className="p-4 text-sm text-slate-600">
-                      {new Date(row.due_date).toLocaleDateString(locale === "id" ? "id-ID" : "en-GB")}
+                  <tr key={row.id} className="border-b hover:bg-slate-50 text-sm">
+                    <td className="p-4 font-bold">{row.supplier}</td>
+                    <td className="p-4 text-slate-600">{row.phone || "Tidak ada nomor"}</td>
+                    <td className="p-4 font-bold text-orange-700">{row.reference_no}</td>
+                    <td className="p-4 text-xs max-w-[220px]">
+                      {row.items && row.items.length === 1 ? (
+                        <div>
+                          <div className="font-semibold truncate">{row.items[0].product?.name || row.items[0].product_sku}</div>
+                          <span className="text-[11px] text-slate-500">{row.items[0].quantity} {row.items[0].product?.unit || "Unit"}</span>
+                        </div>
+                      ) : row.items && row.items.length > 1 ? (
+                        <ul className="space-y-1">
+                          {row.items.map((it, i) => (
+                            <li key={i} className="flex justify-between gap-2 bg-slate-50 px-2 py-0.5 rounded border">
+                              <span className="truncate">• {it.product?.name || it.product_sku}</span>
+                              <span className="text-[10px] font-bold text-orange-600 shrink-0">{it.quantity}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : "-"}
                     </td>
+                    <td className="p-4 text-slate-600">{new Date(row.due_date).toLocaleDateString("id-ID")}</td>
                     <td className="p-4 text-center">
                       {row.category === "belum_jatuh_tempo" ? (
-                        <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold">
-                          {t("purchaseAging.statusSafe")}
-                        </span>
-                      ) : row.category === "1_30_hari" ? (
-                        <span className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">
-                          {t("purchaseAging.statusLate", { days: row.days_overdue })}
-                        </span>
-                      ) : row.category === "31_60_hari" ? (
-                        <span className="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">
-                          {t("purchaseAging.statusLate", { days: row.days_overdue })}
-                        </span>
-                      ) : row.category === "61_90_hari" ? (
-                        <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">
-                          {t("purchaseAging.statusLate", { days: row.days_overdue })}
-                        </span>
+                        <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold">Aman</span>
                       ) : (
-                        <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold">
-                          {t("purchaseAging.statusCritical", { days: row.days_overdue })}
+                        <span className="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">
+                          Telat {row.days_overdue} Hari
                         </span>
                       )}
                     </td>
-                    <td className="p-4 text-sm font-black text-slate-800 text-right">
-                      {Math.round(row.total).toLocaleString("id-ID")}
-                    </td>
+                    <td className="p-4 font-black text-right">{row.total.toLocaleString("id-ID")}</td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="p-10 text-center text-slate-500 font-bold">
-                    {t("purchaseAging.empty")}
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>
