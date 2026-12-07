@@ -38,7 +38,7 @@ const translations: Record<Locale, Record<string, string>> = {
     // --- DASHBOARD ---
     "dash.loading": "Memuat Dashboard Keuangan...",
     "dash.title": "Dashboard Keuangan",
-    "dash.subtitle": "Ringkasan bisnis PT Mekatata Perkasa Makmur (Bulan {month})",
+    "dash.subtitle": "Ringkasan bisnis PT Berlian Mandiri Perkasa (Bulan {month})",
     "dash.getIcs": "Dapatkan Tautan Kalender (ICS)",
     "dash.alertOverdueTitle":
       "Peringatan Kritis! Terdapat {count} Tagihan Lewat Jatuh Tempo",
@@ -1446,7 +1446,7 @@ const translations: Record<Locale, Record<string, string>> = {
     // --- DASHBOARD ---
     "dash.loading": "Loading Financial Dashboard...",
     "dash.title": "Financial Dashboard",
-    "dash.subtitle": "Business summary of PT Mekatata Perkasa Makmur ({month})",
+    "dash.subtitle": "Business summary of PT Berlian Mandiri Perkasa ({month})",
     "dash.getIcs": "Get Calendar Feed (ICS)",
     "dash.alertOverdueTitle":
       "Critical Warning! {count} Overdue Bill(s) Found",

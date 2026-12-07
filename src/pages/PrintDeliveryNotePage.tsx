@@ -185,7 +185,7 @@ export default function PrintDeliveryNotePage() {
         <div style={{ width: "28%" }}>
           <p style={{ margin: 0 }}>Hormat Kami,</p>
           <div style={{ borderTop: "1px solid #333", marginTop: 50, width: "90%", marginLeft: "auto", marginRight: "auto", paddingTop: 4, fontWeight: "bold", fontSize: 10 }}>
-            PT. Mekatata Perkasa Makmur
+            PT. Berlian Mandiri Perkasa
           </div>
         </div>
       </div>

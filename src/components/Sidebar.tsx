@@ -526,7 +526,7 @@
 //     <aside className="w-[260px] bg-slate-900 text-white border-r border-slate-800 h-screen sticky top-0 flex flex-col font-sans">
 //       <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800 shrink-0">
 //         <div className="flex items-center gap-2">
-//           <div><h1 className="text-sm font-bold text-red-500 leading-tight">PT Mekatata Perkasa Makmur</h1></div>
+//           <div><h1 className="text-sm font-bold text-red-500 leading-tight">PT Berlian Mandiri Perkasa</h1></div>
 //         </div>
 //         {/* <button className="text-slate-400 hover:text-white transition-colors"><PanelLeftClose size={18} /></button> */}
 //       </div>
@@ -916,7 +916,7 @@
 //         >
 //           {!isCollapsed && (
 //             <h1 className="text-[13px] font-bold text-red-600 dark:text-red-500 leading-snug w-full whitespace-normal pr-2">
-//               PT Mekatata Perkasa Makmur
+//               PT Berlian Mandiri Perkasa
 //             </h1>
 //           )}
 //           <button
@@ -1421,7 +1421,7 @@
 //         >
 //           {!isCollapsed && (
 //             <h1 className="text-[13px] font-bold text-red-600 leading-snug w-full whitespace-normal pr-2">
-//               PT Mekatata Perkasa Makmur
+//               PT Berlian Mandiri Perkasa
 //             </h1>
 //           )}
 //           <button
@@ -1926,8 +1926,8 @@ export default function Sidebar() {
           }`}
         >
           {!isCollapsed && (
-            <h1 className="text-[13px] font-bold text-red-600 leading-snug w-full whitespace-normal pr-2">
-              PT Mekatata Perkasa Makmur
+            <h1 className="text-[13px] font-bold text-orange-400 leading-snug w-full whitespace-normal pr-2">
+              PT Berlian Mandiri Perkasa
             </h1>
           )}
           <button

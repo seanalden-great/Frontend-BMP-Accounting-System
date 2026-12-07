@@ -510,7 +510,7 @@
 //             Dashboard Keuangan
 //           </h2>
 //           <p className="text-slate-500 mt-1">
-//             Ringkasan bisnis PT Mekatata Perkasa Makmur (Bulan {currentMonthYear})
+//             Ringkasan bisnis PT Berlian Mandiri Perkasa (Bulan {currentMonthYear})
 //           </p>
 //         </div>
 
