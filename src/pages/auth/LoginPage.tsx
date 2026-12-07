@@ -39,10 +39,10 @@
 //           <h1 className="text-2xl font-bold text-orange-400">PT Berlian Mandiri Perkasa</h1>
 //           <p className="text-slate-400 mt-2 text-sm">Sistem ERP Internal Management</p>
 //         </div>
-        
+
 //         <div className="p-8">
 //           <h2 className="text-2xl font-bold text-slate-800 mb-6 text-center">Masuk ke Akun Anda</h2>
-          
+
 //           {errorMsg && (
 //             <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-5 text-center font-medium border border-red-200">
 //               {errorMsg}
@@ -130,7 +130,7 @@
 //       //   username,
 //       //   password
 //       // });
-      
+
 
 //       login(response.data.token, response.data.user);
 //     } catch (error: any) {
@@ -147,10 +147,10 @@
 //           <h1 className="text-2xl font-bold text-red-500">PT Berlian Mandiri Perkasa</h1>
 //           <p className="text-slate-400 mt-2 text-sm">Sistem ERP Internal Management</p>
 //         </div>
-        
+
 //         <div className="p-8">
 //           <h2 className="text-2xl font-bold text-slate-800 mb-6 text-center">Masuk ke Akun Anda</h2>
-          
+
 //           {errorMsg && (
 //             <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-5 text-center font-medium border border-red-200">
 //               {errorMsg}
@@ -253,7 +253,18 @@ export default function LoginPage() {
         remember,
       });
 
-      login(response.data.token, response.data.user);
+      const payload = response.data?.data ?? response.data;
+      const token = payload?.token;
+      const user = payload?.user;
+
+      if (!token || !user) {
+        setErrorMsg("Format response login tidak valid.");
+        return;
+      }
+
+      login(token, user);
+
+      // login(response.data.token, response.data.user);
     } catch (error: unknown) {
       setErrorMsg(extractApiError(error, "Gagal terhubung ke server."));
     } finally {
