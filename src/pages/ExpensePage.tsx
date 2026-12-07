@@ -4784,6 +4784,1029 @@
 //   );
 // }
 
+// // src/pages/expenses/ExpensesPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   FileText,
+//   Printer,
+//   Plus,
+//   Filter,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   ChevronDown,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type ExpenseRow = {
+//   id: number;
+//   date: string;
+//   kbd_no?: string | null;
+//   reference_no?: string | null;
+//   contact_id?: number | null;
+//   account_code: string;
+//   payment_code: string;
+//   amount: number;
+//   ppn_amount?: number;
+//   pph_amount?: number;
+//   description: string;
+//   account?: AccountOption;
+//   payment_account?: AccountOption;
+// };
+
+// type KbdPrintData = {
+//   expenses: ExpenseRow[];
+//   kbdNo: string;
+//   total: number;
+//   dateStr: string;
+//   creatorName: string;
+//   reportTitle: string;
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function ExpensesPage() {
+//   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+//   const [expenseAccounts, setExpenseAccounts] = useState<AccountOption[]>([]);
+//   const [paymentAccounts, setPaymentAccounts] = useState<AccountOption[]>([]);
+//   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+//   // Filter state
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+
+//   // UI state
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit Expense
+//   const [showExpModal, setShowExpModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [formDate, setFormDate] = useState(todayStr());
+//   const [formRefNo, setFormRefNo] = useState("");
+//   const [formAccountCode, setFormAccountCode] = useState("");
+//   const [formPaymentCode, setFormPaymentCode] = useState("");
+//   const [formAmount, setFormAmount] = useState<number>(0);
+//   const [formPpn, setFormPpn] = useState<number>(0);
+//   const [formPph, setFormPph] = useState<number>(0);
+//   const [formDescription, setFormDescription] = useState("");
+
+//   // Modal Quick Account CoA
+//   const [showAccModal, setShowAccModal] = useState(false);
+//   const [accCode, setAccCode] = useState("");
+//   const [accName, setAccName] = useState("");
+//   const [accIsHeader, setAccIsHeader] = useState(false);
+//   const [accNormalBalance, setAccNormalBalance] = useState("D");
+//   const [accLevel, setAccLevel] = useState(1);
+//   const [savingAcc, setSavingAcc] = useState(false);
+
+//   // Modal Print Preview KBD (A4)
+//   const [kbdPrintData, setKbdPrintData] = useState<KbdPrintData | null>(null);
+
+//   const fetchExpenses = useCallback(
+//     async (sDate = startDate, eDate = endDate) => {
+//       setLoading(true);
+//       try {
+//         const params: Record<string, string> = {};
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+
+//         const res = await api.get("/expenses", { params });
+//         const d = res.data?.data;
+//         setExpenses(d?.expenses ?? []);
+//         setExpenseAccounts(d?.expenseAccounts ?? []);
+//         setPaymentAccounts(d?.paymentAccounts ?? []);
+//         setSelectedIds([]);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data pengeluaran biaya."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [startDate, endDate]
+//   );
+
+//   useEffect(() => {
+//     fetchExpenses("", "");
+//     // eslint-disable-next-line react-hooks/exhaustive-deps
+//   }, []);
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     fetchExpenses(startDate, endDate);
+//   };
+
+//   const handleResetFilter = () => {
+//     setStartDate("");
+//     setEndDate("");
+//     fetchExpenses("", "");
+//   };
+
+//   // Checkbox selection
+//   const isAllChecked =
+//     expenses.length > 0 && selectedIds.length === expenses.length;
+
+//   const toggleAll = (checked: boolean) => {
+//     setSelectedIds(checked ? expenses.map((e) => e.id) : []);
+//   };
+
+//   const toggleOne = (id: number) => {
+//     setSelectedIds((prev) =>
+//       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+//     );
+//   };
+
+//   // Export KBD (CSV or Print Preview)
+//   const handleExportKbd = async (
+//     format: "csv" | "print",
+//     type: "internal" | "pajak"
+//   ) => {
+//     if (selectedIds.length === 0) {
+//       setFeedback({
+//         type: "error",
+//         msg: "Silakan centang minimal 1 catatan biaya terlebih dahulu sebelum mengekspor KBD.",
+//       });
+//       return;
+//     }
+
+//     setFeedback(null);
+//     const idsParam = selectedIds.join(",");
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "csv", type },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `KBD_${type}_${todayStr()}.csv`;
+//         a.click();
+//         await fetchExpenses();
+//       } else {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "json", type },
+//         });
+//         const d = res.data?.data;
+//         if (d) {
+//           setKbdPrintData(d);
+//           await fetchExpenses();
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor dokumen KBD."),
+//       });
+//     }
+//   };
+
+//   // Open Create / Edit Modal
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setFormDate(todayStr());
+//     setFormRefNo("");
+//     setFormAccountCode("");
+//     setFormPaymentCode("");
+//     setFormAmount(0);
+//     setFormPpn(0);
+//     setFormPph(0);
+//     setFormDescription("");
+//     setShowExpModal(true);
+//   };
+
+//   const openEditModal = (exp: ExpenseRow) => {
+//     setEditingId(exp.id);
+//     setFormDate(exp.date.split("T")[0]);
+//     setFormRefNo(exp.reference_no || "");
+//     setFormAccountCode(exp.account_code);
+//     setFormPaymentCode(exp.payment_code);
+//     setFormAmount(Math.floor(Number(exp.amount) || 0));
+//     setFormPpn(Math.floor(Number(exp.ppn_amount) || 0));
+//     setFormPph(Math.floor(Number(exp.pph_amount) || 0));
+//     setFormDescription(exp.description);
+//     setShowExpModal(true);
+//   };
+
+//   const handleSaveExpense = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload = {
+//       date: formDate,
+//       reference_no: formRefNo.trim() || null,
+//       account_code: formAccountCode,
+//       payment_code: formPaymentCode,
+//       amount: formAmount,
+//       ppn_amount: formPpn || 0,
+//       pph_amount: formPph || 0,
+//       description: formDescription.trim(),
+//     };
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/expenses/${editingId}`, payload)
+//         : await api.post("/expenses", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Catatan biaya berhasil disimpan.",
+//       });
+//       setShowExpModal(false);
+//       await fetchExpenses();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan catatan biaya."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDeleteExpense = async (id: number) => {
+//     if (
+//       !window.confirm(
+//         "Yakin ingin menghapus catatan biaya ini secara permanen?"
+//       )
+//     )
+//       return;
+
+//     try {
+//       const res = await api.delete(`/expenses/${id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Catatan biaya berhasil dihapus.",
+//       });
+//       await fetchExpenses();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus catatan biaya."),
+//       });
+//     }
+//   };
+
+//   // Quick Add Account CoA
+//   const handleSaveQuickAccount = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSavingAcc(true);
+//     try {
+//       const res = await api.post("/accounts", {
+//         code: accCode.trim(),
+//         name: accName.trim(),
+//         is_header: accIsHeader ? 1 : 0,
+//         normal_balance: accNormalBalance,
+//         level: accLevel,
+//       });
+
+//       const created: AccountOption | undefined =
+//         res.data?.account ?? res.data?.data;
+
+//       if (created?.code) {
+//         if (["6", "7", "8", "9"].includes(created.code.charAt(0))) {
+//           setExpenseAccounts((prev) => [...prev, created]);
+//           setFormAccountCode(created.code);
+//         } else {
+//           setPaymentAccounts((prev) => [...prev, created]);
+//           setFormPaymentCode(created.code);
+//         }
+//       }
+
+//       setShowAccModal(false);
+//       setAccCode("");
+//       setAccName("");
+//       setAccIsHeader(false);
+//       setFeedback({
+//         type: "success",
+//         msg: "Akun CoA baru berhasil ditambahkan.",
+//       });
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menambahkan akun CoA."),
+//       });
+//     } finally {
+//       setSavingAcc(false);
+//     }
+//   };
+
+//   const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 relative">
+//       {/* FEEDBACK BANNER */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold flex items-center gap-3">
+//             <FileText className="text-orange-600 w-7 h-7" /> Pengeluaran Biaya
+//           </h1>
+//           <p className="text-slate-500 mt-1">
+//             Catat biaya operasional dan cetak Anggaran Dana (KBD)
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3">
+//           {/* DROPDOWN EKSPOR KBD */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor KBD Terpilih
+//               {selectedIds.length > 0 && (
+//                 <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 text-white">
+//                   {selectedIds.length}
+//                 </span>
+//               )}
+//               <ChevronDown className="w-4 h-4" />
+//             </button>
+//             <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
+//               <div className="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-400 uppercase">
+//                 Lap. Internal (Asli)
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("csv", "internal")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 Unduh Excel (CSV)
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("print", "internal")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b"
+//               >
+//                 Cetak PDF / Layar
+//               </button>
+
+//               <div className="px-3 py-2 bg-purple-50 border-b font-bold text-xs text-purple-500 uppercase">
+//                 Lap. Pajak (Tax)
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("csv", "pajak")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 Unduh Excel (CSV)
+//               </button>
+//               <button
+//                 type="button"
+//                 onClick={() => handleExportKbd("print", "pajak")}
+//                 className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
+//               >
+//                 Cetak PDF / Layar
+//               </button>
+//             </div>
+//           </div>
+
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm flex items-center gap-2"
+//           >
+//             <Plus className="w-4 h-4" /> Catat Biaya
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* FILTER TANGGAL */}
+//       <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 print:hidden">
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 text-sm">
+//               Periode KBD:
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+//             />
+//             <span className="text-slate-400 font-bold">-</span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+//             />
+//           </div>
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               className="bg-orange-100 hover:bg-orange-200 text-orange-700 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center"
+//             >
+//               <Filter className="w-4 h-4" /> Filter
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={handleResetFilter}
+//                 className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3.5 py-2 rounded-lg font-bold text-sm"
+//                 title="Hapus Filter"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+//       </div>
+
+//       {/* TABEL DAFTAR BIAYA */}
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print:hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 border-b border-slate-200 text-sm text-slate-600">
+//               <tr>
+//                 <th className="p-4 w-12 text-center">
+//                   <input
+//                     type="checkbox"
+//                     checked={isAllChecked}
+//                     onChange={(e) => toggleAll(e.target.checked)}
+//                     disabled={expenses.length === 0}
+//                     className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold">Tanggal</th>
+//                 <th className="p-4 font-semibold">No. KBD</th>
+//                 <th className="p-4 font-semibold">Deskripsi</th>
+//                 <th className="p-4 font-semibold text-right">Nominal (Rp)</th>
+//                 <th className="p-4 font-semibold text-center">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr key={i} className="border-b border-slate-100 animate-pulse">
+//                     <td className="p-4 text-center">
+//                       <div className="h-4 w-4 bg-slate-200 rounded mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 rounded w-36" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 rounded w-64" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : expenses.length === 0 ? (
+//                 <tr>
+//                   <td colSpan={6} className="p-8 text-center text-slate-500">
+//                     Belum ada catatan biaya pada rentang waktu ini.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 expenses.map((exp) => {
+//                   const ppn = Number(exp.ppn_amount ?? 0);
+//                   const pph = Number(exp.pph_amount ?? 0);
+//                   const net = Number(exp.amount) + ppn - pph;
+
+//                   return (
+//                     <tr
+//                       key={exp.id}
+//                       className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+//                     >
+//                       <td className="p-4 text-center">
+//                         <input
+//                           type="checkbox"
+//                           checked={selectedIds.includes(exp.id)}
+//                           onChange={() => toggleOne(exp.id)}
+//                           className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                         />
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-700">
+//                         {formatDate(exp.date)}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-orange-700">
+//                         {exp.kbd_no || "-"}
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-800 font-medium">
+//                         <div>{exp.description}</div>
+//                         {exp.reference_no && (
+//                           <span className="text-xs text-slate-400 block">
+//                             {exp.reference_no}
+//                           </span>
+//                         )}
+//                         {(ppn > 0 || pph > 0) && (
+//                           <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
+//                             {ppn > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+//                                 +PPN: {formatRp(ppn)}
+//                               </span>
+//                             )}
+//                             {pph > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+//                                 -PPh: {formatRp(pph)}
+//                               </span>
+//                             )}
+//                           </div>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-right">
+//                         <div>{formatRp(exp.amount)}</div>
+//                         {(ppn > 0 || pph > 0) && (
+//                           <span className="text-[11px] font-semibold text-slate-500 block">
+//                             Netto: {formatRp(net)}
+//                           </span>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-1">
+//                           <button
+//                             type="button"
+//                             onClick={() => openEditModal(exp)}
+//                             className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+//                             title="Edit Biaya"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDeleteExpense(exp.id)}
+//                             className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors"
+//                             title="Hapus Biaya"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   );
+//                 })
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL FORM CATAT / EDIT BIAYA */}
+//       {showExpModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+//           <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500">
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
+//               <h3 className="text-xl font-bold">
+//                 {editingId ? "Edit Data Pengeluaran" : "Catat Pengeluaran Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowExpModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSaveExpense} className="p-6 space-y-4">
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Tanggal
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={formDate}
+//                     onChange={(e) => setFormDate(e.target.value)}
+//                     className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Nomor Referensi Bon (Opsional)
+//                   </label>
+//                   <input
+//                     type="text"
+//                     value={formRefNo}
+//                     onChange={(e) => setFormRefNo(e.target.value)}
+//                     placeholder="Cth: INV-PLN-12"
+//                     className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="border-t border-slate-200 pt-4">
+//                 <div className="flex justify-between items-center mb-2">
+//                   <label className="block text-sm font-bold">
+//                     Jurnal Akuntansi
+//                   </label>
+//                   <button
+//                     type="button"
+//                     onClick={() => setShowAccModal(true)}
+//                     className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 bg-blue-50 px-2 py-1 rounded"
+//                   >
+//                     <Plus className="w-3 h-3" /> Tambah Akun CoA Baru
+//                   </button>
+//                 </div>
+
+//                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-50 p-4 rounded-lg border border-orange-100">
+//                   <div>
+//                     <label className="block text-sm font-bold text-orange-900 mb-1">
+//                       Akun Biaya (Debit)
+//                     </label>
+//                     <select
+//                       required
+//                       value={formAccountCode}
+//                       onChange={(e) => setFormAccountCode(e.target.value)}
+//                       className="w-full border border-orange-200 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+//                     >
+//                       <option value="" disabled>
+//                         -- Pilih Beban --
+//                       </option>
+//                       {expenseAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-bold text-slate-700 mb-1">
+//                       Bayar Dari Akun (Kredit)
+//                     </label>
+//                     <select
+//                       required
+//                       value={formPaymentCode}
+//                       onChange={(e) => setFormPaymentCode(e.target.value)}
+//                       className="w-full border border-slate-300 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+//                     >
+//                       <option value="" disabled>
+//                         -- Pilih Kas/Bank --
+//                       </option>
+//                       {paymentAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Total Nominal (DPP)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={formAmount || ""}
+//                     onChange={(e) => setFormAmount(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1 text-emerald-700">
+//                     + PPN (Masukan)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPpn || ""}
+//                     onChange={(e) => setFormPpn(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 text-emerald-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1 text-rose-700">
+//                     - PPh (Potongan)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPph || ""}
+//                     onChange={(e) => setFormPph(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 text-rose-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm">
+//                 <span className="font-semibold text-slate-600">
+//                   Total Netto Keluar Kas/Bank:
+//                 </span>
+//                 <span className="font-black text-orange-700 text-base">
+//                   {formatRp(netKeluarBank)}
+//                 </span>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Deskripsi / Keterangan KBD
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={2}
+//                   value={formDescription}
+//                   onChange={(e) => setFormDescription(e.target.value)}
+//                   placeholder="Cth: XL (0817770299) atau BPJS Kesehatan..."
+//                   className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowExpModal(false)}
+//                   className="px-5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-bold"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md"
+//                 >
+//                   {submitting ? "Menyimpan..." : "Simpan & Buat Jurnal"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
+//       {showAccModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden">
+//           <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600">
+//             <div className="flex justify-between items-center p-5 border-b bg-slate-50">
+//               <h3 className="font-bold">Tambah Akun CoA Baru</h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowAccModal(false)}
+//                 className="text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleSaveQuickAccount} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Kode Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accCode}
+//                   onChange={(e) => setAccCode(e.target.value)}
+//                   placeholder="Misal: 706 atau 115"
+//                   className="w-full border rounded-lg p-2.5 text-sm font-mono bg-slate-50"
+//                 />
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Nama Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accName}
+//                   onChange={(e) => setAccName(e.target.value)}
+//                   placeholder="Misal: Biaya Langganan Server"
+//                   className="w-full border rounded-lg p-2.5 text-sm font-medium"
+//                 />
+//               </div>
+//               <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={accIsHeader}
+//                   onChange={(e) => setAccIsHeader(e.target.checked)}
+//                   className="w-4 h-4 text-blue-600 rounded"
+//                 />
+//                 Jadikan Akun Induk (Header)
+//               </label>
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Pos Saldo
+//                   </label>
+//                   <select
+//                     value={accNormalBalance}
+//                     onChange={(e) => setAccNormalBalance(e.target.value)}
+//                     className="w-full border rounded-lg p-2.5 text-sm"
+//                   >
+//                     <option value="-">- (Netral)</option>
+//                     <option value="D">D (Debit)</option>
+//                     <option value="K">K (Kredit)</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Level Indentasi
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={accLevel}
+//                     onChange={(e) => setAccLevel(Number(e.target.value))}
+//                     className="w-full border rounded-lg p-2.5 text-sm text-center"
+//                   />
+//                 </div>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowAccModal(false)}
+//                   className="px-4 py-2 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingAcc}
+//                   className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" /> Simpan Akun
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL / OVERLAY CETAK KBD A4 (PENGGANTI kbd_print.blade.php) */}
+//       {kbdPrintData && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             {/* Toolbar Non-Print */}
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">
+//                 Pratinjau Cetak KBD — {kbdPrintData.kbdNo}
+//               </span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setKbdPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             {/* Kertas Dokumen KBD */}
+//             <div className="p-8 sm:p-12 text-black font-sans text-sm">
+//               <div className="text-base font-bold mb-7">
+//                 PT. BERLIAN MANDIRI PERKASA
+//               </div>
+
+//               <div className="text-center font-bold mb-5">
+//                 <div className="text-[15px]">{kbdPrintData.reportTitle}</div>
+//                 <div className="text-sm mt-1">No. {kbdPrintData.kbdNo}</div>
+//               </div>
+
+//               <div className="border-t-[1.5px] border-black mb-3" />
+
+//               <div className="font-bold mb-2">Keperluan :</div>
+
+//               <table className="w-full border-collapse mb-4">
+//                 <tbody>
+//                   {kbdPrintData.expenses.map((exp, idx) => {
+//                     const ppn = Number(exp.ppn_amount ?? 0);
+//                     const pph = Number(exp.pph_amount ?? 0);
+//                     const netPaid = Number(exp.amount) + ppn - pph;
+
+//                     return (
+//                       <tr key={exp.id} className="align-top">
+//                         <td className="w-8 text-center py-1">{idx + 1}</td>
+//                         <td className="w-[62%] py-1">
+//                           <div>{exp.description}</div>
+//                           {(ppn > 0 || pph > 0) && (
+//                             <div className="text-[11px] text-slate-600 mt-0.5">
+//                               (DPP: {formatRp(Number(exp.amount))}
+//                               {ppn > 0 && (
+//                                 <span className="text-emerald-700">
+//                                   {" "}
+//                                   | + PPN: {formatRp(ppn)}
+//                                 </span>
+//                               )}
+//                               {pph > 0 && (
+//                                 <span className="text-rose-700">
+//                                   {" "}
+//                                   | - PPh: {formatRp(pph)}
+//                                 </span>
+//                               )}
+//                               )
+//                             </div>
+//                           )}
+//                         </td>
+//                         <td className="w-8 text-left py-1">Rp</td>
+//                         <td className="w-32 text-right py-1">
+//                           {Math.round(netPaid).toLocaleString("id-ID")}
+//                         </td>
+//                       </tr>
+//                     );
+//                   })}
+
+//                   <tr>
+//                     <td colSpan={4} className="h-4" />
+//                   </tr>
+
+//                   <tr className="font-bold">
+//                     <td colSpan={2} />
+//                     <td className="border-y-[1.5px] border-black py-1 text-left">
+//                       Rp
+//                     </td>
+//                     <td className="border-y-[1.5px] border-black py-1 text-right">
+//                       {Math.round(kbdPrintData.total).toLocaleString("id-ID")}
+//                     </td>
+//                   </tr>
+//                 </tbody>
+//               </table>
+
+//               <div className="mt-6 mb-5">
+//                 Surabaya, {kbdPrintData.dateStr}
+//               </div>
+
+//               <table className="w-full text-center mt-6">
+//                 <tbody>
+//                   <tr>
+//                     <td className="text-left font-normal w-1/3">Dibuat Oleh</td>
+//                     <td className="text-center font-normal w-1/3">
+//                       Mengetahui,
+//                     </td>
+//                     <td className="text-right font-normal w-1/3">
+//                       Menyetujui,
+//                     </td>
+//                   </tr>
+//                   <tr>
+//                     <td className="text-left font-bold pt-16">
+//                       {kbdPrintData.creatorName}
+//                     </td>
+//                     <td className="text-center font-bold pt-16">Melisa</td>
+//                     <td className="text-right font-bold pt-16">HARIJANTO</td>
+//                   </tr>
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/expenses/ExpensesPage.tsx
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import {
@@ -5035,6 +6058,7 @@ export default function ExpensesPage() {
       });
       setShowExpModal(false);
       await fetchExpenses();
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -5060,6 +6084,7 @@ export default function ExpensesPage() {
         msg: res.data?.message || "Catatan biaya berhasil dihapus.",
       });
       await fetchExpenses();
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -5115,18 +6140,22 @@ export default function ExpensesPage() {
   const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 relative">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
       {/* FEEDBACK BANNER */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -5135,72 +6164,75 @@ export default function ExpensesPage() {
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-3xl font-bold flex items-center gap-3">
-            <FileText className="text-orange-600 w-7 h-7" /> Pengeluaran Biaya
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+            <FileText className="text-orange-600 dark:text-orange-400 w-7 h-7" />{" "}
+            Pengeluaran Biaya
           </h1>
-          <p className="text-slate-500 mt-1">
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
             Catat biaya operasional dan cetak Anggaran Dana (KBD)
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           {/* DROPDOWN EKSPOR KBD */}
-          <div className="relative group z-20">
+          <div className="relative group z-20 flex-1 sm:flex-none">
             <button
               type="button"
-              className="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center gap-2"
+              className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
             >
               <Printer className="w-4 h-4" /> Ekspor KBD Terpilih
               {selectedIds.length > 0 && (
-                <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 text-white">
+                <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 dark:bg-emerald-500 text-white">
                   {selectedIds.length}
                 </span>
               )}
               <ChevronDown className="w-4 h-4" />
             </button>
-            <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all overflow-hidden">
-              <div className="px-3 py-2 bg-slate-50 border-b font-bold text-xs text-slate-400 uppercase">
-                Lap. Internal (Asli)
-              </div>
-              <button
-                type="button"
-                onClick={() => handleExportKbd("csv", "internal")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                Unduh Excel (CSV)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportKbd("print", "internal")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700 border-b"
-              >
-                Cetak PDF / Layar
-              </button>
+            <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+                  Lap. Internal (Asli)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExportKbd("csv", "internal")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  Unduh Excel (CSV)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportKbd("print", "internal")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 transition-colors"
+                >
+                  Cetak PDF / Layar
+                </button>
 
-              <div className="px-3 py-2 bg-purple-50 border-b font-bold text-xs text-purple-500 uppercase">
-                Lap. Pajak (Tax)
+                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+                  Lap. Pajak (Tax)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExportKbd("csv", "pajak")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  Unduh Excel (CSV)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportKbd("print", "pajak")}
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  Cetak PDF / Layar
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleExportKbd("csv", "pajak")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                Unduh Excel (CSV)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportKbd("print", "pajak")}
-                className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 font-semibold text-slate-700"
-              >
-                Cetak PDF / Layar
-              </button>
             </div>
           </div>
 
           <button
             type="button"
             onClick={openCreateModal}
-            className="bg-orange-600 hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm flex items-center gap-2"
+            className="flex-1 sm:flex-none bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" /> Catat Biaya
           </button>
@@ -5208,33 +6240,35 @@ export default function ExpensesPage() {
       </div>
 
       {/* FILTER TANGGAL */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 print:hidden">
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden transition-colors">
         <form
           onSubmit={handleFilterSubmit}
           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
         >
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="font-semibold text-slate-500 text-sm">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <label className="font-semibold text-slate-500 dark:text-slate-300 text-sm">
               Periode KBD:
             </label>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
             />
-            <span className="text-slate-400 font-bold">-</span>
+            <span className="text-slate-400 dark:text-slate-500 font-bold">
+              -
+            </span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="border border-slate-300 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
             />
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="submit"
-              className="bg-orange-100 hover:bg-orange-200 text-orange-700 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center"
+              className="bg-orange-100 dark:bg-orange-900/30 hover:bg-orange-200 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-400 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center flex-1 sm:flex-none transition-colors"
             >
               <Filter className="w-4 h-4" /> Filter
             </button>
@@ -5242,7 +6276,7 @@ export default function ExpensesPage() {
               <button
                 type="button"
                 onClick={handleResetFilter}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-3.5 py-2 rounded-lg font-bold text-sm"
+                className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2 rounded-lg font-bold text-sm transition-colors"
                 title="Hapus Filter"
               >
                 <X className="w-4 h-4" />
@@ -5253,18 +6287,18 @@ export default function ExpensesPage() {
       </div>
 
       {/* TABEL DAFTAR BIAYA */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print:hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
-            <thead className="bg-slate-50 border-b border-slate-200 text-sm text-slate-600">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 transition-colors">
               <tr>
                 <th className="p-4 w-12 text-center">
                   <input
                     type="checkbox"
                     checked={isAllChecked}
                     onChange={(e) => toggleAll(e.target.checked)}
-                    disabled={expenses.length === 0}
-                    className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+                    disabled={loading || expenses.length === 0}
+                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer disabled:opacity-50"
                   />
                 </th>
                 <th className="p-4 font-semibold">Tanggal</th>
@@ -5277,30 +6311,36 @@ export default function ExpensesPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b border-slate-100 animate-pulse">
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
                     <td className="p-4 text-center">
-                      <div className="h-4 w-4 bg-slate-200 rounded mx-auto" />
+                      <div className="h-4 w-4 bg-slate-200 dark:bg-slate-700 rounded mx-auto" />
                     </td>
                     <td className="p-4">
-                      <div className="h-4 bg-slate-200 rounded w-24" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
                     </td>
                     <td className="p-4">
-                      <div className="h-4 bg-slate-200 rounded w-36" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
                     </td>
                     <td className="p-4">
-                      <div className="h-4 bg-slate-200 rounded w-64" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-64" />
                     </td>
                     <td className="p-4">
-                      <div className="h-4 bg-slate-200 rounded w-28 ml-auto" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
                     </td>
                     <td className="p-4">
-                      <div className="h-6 bg-slate-200 rounded w-16 mx-auto" />
+                      <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
                     </td>
                   </tr>
                 ))
               ) : expenses.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-500">
+                  <td
+                    colSpan={6}
+                    className="p-8 text-center text-slate-500 dark:text-slate-400"
+                  >
                     Belum ada catatan biaya pada rentang waktu ini.
                   </td>
                 </tr>
@@ -5309,52 +6349,57 @@ export default function ExpensesPage() {
                   const ppn = Number(exp.ppn_amount ?? 0);
                   const pph = Number(exp.pph_amount ?? 0);
                   const net = Number(exp.amount) + ppn - pph;
+                  const isSelected = selectedIds.includes(exp.id);
 
                   return (
                     <tr
                       key={exp.id}
-                      className="border-b border-slate-100 hover:bg-slate-50 transition-colors"
+                      className={`border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors ${
+                        isSelected
+                          ? "bg-orange-50/40 dark:bg-orange-900/15"
+                          : ""
+                      }`}
                     >
                       <td className="p-4 text-center">
                         <input
                           type="checkbox"
-                          checked={selectedIds.includes(exp.id)}
+                          checked={isSelected}
                           onChange={() => toggleOne(exp.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer"
                         />
                       </td>
-                      <td className="p-4 text-sm text-slate-700">
+                      <td className="p-4 text-sm text-slate-700 dark:text-slate-300">
                         {formatDate(exp.date)}
                       </td>
-                      <td className="p-4 text-sm font-bold text-orange-700">
+                      <td className="p-4 text-sm font-bold text-orange-700 dark:text-orange-400">
                         {exp.kbd_no || "-"}
                       </td>
-                      <td className="p-4 text-sm text-slate-800 font-medium">
+                      <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
                         <div>{exp.description}</div>
                         {exp.reference_no && (
-                          <span className="text-xs text-slate-400 block">
+                          <span className="text-xs text-slate-400 dark:text-slate-500 block">
                             {exp.reference_no}
                           </span>
                         )}
                         {(ppn > 0 || pph > 0) && (
                           <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
                             {ppn > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-semibold">
                                 +PPN: {formatRp(ppn)}
                               </span>
                             )}
                             {pph > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40 font-semibold">
                                 -PPh: {formatRp(pph)}
                               </span>
                             )}
                           </div>
                         )}
                       </td>
-                      <td className="p-4 text-sm font-bold text-right">
+                      <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">
                         <div>{formatRp(exp.amount)}</div>
                         {(ppn > 0 || pph > 0) && (
-                          <span className="text-[11px] font-semibold text-slate-500 block">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
                             Netto: {formatRp(net)}
                           </span>
                         )}
@@ -5364,7 +6409,7 @@ export default function ExpensesPage() {
                           <button
                             type="button"
                             onClick={() => openEditModal(exp)}
-                            className="text-blue-500 hover:bg-blue-100 p-2 rounded transition-colors"
+                            className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded transition-colors"
                             title="Edit Biaya"
                           >
                             <Edit className="w-4 h-4" />
@@ -5372,7 +6417,7 @@ export default function ExpensesPage() {
                           <button
                             type="button"
                             onClick={() => handleDeleteExpense(exp.id)}
-                            className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-2 rounded transition-colors"
+                            className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 p-2 rounded transition-colors"
                             title="Hapus Biaya"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -5390,16 +6435,22 @@ export default function ExpensesPage() {
 
       {/* MODAL FORM CATAT / EDIT BIAYA */}
       {showExpModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500">
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xl font-bold">
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => setShowExpModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                 {editingId ? "Edit Data Pengeluaran" : "Catat Pengeluaran Baru"}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowExpModal(false)}
-                className="text-slate-400 hover:text-red-500 bg-white rounded-full p-1 shadow-sm"
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5408,7 +6459,7 @@ export default function ExpensesPage() {
             <form onSubmit={handleSaveExpense} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Tanggal
                   </label>
                   <input
@@ -5416,11 +6467,11 @@ export default function ExpensesPage() {
                     required
                     value={formDate}
                     onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark] transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Nomor Referensi Bon (Opsional)
                   </label>
                   <input
@@ -5428,35 +6479,35 @@ export default function ExpensesPage() {
                     value={formRefNo}
                     onChange={(e) => setFormRefNo(e.target.value)}
                     placeholder="Cth: INV-PLN-12"
-                    className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-4">
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
                 <div className="flex justify-between items-center mb-2">
-                  <label className="block text-sm font-bold">
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
                     Jurnal Akuntansi
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowAccModal(true)}
-                    className="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1 bg-blue-50 px-2 py-1 rounded"
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded transition-colors"
                   >
                     <Plus className="w-3 h-3" /> Tambah Akun CoA Baru
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-50 p-4 rounded-lg border border-orange-100">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-50 dark:bg-orange-900/20 p-4 rounded-lg border border-orange-100 dark:border-orange-900/30 transition-colors">
                   <div>
-                    <label className="block text-sm font-bold text-orange-900 mb-1">
+                    <label className="block text-sm font-bold text-orange-900 dark:text-orange-400 mb-1">
                       Akun Biaya (Debit)
                     </label>
                     <select
                       required
                       value={formAccountCode}
                       onChange={(e) => setFormAccountCode(e.target.value)}
-                      className="w-full border border-orange-200 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                      className="w-full border border-orange-200 dark:border-orange-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
                     >
                       <option value="" disabled>
                         -- Pilih Beban --
@@ -5469,14 +6520,14 @@ export default function ExpensesPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-slate-700 mb-1">
+                    <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Bayar Dari Akun (Kredit)
                     </label>
                     <select
                       required
                       value={formPaymentCode}
                       onChange={(e) => setFormPaymentCode(e.target.value)}
-                      className="w-full border border-slate-300 bg-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
                     >
                       <option value="" disabled>
                         -- Pilih Kas/Bank --
@@ -5493,7 +6544,7 @@ export default function ExpensesPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Total Nominal (DPP)
                   </label>
                   <input
@@ -5503,11 +6554,11 @@ export default function ExpensesPage() {
                     value={formAmount || ""}
                     onChange={(e) => setFormAmount(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1 text-emerald-700">
+                  <label className="block text-sm font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
                     + PPN (Masukan)
                   </label>
                   <input
@@ -5516,11 +6567,11 @@ export default function ExpensesPage() {
                     value={formPpn || ""}
                     onChange={(e) => setFormPpn(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 text-emerald-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1 text-rose-700">
+                  <label className="block text-sm font-semibold text-rose-700 dark:text-rose-400 mb-1">
                     - PPh (Potongan)
                   </label>
                   <input
@@ -5529,22 +6580,22 @@ export default function ExpensesPage() {
                     value={formPph || ""}
                     onChange={(e) => setFormPph(Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="w-full border border-slate-300 text-rose-700 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500 transition-colors"
                   />
                 </div>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm">
-                <span className="font-semibold text-slate-600">
+              <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm transition-colors">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
                   Total Netto Keluar Kas/Bank:
                 </span>
-                <span className="font-black text-orange-700 text-base">
+                <span className="font-black text-orange-700 dark:text-orange-400 text-base">
                   {formatRp(netKeluarBank)}
                 </span>
               </div>
 
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Deskripsi / Keterangan KBD
                 </label>
                 <textarea
@@ -5553,22 +6604,22 @@ export default function ExpensesPage() {
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Cth: XL (0817770299) atau BPJS Kesehatan..."
-                  className="w-full border border-slate-300 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none transition-colors"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setShowExpModal(false)}
-                  className="px-5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-bold"
+                  className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md"
+                  className="bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors"
                 >
                   {submitting ? "Menyimpan..." : "Simpan & Buat Jurnal"}
                 </button>
@@ -5580,21 +6631,29 @@ export default function ExpensesPage() {
 
       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
       {showAccModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600">
-            <div className="flex justify-between items-center p-5 border-b bg-slate-50">
-              <h3 className="font-bold">Tambah Akun CoA Baru</h3>
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden"
+          onClick={() => setShowAccModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="font-bold text-slate-800 dark:text-white">
+                Tambah Akun CoA Baru
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowAccModal(false)}
-                className="text-slate-400 hover:text-red-500"
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleSaveQuickAccount} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Kode Akun
                 </label>
                 <input
@@ -5603,11 +6662,11 @@ export default function ExpensesPage() {
                   value={accCode}
                   onChange={(e) => setAccCode(e.target.value)}
                   placeholder="Misal: 706 atau 115"
-                  className="w-full border rounded-lg p-2.5 text-sm font-mono bg-slate-50"
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Akun
                 </label>
                 <input
@@ -5616,27 +6675,27 @@ export default function ExpensesPage() {
                   value={accName}
                   onChange={(e) => setAccName(e.target.value)}
                   placeholder="Misal: Biaya Langganan Server"
-                  className="w-full border rounded-lg p-2.5 text-sm font-medium"
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-medium bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={accIsHeader}
                   onChange={(e) => setAccIsHeader(e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded"
+                  className="w-4 h-4 text-blue-600 bg-white dark:bg-slate-700 border-slate-300 dark:border-slate-600 rounded"
                 />
                 Jadikan Akun Induk (Header)
               </label>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Pos Saldo
                   </label>
                   <select
                     value={accNormalBalance}
                     onChange={(e) => setAccNormalBalance(e.target.value)}
-                    className="w-full border rounded-lg p-2.5 text-sm"
+                    className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="-">- (Netral)</option>
                     <option value="D">D (Debit)</option>
@@ -5644,7 +6703,7 @@ export default function ExpensesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Level Indentasi
                   </label>
                   <input
@@ -5653,24 +6712,25 @@ export default function ExpensesPage() {
                     max={10}
                     value={accLevel}
                     onChange={(e) => setAccLevel(Number(e.target.value))}
-                    className="w-full border rounded-lg p-2.5 text-sm text-center"
+                    className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-3 pt-4 border-t">
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setShowAccModal(false)}
-                  className="px-4 py-2 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg"
+                  className="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold text-sm hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingAcc}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 transition-colors"
                 >
-                  <Save className="w-4 h-4" /> Simpan Akun
+                  <Save className="w-4 h-4" />{" "}
+                  {savingAcc ? "Menyimpan..." : "Simpan Akun"}
                 </button>
               </div>
             </form>
@@ -5678,12 +6738,18 @@ export default function ExpensesPage() {
         </div>
       )}
 
-      {/* MODAL / OVERLAY CETAK KBD A4 (PENGGANTI kbd_print.blade.php) */}
+      {/* MODAL / OVERLAY CETAK KBD A4 (Tetap putih untuk kertas cetak) */}
       {kbdPrintData && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setKbdPrintData(null)}
+        >
+          <div
+            className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Toolbar Non-Print */}
-            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 dark:bg-slate-900 text-white print:hidden">
               <span className="font-bold text-sm">
                 Pratinjau Cetak KBD — {kbdPrintData.kbdNo}
               </span>
