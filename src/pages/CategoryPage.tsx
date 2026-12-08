@@ -165,42 +165,284 @@
 // }
 
 // src/pages/CategoryPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
-import { Tag, Plus, Edit, Trash2, X } from "lucide-react";
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Tag, Plus, Edit, Trash2, X } from "lucide-react";
 
-type Category = {
+// type Category = {
+//   id: number;
+//   name: string;
+//   description: string;
+// };
+
+// const API_BASE = import.meta.env.VITE_API_URL || "/api";
+
+// export default function CategoryPage() {
+//   const [categories, setCategories] = useState<Category[]>([]);
+//   const [loading, setLoading] = useState(true);
+
+//   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [name, setName] = useState("");
+//   const [description, setDescription] = useState("");
+//   const [saving, setSaving] = useState(false);
+
+//   const authHeaders = (): HeadersInit => {
+//     const token = localStorage.getItem("token");
+//     return {
+//       Accept: "application/json",
+//       "Content-Type": "application/json",
+//       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+//     };
+//   };
+
+//   const fetchCategories = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await fetch(`${API_BASE}/categories`, { headers: authHeaders() });
+//       const json = await res.json();
+//       setCategories(json.data || []);
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchCategories();
+//   }, [fetchCategories]);
+
+//   const openCreate = () => {
+//     setModalMode("create");
+//     setEditingId(null);
+//     setName("");
+//     setDescription("");
+//   };
+
+//   const openEdit = (cat: Category) => {
+//     setModalMode("edit");
+//     setEditingId(cat.id);
+//     setName(cat.name);
+//     setDescription(cat.description || "");
+//   };
+
+//   const handleSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSaving(true);
+//     try {
+//       const isEdit = modalMode === "edit" && editingId !== null;
+//       const url = isEdit ? `${API_BASE}/categories/${editingId}` : `${API_BASE}/categories`;
+//       const res = await fetch(url, {
+//         method: isEdit ? "PUT" : "POST",
+//         headers: authHeaders(),
+//         body: JSON.stringify({ name: name.trim(), description: description.trim() }),
+//       });
+//       const json = await res.json();
+//       if (!res.ok) throw new Error(json.error || "Gagal menyimpan kategori");
+//       alert(json.message);
+//       setModalMode(null);
+//       await fetchCategories();
+//     } catch (err) {
+//       alert(err instanceof Error ? err.message : "Terjadi kesalahan");
+//     } finally {
+//       setSaving(false);
+//     }
+//   };
+
+//   const handleDelete = async (cat: Category) => {
+//     if (!window.confirm(`Yakin ingin menghapus kategori ${cat.name}?`)) return;
+//     const res = await fetch(`${API_BASE}/categories/${cat.id}`, {
+//       method: "DELETE",
+//       headers: authHeaders(),
+//     });
+//     const json = await res.json();
+//     if (!res.ok) return alert(json.error || "Gagal menghapus kategori");
+//     alert(json.message);
+//     await fetchCategories();
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
+//             <Tag className="text-purple-600 w-7 h-7" /> Kategori Produk
+//           </h1>
+//           <p className="text-slate-500 mt-1">Kelola pengelompokan barang dan jasa</p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={openCreate}
+//           className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center gap-2"
+//         >
+//           <Plus className="w-4 h-4" /> Tambah Kategori
+//         </button>
+//       </div>
+
+//       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse">
+//             <thead className="bg-slate-50 border-b border-slate-200">
+//               <tr>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 w-16 text-center">No</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">Nama Kategori</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600">Keterangan</th>
+//                 <th className="p-4 text-sm font-semibold text-slate-600 text-center w-24">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 <tr>
+//                   <td colSpan={4} className="p-8 text-center text-slate-500 animate-pulse">
+//                     Memuat data kategori...
+//                   </td>
+//                 </tr>
+//               ) : categories.length > 0 ? (
+//                 categories.map((cat, idx) => (
+//                   <tr key={cat.id} className="border-b border-slate-100 hover:bg-slate-50">
+//                     <td className="p-4 text-sm text-center font-medium text-slate-500">{idx + 1}</td>
+//                     <td className="p-4 text-sm font-bold text-slate-800">{cat.name}</td>
+//                     <td className="p-4 text-sm text-slate-600">{cat.description || "-"}</td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-2">
+//                         <button
+//                           type="button"
+//                           onClick={() => openEdit(cat)}
+//                           title="Edit"
+//                           className="text-blue-500 hover:bg-blue-100 p-1.5 rounded"
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDelete(cat)}
+//                           title="Hapus"
+//                           className="text-red-500 hover:bg-red-100 p-1.5 rounded"
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <tr>
+//                   <td colSpan={4} className="p-8 text-center text-slate-500">
+//                     Belum ada kategori.
+//                   </td>
+//                 </tr>
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL FORM KATEGORI */}
+//       {modalMode && (
+//         <div
+//           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+//           onClick={() => setModalMode(null)}
+//         >
+//           <div
+//             onClick={(e) => e.stopPropagation()}
+//             className="bg-white rounded-xl shadow-lg w-full max-w-md overflow-hidden"
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200">
+//               <h3 className="text-lg font-bold text-slate-800">
+//                 {modalMode === "edit" ? "Edit Kategori" : "Tambah Kategori"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setModalMode(null)}
+//                 className="text-slate-400 hover:text-slate-700"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleSubmit} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   Nama Kategori
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={name}
+//                   onChange={(e) => setName(e.target.value)}
+//                   placeholder="Misal: Barang Jadi"
+//                   className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500"
+//                 />
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 mb-1">
+//                   Keterangan (Opsional)
+//                 </label>
+//                 <textarea
+//                   rows={3}
+//                   value={description}
+//                   onChange={(e) => setDescription(e.target.value)}
+//                   className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+//                 />
+//               </div>
+//               <div className="pt-4 flex justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setModalMode(null)}
+//                   className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg text-sm font-medium"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={saving}
+//                   className="bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-sm font-medium"
+//                 >
+//                   {saving ? "Menyimpan..." : "Simpan"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/CategoryPage.tsx
+import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { Tag, Plus, Edit, Trash2, X, Save } from "lucide-react";
+import api, { extractApiError } from "../lib/api";
+
+type CategoryRow = {
   id: number;
   name: string;
-  description: string;
+  description?: string | null;
 };
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api";
-
 export default function CategoryPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
 
+  // Modal Create / Edit
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const authHeaders = (): HeadersInit => {
-    const token = localStorage.getItem("token");
-    return {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-  };
 
   const fetchCategories = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/categories`, { headers: authHeaders() });
-      const json = await res.json();
-      setCategories(json.data || []);
+      const res = await api.get("/categories");
+      const raw = res.data?.data?.categories ?? res.data?.data ?? [];
+      setCategories(Array.isArray(raw) ? raw : []);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data kategori."),
+      });
     } finally {
       setLoading(false);
     }
@@ -210,104 +452,190 @@ export default function CategoryPage() {
     fetchCategories();
   }, [fetchCategories]);
 
-  const openCreate = () => {
+  const openCreateModal = () => {
     setModalMode("create");
     setEditingId(null);
     setName("");
     setDescription("");
   };
 
-  const openEdit = (cat: Category) => {
+  const openEditModal = (cat: CategoryRow) => {
     setModalMode("edit");
     setEditingId(cat.id);
     setName(cat.name);
     setDescription(cat.description || "");
   };
 
+  const closeModal = () => {
+    if (saving) return;
+    setModalMode(null);
+    setEditingId(null);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setFeedback(null);
+
+    const payload = {
+      name: name.trim(),
+      description: description.trim() || null,
+    };
+
     try {
       const isEdit = modalMode === "edit" && editingId !== null;
-      const url = isEdit ? `${API_BASE}/categories/${editingId}` : `${API_BASE}/categories`;
-      const res = await fetch(url, {
-        method: isEdit ? "PUT" : "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ name: name.trim(), description: description.trim() }),
+      const res = isEdit
+        ? await api.put(`/categories/${editingId}`, payload)
+        : await api.post("/categories", payload);
+
+      setFeedback({
+        type: "success",
+        msg:
+          res.data?.message ||
+          (isEdit
+            ? "Kategori berhasil diperbarui."
+            : "Kategori berhasil disimpan."),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal menyimpan kategori");
-      alert(json.message);
       setModalMode(null);
+      setEditingId(null);
       await fetchCategories();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Terjadi kesalahan");
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal menyimpan kategori."),
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (cat: Category) => {
+  const handleDelete = async (cat: CategoryRow) => {
     if (!window.confirm(`Yakin ingin menghapus kategori ${cat.name}?`)) return;
-    const res = await fetch(`${API_BASE}/categories/${cat.id}`, {
-      method: "DELETE",
-      headers: authHeaders(),
-    });
-    const json = await res.json();
-    if (!res.ok) return alert(json.error || "Gagal menghapus kategori");
-    alert(json.message);
-    await fetchCategories();
+
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/categories/${cat.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Kategori berhasil dihapus.",
+      });
+      await fetchCategories();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(
+          err,
+          "Gagal menghapus kategori. Data ini mungkin terikat dengan tabel produk."
+        ),
+      });
+    }
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+            feedback.type === "success"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+          }`}
+        >
+          <span>{feedback.msg}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* HEADER */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
-            <Tag className="text-purple-600 w-7 h-7" /> Kategori Produk
+          <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+            <Tag className="text-purple-600 dark:text-purple-400 w-7 h-7" />{" "}
+            Kategori Produk
           </h1>
-          <p className="text-slate-500 mt-1">Kelola pengelompokan barang dan jasa</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+            Kelola pengelompokan barang dan jasa
+          </p>
         </div>
         <button
           type="button"
-          onClick={openCreate}
-          className="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center gap-2"
+          onClick={openCreateModal}
+          className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-600 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
         >
           <Plus className="w-4 h-4" /> Tambah Kategori
         </button>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      {/* TABEL KATEGORI */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-slate-50 border-b border-slate-200">
+          <table className="w-full text-left border-collapse min-w-[600px]">
+            <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 transition-colors">
               <tr>
-                <th className="p-4 text-sm font-semibold text-slate-600 w-16 text-center">No</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">Nama Kategori</th>
-                <th className="p-4 text-sm font-semibold text-slate-600">Keterangan</th>
-                <th className="p-4 text-sm font-semibold text-slate-600 text-center w-24">Aksi</th>
+                <th className="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 w-16 text-center">
+                  No
+                </th>
+                <th className="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  Nama Kategori
+                </th>
+                <th className="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  Keterangan
+                </th>
+                <th className="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center w-24">
+                  Aksi
+                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={4} className="p-8 text-center text-slate-500 animate-pulse">
-                    Memuat data kategori...
-                  </td>
-                </tr>
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr
+                    key={i}
+                    className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+                  >
+                    <td className="p-4 text-center">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-6 mx-auto" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-72" />
+                    </td>
+                    <td className="p-4">
+                      <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+                    </td>
+                  </tr>
+                ))
               ) : categories.length > 0 ? (
                 categories.map((cat, idx) => (
-                  <tr key={cat.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-4 text-sm text-center font-medium text-slate-500">{idx + 1}</td>
-                    <td className="p-4 text-sm font-bold text-slate-800">{cat.name}</td>
-                    <td className="p-4 text-sm text-slate-600">{cat.description || "-"}</td>
+                  <tr
+                    key={cat.id}
+                    className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                  >
+                    <td className="p-4 text-sm text-center font-medium text-slate-500 dark:text-slate-400">
+                      {idx + 1}
+                    </td>
+                    <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+                      {cat.name}
+                    </td>
+                    <td className="p-4 text-sm text-slate-600 dark:text-slate-400">
+                      {cat.description || "-"}
+                    </td>
                     <td className="p-4 text-center">
                       <div className="flex items-center justify-center gap-2">
                         <button
                           type="button"
-                          onClick={() => openEdit(cat)}
+                          onClick={() => openEditModal(cat)}
                           title="Edit"
-                          className="text-blue-500 hover:bg-blue-100 p-1.5 rounded"
+                          className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-1.5 rounded transition-colors"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
@@ -315,7 +643,7 @@ export default function CategoryPage() {
                           type="button"
                           onClick={() => handleDelete(cat)}
                           title="Hapus"
-                          className="text-red-500 hover:bg-red-100 p-1.5 rounded"
+                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-1.5 rounded transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -325,7 +653,10 @@ export default function CategoryPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="p-8 text-center text-slate-500">
+                  <td
+                    colSpan={4}
+                    className="p-8 text-center text-slate-500 dark:text-slate-400"
+                  >
                     Belum ada kategori.
                   </td>
                 </tr>
@@ -338,63 +669,69 @@ export default function CategoryPage() {
       {/* MODAL FORM KATEGORI */}
       {modalMode && (
         <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          onClick={() => setModalMode(null)}
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={closeModal}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl shadow-lg w-full max-w-md overflow-hidden"
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-purple-600 dark:border-purple-500 transition-colors"
           >
-            <div className="flex justify-between items-center p-5 border-b border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800">
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">
                 {modalMode === "edit" ? "Edit Kategori" : "Tambah Kategori"}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalMode(null)}
-                className="text-slate-400 hover:text-slate-700"
+                onClick={closeModal}
+                className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Kategori
                 </label>
                 <input
                   type="text"
                   required
+                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Misal: Barang Jadi"
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500 transition-colors"
                 />
               </div>
+
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Keterangan (Opsional)
                 </label>
                 <textarea
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+                  placeholder="Tambahkan deskripsi kategori..."
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-purple-500 resize-none transition-colors"
                 />
               </div>
-              <div className="pt-4 flex justify-end gap-3">
+
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setModalMode(null)}
-                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg text-sm font-medium"
+                  onClick={closeModal}
+                  className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-sm font-medium"
+                  className="bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-600 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors shadow-sm"
                 >
+                  <Save className="w-4 h-4" />{" "}
                   {saving ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
