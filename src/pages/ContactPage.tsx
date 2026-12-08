@@ -649,8 +649,788 @@
 //   );
 // }
 
+// // src/pages/ContactPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   Users,
+//   Printer,
+//   Plus,
+//   Filter,
+//   Search,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   ChevronLeft,
+//   ChevronRight,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type ContactRow = {
+//   id: number;
+//   name: string;
+//   type: "Customer" | "Supplier";
+//   phone?: string | null;
+//   email?: string | null;
+//   address?: string | null;
+// };
+
+// type PaginationMeta = {
+//   current_page: number;
+//   last_page: number;
+//   per_page: number;
+//   total: number;
+//   from: number | null;
+//   to: number | null;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   contacts: ContactRow[];
+// };
+
+// const toWhatsAppUrl = (phone: string) => {
+//   let clean = phone.replace(/[^0-9]/g, "");
+//   if (clean.startsWith("0")) {
+//     clean = "62" + clean.slice(1);
+//   }
+//   return `https://wa.me/${clean}`;
+// };
+
+// export default function ContactPage() {
+//   const [contacts, setContacts] = useState<ContactRow[]>([]);
+//   const [permissions, setPermissions] = useState({
+//     can_create: true,
+//     can_update: true,
+//     can_delete: true,
+//   });
+//   const [pagination, setPagination] = useState<PaginationMeta>({
+//     current_page: 1,
+//     last_page: 1,
+//     per_page: 15,
+//     total: 0,
+//     from: null,
+//     to: null,
+//   });
+
+//   // Filter & Search
+//   const [typeFilter, setTypeFilter] = useState("");
+//   const [searchInput, setSearchInput] = useState("");
+//   const [activeSearch, setActiveSearch] = useState("");
+//   const [page, setPage] = useState(1);
+
+//   // Loading & Feedback
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [formName, setFormName] = useState("");
+//   const [formType, setFormType] = useState<"Customer" | "Supplier">("Customer");
+//   const [formPhone, setFormPhone] = useState("");
+//   const [formEmail, setFormEmail] = useState("");
+//   const [formAddress, setFormAddress] = useState("");
+
+//   // Print Preview Overlay (Pengganti contacts/export_print.blade.php)
+//   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
+
+//   const fetchContacts = useCallback(
+//     async (
+//       targetPage = page,
+//       targetType = typeFilter,
+//       targetSearch = activeSearch
+//     ) => {
+//       setLoading(true);
+//       try {
+//         const params: Record<string, string | number> = { page: targetPage };
+//         if (targetType) params.type = targetType;
+//         if (targetSearch.trim()) params.search = targetSearch.trim();
+
+//         const res = await api.get("/contacts", { params });
+//         const d = res.data?.data;
+//         setContacts(d?.contacts ?? []);
+//         if (d?.pagination) setPagination(d.pagination);
+//         if (d?.permissions) setPermissions(d.permissions);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data kontak."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [page, typeFilter, activeSearch]
+//   );
+
+//   useEffect(() => {
+//     fetchContacts(page, typeFilter, activeSearch);
+//   }, [page, typeFilter, activeSearch, fetchContacts]);
+
+//   const handleSearchSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     setPage(1);
+//     setActiveSearch(searchInput);
+//   };
+
+//   const handleResetFilters = () => {
+//     setTypeFilter("");
+//     setSearchInput("");
+//     setActiveSearch("");
+//     setPage(1);
+//   };
+
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setFormName("");
+//     setFormType("Customer");
+//     setFormPhone("");
+//     setFormEmail("");
+//     setFormAddress("");
+//     setShowModal(true);
+//   };
+
+//   const openEditModal = (contact: ContactRow) => {
+//     setEditingId(contact.id);
+//     setFormName(contact.name);
+//     setFormType(contact.type);
+//     setFormPhone(contact.phone || "");
+//     setFormEmail(contact.email || "");
+//     setFormAddress(contact.address || "");
+//     setShowModal(true);
+//   };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload = {
+//       name: formName.trim(),
+//       type: formType,
+//       phone: formPhone.trim() || null,
+//       email: formEmail.trim() || null,
+//       address: formAddress.trim() || null,
+//     };
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/contacts/${editingId}`, payload)
+//         : await api.post("/contacts", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Kontak berhasil disimpan.",
+//       });
+//       setShowModal(false);
+//       await fetchContacts(page, typeFilter, activeSearch);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan data kontak."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDelete = async (contact: ContactRow) => {
+//     const confirmed = window.confirm(
+//       `Yakin ingin menghapus "${contact.name}" dari Buku Kontak?\nTransaksi lampau (SO/PO) atas nama kontak ini tidak akan ikut terhapus.`
+//     );
+//     if (!confirmed) return;
+
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(`/contacts/${contact.id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Kontak berhasil dihapus.",
+//       });
+//       await fetchContacts(page, typeFilter, activeSearch);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus kontak."),
+//       });
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     setFeedback(null);
+//     const params: Record<string, string> = {
+//       type,
+//       format: format === "csv" ? "csv" : "json",
+//     };
+//     if (typeFilter) params.contact_type = typeFilter;
+//     if (activeSearch.trim()) params.search = activeSearch.trim();
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/contacts/export", {
+//           params,
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `Kontak_${type}.xls`;
+//         a.click();
+//       } else {
+//         const res = await api.get("/contacts/export", { params });
+//         if (res.data?.data) {
+//           setPrintData(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor data kontak."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+//       {/* FEEDBACK BANNER */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Users className="w-7 h-7 text-blue-600 dark:text-blue-400" /> Buku
+//             Kontak
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola data Pelanggan (Customer) dan Pemasok (Supplier)
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor Data
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+//             >
+//               <Plus className="w-4 h-4" /> Tambah Kontak
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL KONTAK */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+//         {/* FILTER & PENCARIAN */}
+//         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//           <form
+//             onSubmit={handleSearchSubmit}
+//             className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full"
+//           >
+//             <div className="flex items-center gap-2">
+//               <Filter className="w-4 h-4 text-slate-400" />
+//               <select
+//                 value={typeFilter}
+//                 onChange={(e) => {
+//                   setTypeFilter(e.target.value);
+//                   setPage(1);
+//                 }}
+//                 className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
+//               >
+//                 <option value="">Semua Tipe</option>
+//                 <option value="Customer">Customer</option>
+//                 <option value="Supplier">Supplier</option>
+//               </select>
+//             </div>
+
+//             <div className="flex items-center gap-2 w-full sm:w-auto">
+//               <div className="relative flex-1 sm:w-72">
+//                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={searchInput}
+//                   onChange={(e) => setSearchInput(e.target.value)}
+//                   placeholder="Cari nama, telp, email, alamat..."
+//                   className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <button
+//                 type="submit"
+//                 className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm"
+//               >
+//                 Cari
+//               </button>
+//               {(activeSearch || typeFilter) && (
+//                 <button
+//                   type="button"
+//                   onClick={handleResetFilters}
+//                   className="px-3 py-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg"
+//                   title="Reset Filter"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               )}
+//             </div>
+//           </form>
+//         </div>
+
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 w-12 text-center font-semibold">No</th>
+//                 <th className="p-4 font-semibold">Nama Kontak</th>
+//                 <th className="p-4 w-32 font-semibold">Tipe</th>
+//                 <th className="p-4 font-semibold">No. Telepon</th>
+//                 <th className="p-4 font-semibold">Email</th>
+//                 <th className="p-4 w-64 font-semibold">Alamat</th>
+//                 <th className="p-4 text-center w-24 font-semibold">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 6 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-6 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : contacts.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={7}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Kontak tidak ditemukan.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 contacts.map((contact, index) => (
+//                   <tr
+//                     key={contact.id}
+//                     className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-center font-medium text-slate-500 dark:text-slate-400">
+//                       {(pagination.from ?? 1) + index}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {contact.name}
+//                     </td>
+//                     <td className="p-4 text-sm">
+//                       <span
+//                         className={`px-3 py-1 rounded-full text-xs font-medium border ${
+//                           contact.type === "Customer"
+//                             ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/30"
+//                             : "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800/30"
+//                         }`}
+//                       >
+//                         {contact.type}
+//                       </span>
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
+//                       {contact.phone ? (
+//                         <a
+//                           href={toWhatsAppUrl(contact.phone)}
+//                           target="_blank"
+//                           rel="noreferrer"
+//                           className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline"
+//                           title="Hubungi via WhatsApp"
+//                         >
+//                           {contact.phone}
+//                         </a>
+//                       ) : (
+//                         "-"
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400">
+//                       {contact.email || "-"}
+//                     </td>
+//                     <td
+//                       className="p-4 text-sm text-slate-600 dark:text-slate-400 truncate max-w-xs"
+//                       title={contact.address || ""}
+//                     >
+//                       {contact.address || "-"}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-1.5">
+//                         {permissions.can_update && (
+//                           <button
+//                             type="button"
+//                             onClick={() => openEditModal(contact)}
+//                             className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg"
+//                             title="Edit"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {permissions.can_delete && (
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDelete(contact)}
+//                             className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg"
+//                             title="Hapus"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+
+//         {/* PAGINATION */}
+//         {pagination.last_page > 1 && (
+//           <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm">
+//             <span className="text-slate-500 dark:text-slate-400">
+//               Menampilkan <b>{pagination.from ?? 0}</b>–
+//               <b>{pagination.to ?? 0}</b> dari <b>{pagination.total}</b> kontak
+//             </span>
+//             <div className="flex items-center gap-2">
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page <= 1}
+//                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 <ChevronLeft className="w-4 h-4" /> Prev
+//               </button>
+//               <span className="px-3 py-1.5 font-bold">
+//                 {pagination.current_page} / {pagination.last_page}
+//               </span>
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page >= pagination.last_page}
+//                 onClick={() =>
+//                   setPage((p) => Math.min(pagination.last_page, p + 1))
+//                 }
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 Next <ChevronRight className="w-4 h-4" />
+//               </button>
+//             </div>
+//           </div>
+//         )}
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT KONTAK */}
+//       {showModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600">
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 {editingId ? "Edit Kontak" : "Tambah Kontak Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form
+//               onSubmit={handleSave}
+//               className="flex flex-col flex-1 overflow-hidden"
+//             >
+//               <div className="p-6 overflow-y-auto space-y-4">
+//                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                   <div className="sm:col-span-2">
+//                     <label className="block text-sm font-semibold mb-1">
+//                       Nama Kontak
+//                     </label>
+//                     <input
+//                       type="text"
+//                       required
+//                       maxLength={150}
+//                       value={formName}
+//                       onChange={(e) => setFormName(e.target.value)}
+//                       placeholder="Nama Perusahaan / Perorangan"
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-bold"
+//                     />
+//                   </div>
+
+//                   <div className="sm:col-span-2">
+//                     <label className="block text-sm font-semibold mb-1">
+//                       Tipe Kontak
+//                     </label>
+//                     <select
+//                       value={formType}
+//                       onChange={(e) =>
+//                         setFormType(e.target.value as "Customer" | "Supplier")
+//                       }
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+//                     >
+//                       <option value="Customer">Customer (Pelanggan)</option>
+//                       <option value="Supplier">Supplier (Pemasok)</option>
+//                     </select>
+//                   </div>
+
+//                   <div>
+//                     <label className="block text-sm font-semibold mb-1">
+//                       No. Telepon / WA (Opsional)
+//                     </label>
+//                     <input
+//                       type="text"
+//                       maxLength={20}
+//                       value={formPhone}
+//                       onChange={(e) => setFormPhone(e.target.value)}
+//                       placeholder="08..."
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+//                     />
+//                   </div>
+
+//                   <div>
+//                     <label className="block text-sm font-semibold mb-1">
+//                       Email (Opsional)
+//                     </label>
+//                     <input
+//                       type="email"
+//                       maxLength={100}
+//                       value={formEmail}
+//                       onChange={(e) => setFormEmail(e.target.value)}
+//                       placeholder="email@contoh.com"
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+//                     />
+//                   </div>
+
+//                   <div className="sm:col-span-2">
+//                     <label className="block text-sm font-semibold mb-1">
+//                       Alamat Lengkap
+//                     </label>
+//                     <textarea
+//                       rows={3}
+//                       value={formAddress}
+//                       onChange={(e) => setFormAddress(e.target.value)}
+//                       placeholder="Alamat jalan, kota, provinsi..."
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm resize-none"
+//                     />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="p-5 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-sm font-bold"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Kontak"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW DAFTAR KONTAK (Pengganti contacts/export_print.blade.php) */}
+//       {printData && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportName}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Dokumen
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+//               <div className="text-center mb-6">
+//                 <div className="text-lg font-bold">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-sm font-bold mt-1">
+//                   {printData.reportName}
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-800">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th className="border border-slate-800 p-2 text-center w-10">
+//                       No.
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-48">
+//                       Nama Kontak
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-24">
+//                       Tipe
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       No. Telepon
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-40">
+//                       Email
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center">
+//                       Alamat Lengkap
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {printData.contacts.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={6}
+//                         className="border border-slate-800 p-4 text-center"
+//                       >
+//                         Tidak ada data kontak ditemukan.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     printData.contacts.map((c, idx) => (
+//                       <tr key={c.id}>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {idx + 1}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 font-bold">
+//                           {c.name}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {c.type}
+//                         </td>
+//                         <td className="border border-slate-800 p-2">
+//                           {c.phone || "-"}
+//                         </td>
+//                         <td className="border border-slate-800 p-2">
+//                           {c.email || "-"}
+//                         </td>
+//                         <td className="border border-slate-800 p-2">
+//                           {c.address || "-"}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/ContactPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import {
   Users,
   Printer,
@@ -665,6 +1445,11 @@ import {
   ChevronRight,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type ContactRow = {
   id: number;
@@ -689,6 +1474,29 @@ type ExportPrintPayload = {
   contacts: ContactRow[];
 };
 
+type ContactPageCache = {
+  contacts: ContactRow[];
+  pagination: PaginationMeta;
+  permissions: {
+    can_create: boolean;
+    can_update: boolean;
+    can_delete: boolean;
+  };
+};
+
+const CACHE_PREFIX = "bmp_contacts_v1_";
+const buildCacheKey = (page: number, type: string, search: string) =>
+  `${CACHE_PREFIX}p${page}_${type || "all"}_${search.trim().toLowerCase() || "all"}`;
+
+const DEFAULT_PAGINATION: PaginationMeta = {
+  current_page: 1,
+  last_page: 1,
+  per_page: 15,
+  total: 0,
+  from: null,
+  to: null,
+};
+
 const toWhatsAppUrl = (phone: string) => {
   let clean = phone.replace(/[^0-9]/g, "");
   if (clean.startsWith("0")) {
@@ -698,20 +1506,24 @@ const toWhatsAppUrl = (phone: string) => {
 };
 
 export default function ContactPage() {
-  const [contacts, setContacts] = useState<ContactRow[]>([]);
-  const [permissions, setPermissions] = useState({
-    can_create: true,
-    can_update: true,
-    can_delete: true,
-  });
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    current_page: 1,
-    last_page: 1,
-    per_page: 15,
-    total: 0,
-    from: null,
-    to: null,
-  });
+  const initialCacheRef = useRef<ContactPageCache | null>(
+    readSwrCache<ContactPageCache>(buildCacheKey(1, "", ""))
+  );
+
+  const [contacts, setContacts] = useState<ContactRow[]>(
+    () => initialCacheRef.current?.contacts ?? []
+  );
+  const [permissions, setPermissions] = useState(
+    () =>
+      initialCacheRef.current?.permissions ?? {
+        can_create: true,
+        can_update: true,
+        can_delete: true,
+      }
+  );
+  const [pagination, setPagination] = useState<PaginationMeta>(
+    () => initialCacheRef.current?.pagination ?? DEFAULT_PAGINATION
+  );
 
   // Filter & Search
   const [typeFilter, setTypeFilter] = useState("");
@@ -720,7 +1532,9 @@ export default function ContactPage() {
   const [page, setPage] = useState(1);
 
   // Loading & Feedback
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -736,26 +1550,52 @@ export default function ContactPage() {
   const [formEmail, setFormEmail] = useState("");
   const [formAddress, setFormAddress] = useState("");
 
-  // Print Preview Overlay (Pengganti contacts/export_print.blade.php)
+  // Print Preview Overlay
   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
 
   const fetchContacts = useCallback(
     async (
-      targetPage = page,
-      targetType = typeFilter,
-      targetSearch = activeSearch
+      targetPage: number,
+      targetType: string,
+      targetSearch: string,
+      forceRefresh = false
     ) => {
-      setLoading(true);
+      const key = buildCacheKey(targetPage, targetType, targetSearch);
+      const cached = !forceRefresh
+        ? readSwrCache<ContactPageCache>(key)
+        : null;
+
+      if (cached) {
+        setContacts(cached.contacts);
+        setPagination(cached.pagination);
+        setPermissions(cached.permissions);
+        setLoading(false);
+      } else if (!forceRefresh) {
+        setLoading(true);
+      }
+
       try {
         const params: Record<string, string | number> = { page: targetPage };
         if (targetType) params.type = targetType;
         if (targetSearch.trim()) params.search = targetSearch.trim();
+        if (forceRefresh) params.refresh = 1;
 
         const res = await api.get("/contacts", { params });
         const d = res.data?.data;
-        setContacts(d?.contacts ?? []);
-        if (d?.pagination) setPagination(d.pagination);
-        if (d?.permissions) setPermissions(d.permissions);
+        const fresh: ContactPageCache = {
+          contacts: d?.contacts ?? [],
+          pagination: d?.pagination ?? DEFAULT_PAGINATION,
+          permissions: d?.permissions ?? {
+            can_create: true,
+            can_update: true,
+            can_delete: true,
+          },
+        };
+
+        setContacts(fresh.contacts);
+        setPagination(fresh.pagination);
+        setPermissions(fresh.permissions);
+        writeSwrCache(key, fresh);
       } catch (err) {
         setFeedback({
           type: "error",
@@ -765,12 +1605,29 @@ export default function ContactPage() {
         setLoading(false);
       }
     },
-    [page, typeFilter, activeSearch]
+    []
   );
 
   useEffect(() => {
-    fetchContacts(page, typeFilter, activeSearch);
+    fetchContacts(page, typeFilter, activeSearch, false);
   }, [page, typeFilter, activeSearch, fetchContacts]);
+
+  useEffect(() => {
+    const handleUpdated = () => {
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      fetchContacts(page, typeFilter, activeSearch, true);
+    };
+    window.addEventListener("finance-updated", handleUpdated);
+    return () => window.removeEventListener("finance-updated", handleUpdated);
+  }, [page, typeFilter, activeSearch, fetchContacts]);
+
+  const invalidateDependentSwr = () => {
+    clearSwrCacheByPrefix(CACHE_PREFIX);
+    clearSwrCacheByPrefix("bmp_sales_");
+    clearSwrCacheByPrefix("bmp_purchase_");
+    clearSwrCacheByPrefix("bmp_expenses_");
+    clearSwrCacheByPrefix("bmp_inventory_");
+  };
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -828,7 +1685,9 @@ export default function ContactPage() {
         msg: res.data?.message || "Kontak berhasil disimpan.",
       });
       setShowModal(false);
-      await fetchContacts(page, typeFilter, activeSearch);
+      invalidateDependentSwr();
+      await fetchContacts(page, typeFilter, activeSearch, true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -839,21 +1698,55 @@ export default function ContactPage() {
     }
   };
 
+  // Optimistic Delete (otomatis rollback jika kontak masih terikat transaksi SO/PO)
   const handleDelete = async (contact: ContactRow) => {
     const confirmed = window.confirm(
       `Yakin ingin menghapus "${contact.name}" dari Buku Kontak?\nTransaksi lampau (SO/PO) atas nama kontak ini tidak akan ikut terhapus.`
     );
     if (!confirmed) return;
 
+    const prevContacts = contacts;
+    const prevPagination = pagination;
+    const nextContacts = contacts.filter((c) => c.id !== contact.id);
+    const nextTotal = Math.max(0, pagination.total - 1);
+    const nextPagination: PaginationMeta = {
+      ...pagination,
+      total: nextTotal,
+      to:
+        pagination.to !== null ? Math.max(0, pagination.to - 1) : pagination.to,
+    };
+    const currentKey = buildCacheKey(page, typeFilter, activeSearch);
+
     setFeedback(null);
+    setContacts(nextContacts);
+    setPagination(nextPagination);
+    writeSwrCache(currentKey, {
+      contacts: nextContacts,
+      pagination: nextPagination,
+      permissions,
+    });
+
     try {
       const res = await api.delete(`/contacts/${contact.id}`);
       setFeedback({
         type: "success",
         msg: res.data?.message || "Kontak berhasil dihapus.",
       });
-      await fetchContacts(page, typeFilter, activeSearch);
+      invalidateDependentSwr();
+      writeSwrCache(currentKey, {
+        contacts: nextContacts,
+        pagination: nextPagination,
+        permissions,
+      });
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
+      setContacts(prevContacts);
+      setPagination(prevPagination);
+      writeSwrCache(currentKey, {
+        contacts: prevContacts,
+        pagination: prevPagination,
+        permissions,
+      });
       setFeedback({
         type: "error",
         msg: extractApiError(err, "Gagal menghapus kontak."),
@@ -884,6 +1777,7 @@ export default function ContactPage() {
         a.href = url;
         a.download = `Kontak_${type}.xls`;
         a.click();
+        window.URL.revokeObjectURL(url);
       } else {
         const res = await api.get("/contacts/export", { params });
         if (res.data?.data) {
@@ -899,18 +1793,22 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
       {/* FEEDBACK BANNER */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -933,44 +1831,44 @@ export default function ContactPage() {
           <div className="relative group z-20">
             <button
               type="button"
-              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
             >
               <Printer className="w-4 h-4" /> Ekspor Data
             </button>
             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
                   Lap. Internal (Asli)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
                 >
                   Cetak PDF / Layar
                 </button>
 
-                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
                   Lap. Pajak (Tax)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Cetak PDF / Layar
                 </button>
@@ -982,7 +1880,7 @@ export default function ContactPage() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Kontak
             </button>
@@ -991,7 +1889,7 @@ export default function ContactPage() {
       </div>
 
       {/* TABEL KONTAK */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
         {/* FILTER & PENCARIAN */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
           <form
@@ -1006,7 +1904,7 @@ export default function ContactPage() {
                   setTypeFilter(e.target.value);
                   setPage(1);
                 }}
-                className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
+                className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Semua Tipe</option>
                 <option value="Customer">Customer</option>
@@ -1022,12 +1920,12 @@ export default function ContactPage() {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Cari nama, telp, email, alamat..."
-                  className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <button
                 type="submit"
-                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm"
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors"
               >
                 Cari
               </button>
@@ -1035,7 +1933,7 @@ export default function ContactPage() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-3 py-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg"
+                  className="px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
                   title="Reset Filter"
                 >
                   <X className="w-4 h-4" />
@@ -1150,7 +2048,7 @@ export default function ContactPage() {
                           <button
                             type="button"
                             onClick={() => openEditModal(contact)}
-                            className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg"
+                            className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
                             title="Edit"
                           >
                             <Edit className="w-4 h-4" />
@@ -1160,7 +2058,7 @@ export default function ContactPage() {
                           <button
                             type="button"
                             onClick={() => handleDelete(contact)}
-                            className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg"
+                            className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
                             title="Hapus"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1211,8 +2109,14 @@ export default function ContactPage() {
 
       {/* MODAL TAMBAH / EDIT KONTAK */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600">
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => setShowModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
                 {editingId ? "Edit Kontak" : "Tambah Kontak Baru"}
@@ -1233,7 +2137,7 @@ export default function ContactPage() {
               <div className="p-6 overflow-y-auto space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-semibold mb-1">
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Nama Kontak
                     </label>
                     <input
@@ -1243,12 +2147,12 @@ export default function ContactPage() {
                       value={formName}
                       onChange={(e) => setFormName(e.target.value)}
                       placeholder="Nama Perusahaan / Perorangan"
-                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-bold"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-semibold mb-1">
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Tipe Kontak
                     </label>
                     <select
@@ -1256,7 +2160,7 @@ export default function ContactPage() {
                       onChange={(e) =>
                         setFormType(e.target.value as "Customer" | "Supplier")
                       }
-                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="Customer">Customer (Pelanggan)</option>
                       <option value="Supplier">Supplier (Pemasok)</option>
@@ -1264,7 +2168,7 @@ export default function ContactPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold mb-1">
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       No. Telepon / WA (Opsional)
                     </label>
                     <input
@@ -1273,12 +2177,12 @@ export default function ContactPage() {
                       value={formPhone}
                       onChange={(e) => setFormPhone(e.target.value)}
                       placeholder="08..."
-                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold mb-1">
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Email (Opsional)
                     </label>
                     <input
@@ -1287,12 +2191,12 @@ export default function ContactPage() {
                       value={formEmail}
                       onChange={(e) => setFormEmail(e.target.value)}
                       placeholder="email@contoh.com"
-                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-sm font-semibold mb-1">
+                    <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Alamat Lengkap
                     </label>
                     <textarea
@@ -1300,7 +2204,7 @@ export default function ContactPage() {
                       value={formAddress}
                       onChange={(e) => setFormAddress(e.target.value)}
                       placeholder="Alamat jalan, kota, provinsi..."
-                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm resize-none"
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -1310,14 +2214,14 @@ export default function ContactPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-sm font-bold"
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
                   {submitting ? "Menyimpan..." : "Simpan Kontak"}
@@ -1328,10 +2232,16 @@ export default function ContactPage() {
         </div>
       )}
 
-      {/* PRINT PREVIEW DAFTAR KONTAK (Pengganti contacts/export_print.blade.php) */}
+      {/* PRINT PREVIEW DAFTAR KONTAK */}
       {printData && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setPrintData(null)}
+        >
+          <div
+            className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
               <span className="font-bold text-sm">{printData.reportName}</span>
               <div className="flex items-center gap-2">
