@@ -893,10 +893,395 @@
 //   );
 // }
 
-// src/pages/inventory/WarehousesPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+// // src/pages/inventory/WarehousesPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Database, Plus, Edit, Trash2, X, Save } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type WarehouseRow = {
+//   id: number;
+//   code: string;
+//   name: string;
+//   location?: string | null;
+//   pic_name?: string | null;
+// };
+
+// export default function WarehousesPage() {
+//   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([]);
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [code, setCode] = useState("");
+//   const [name, setName] = useState("");
+//   const [location, setLocation] = useState("");
+//   const [picName, setPicName] = useState("");
+
+//   const fetchWarehouses = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/warehouses");
+//       setWarehouses(res.data?.data ?? []);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat data gudang."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchWarehouses();
+//   }, [fetchWarehouses]);
+
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setCode("");
+//     setName("");
+//     setLocation("");
+//     setPicName("");
+//     setShowModal(true);
+//   };
+
+//   const openEditModal = (wh: WarehouseRow) => {
+//     setEditingId(wh.id);
+//     setCode(wh.code);
+//     setName(wh.name);
+//     setLocation(wh.location || "");
+//     setPicName(wh.pic_name || "");
+//     setShowModal(true);
+//   };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload = {
+//       code: code.trim().toUpperCase(),
+//       name: name.trim(),
+//       location: location.trim() || null,
+//       pic_name: picName.trim() || null,
+//     };
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/warehouses/${editingId}`, payload)
+//         : await api.post("/warehouses", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Data gudang berhasil disimpan.",
+//       });
+//       setShowModal(false);
+//       await fetchWarehouses();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan data gudang."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDelete = async (wh: WarehouseRow) => {
+//     if (wh.id === 1) return;
+//     if (
+//       !window.confirm(
+//         `Anda yakin ingin menghapus gudang "${wh.name}" secara permanen? Pastikan tidak ada sisa stok di gudang ini.`
+//       )
+//     )
+//       return;
+
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(`/warehouses/${wh.id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Gudang berhasil dihapus.",
+//       });
+//       await fetchWarehouses();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus gudang."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Database className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />{" "}
+//             Master Data Gudang
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola lokasi gudang dan cabang penyimpanan barang
+//           </p>
+//         </div>
+
+//         <button
+//           type="button"
+//           onClick={openCreateModal}
+//           className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm"
+//         >
+//           <Plus className="w-4 h-4" /> Tambah Gudang
+//         </button>
+//       </div>
+
+//       {/* TABEL GUDANG */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[750px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 w-16 text-center font-semibold">No</th>
+//                 <th className="p-4 w-32 font-semibold">Kode Gudang</th>
+//                 <th className="p-4 font-semibold">Nama Gudang / Cabang</th>
+//                 <th className="p-4 w-64 font-semibold">
+//                   Lokasi / Alamat Lengkap
+//                 </th>
+//                 <th className="p-4 w-56 font-semibold">Penanggung Jawab</th>
+//                 <th className="p-4 text-center w-28 font-semibold">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-6 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : warehouses.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={6}
+//                     className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Belum ada data gudang tercatat.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 warehouses.map((wh, index) => (
+//                   <tr
+//                     key={wh.id}
+//                     className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-center font-medium text-slate-500 dark:text-slate-400">
+//                       {index + 1}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold font-mono text-indigo-600 dark:text-indigo-400">
+//                       {wh.code}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {wh.name}
+//                       {wh.id === 1 && (
+//                         <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-400">
+//                           BAWAAN
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td
+//                       className="p-4 text-sm text-slate-600 dark:text-slate-400 truncate max-w-xs"
+//                       title={wh.location || ""}
+//                     >
+//                       {wh.location || "-"}
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
+//                       {wh.pic_name || "-"}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex items-center justify-center gap-2">
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(wh)}
+//                           className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title="Edit Data Gudang"
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                         {wh.id !== 1 ? (
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDelete(wh)}
+//                             className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                             title="Hapus Gudang"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         ) : (
+//                           <button
+//                             type="button"
+//                             disabled
+//                             className="text-slate-300 dark:text-slate-600 p-2 cursor-not-allowed"
+//                             title="Gudang Bawaan tidak dapat dihapus"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT GUDANG */}
+//       {showModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600">
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 {editingId ? "Edit Data Gudang" : "Tambah Gudang Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSave} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Kode Gudang
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={code}
+//                   onChange={(e) => setCode(e.target.value)}
+//                   placeholder="Misal: WH-002"
+//                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-700"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Nama Gudang / Cabang
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={name}
+//                   onChange={(e) => setName(e.target.value)}
+//                   placeholder="Misal: Gudang Transit Jakarta"
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Alamat Lokasi (Opsional)
+//                 </label>
+//                 <textarea
+//                   rows={3}
+//                   value={location}
+//                   onChange={(e) => setLocation(e.target.value)}
+//                   placeholder="Alamat lengkap gudang..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm resize-none"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Penanggung Jawab (PIC)
+//                 </label>
+//                 <input
+//                   type="text"
+//                   value={picName}
+//                   onChange={(e) => setPicName(e.target.value)}
+//                   placeholder="Nama Kepala Gudang..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Data"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/WarehousesPage.tsx
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import { Database, Plus, Edit, Trash2, X, Save } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type WarehouseRow = {
   id: number;
@@ -906,9 +1291,19 @@ type WarehouseRow = {
   pic_name?: string | null;
 };
 
+const CACHE_KEY = "bmp_warehouses_v1";
+
 export default function WarehousesPage() {
-  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCacheRef = useRef<WarehouseRow[] | null>(
+    readSwrCache<WarehouseRow[]>(CACHE_KEY)
+  );
+
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>(
+    () => initialCacheRef.current ?? []
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -923,11 +1318,14 @@ export default function WarehousesPage() {
   const [location, setLocation] = useState("");
   const [picName, setPicName] = useState("");
 
-  const fetchWarehouses = useCallback(async () => {
-    setLoading(true);
+  const fetchWarehouses = useCallback(async (forceRefresh = false) => {
     try {
-      const res = await api.get("/warehouses");
-      setWarehouses(res.data?.data ?? []);
+      const res = await api.get("/warehouses", {
+        params: forceRefresh ? { refresh: 1 } : undefined,
+      });
+      const list: WarehouseRow[] = res.data?.data ?? [];
+      setWarehouses(list);
+      writeSwrCache(CACHE_KEY, list);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -939,7 +1337,7 @@ export default function WarehousesPage() {
   }, []);
 
   useEffect(() => {
-    fetchWarehouses();
+    fetchWarehouses(false);
   }, [fetchWarehouses]);
 
   const openCreateModal = () => {
@@ -982,7 +1380,9 @@ export default function WarehousesPage() {
         msg: res.data?.message || "Data gudang berhasil disimpan.",
       });
       setShowModal(false);
-      await fetchWarehouses();
+      clearSwrCacheByPrefix("bmp_inventory_");
+      await fetchWarehouses(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -1002,15 +1402,24 @@ export default function WarehousesPage() {
     )
       return;
 
+    const prevList = warehouses;
+    const nextList = warehouses.filter((w) => w.id !== wh.id);
+
     setFeedback(null);
+    setWarehouses(nextList);
+    writeSwrCache(CACHE_KEY, nextList);
+
     try {
       const res = await api.delete(`/warehouses/${wh.id}`);
       setFeedback({
         type: "success",
         msg: res.data?.message || "Gudang berhasil dihapus.",
       });
-      await fetchWarehouses();
+      clearSwrCacheByPrefix("bmp_inventory_");
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
+      setWarehouses(prevList);
+      writeSwrCache(CACHE_KEY, prevList);
       setFeedback({
         type: "error",
         msg: extractApiError(err, "Gagal menghapus gudang."),
@@ -1019,17 +1428,21 @@ export default function WarehousesPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -1050,14 +1463,14 @@ export default function WarehousesPage() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm"
+          className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm transition-colors"
         >
           <Plus className="w-4 h-4" /> Tambah Gudang
         </button>
       </div>
 
       {/* TABEL GUDANG */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[750px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
@@ -1178,8 +1591,14 @@ export default function WarehousesPage() {
 
       {/* MODAL TAMBAH / EDIT GUDANG */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600">
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setShowModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
                 {editingId ? "Edit Data Gudang" : "Tambah Gudang Baru"}
@@ -1204,7 +1623,7 @@ export default function WarehousesPage() {
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="Misal: WH-002"
-                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-700"
+                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -1218,7 +1637,7 @@ export default function WarehousesPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Misal: Gudang Transit Jakarta"
-                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -1231,7 +1650,7 @@ export default function WarehousesPage() {
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Alamat lengkap gudang..."
-                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm resize-none"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -1244,7 +1663,7 @@ export default function WarehousesPage() {
                   value={picName}
                   onChange={(e) => setPicName(e.target.value)}
                   placeholder="Nama Kepala Gudang..."
-                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 text-sm font-medium"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -1252,14 +1671,14 @@ export default function WarehousesPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm"
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2"
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
                   {submitting ? "Menyimpan..." : "Simpan Data"}
