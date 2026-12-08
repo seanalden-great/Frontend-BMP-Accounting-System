@@ -1782,8 +1782,824 @@
 //   );
 // }
 
+// // src/pages/AccountPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   Book,
+//   Printer,
+//   Plus,
+//   Search,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type AccountRow = {
+//   code: string;
+//   name: string;
+//   isHeader: boolean;
+//   pos: "D" | "K" | "-";
+//   level: number;
+//   debit: number | null;
+//   kredit: number | null;
+//   sisa: number;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   accounts: AccountRow[];
+//   grandTotalDebit: number;
+//   grandTotalKredit: number;
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// export default function AccountPage() {
+//   const [accounts, setAccounts] = useState<AccountRow[]>([]);
+//   const [grandTotalDebit, setGrandTotalDebit] = useState(0);
+//   const [grandTotalKredit, setGrandTotalKredit] = useState(0);
+//   const [permissions, setPermissions] = useState({
+//     can_create: true,
+//     can_update: true,
+//     can_delete: true,
+//   });
+
+//   const [searchQuery, setSearchQuery] = useState("");
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingCode, setEditingCode] = useState<string | null>(null);
+//   const [formCode, setFormCode] = useState("");
+//   const [formName, setFormName] = useState("");
+//   const [formIsHeader, setFormIsHeader] = useState(false);
+//   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
+//   const [formLevel, setFormLevel] = useState<number>(0);
+
+//   // Print Preview Overlay (Pengganti export_print.blade.php)
+//   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
+
+//   const fetchAccounts = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/accounts");
+//       const d = res.data?.data;
+//       setAccounts(d?.accounts ?? []);
+//       setGrandTotalDebit(Number(d?.grandTotalDebit ?? 0));
+//       setGrandTotalKredit(Number(d?.grandTotalKredit ?? 0));
+//       if (d?.permissions) setPermissions(d.permissions);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat data Chart of Accounts."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchAccounts();
+//   }, [fetchAccounts]);
+
+//   const openCreateModal = () => {
+//     setEditingCode(null);
+//     setFormCode("");
+//     setFormName("");
+//     setFormIsHeader(false);
+//     setFormPos("-");
+//     setFormLevel(0);
+//     setShowModal(true);
+//   };
+
+//   const openEditModal = (acc: AccountRow) => {
+//     setEditingCode(acc.code);
+//     setFormCode(acc.code);
+//     setFormName(acc.name);
+//     setFormIsHeader(Boolean(acc.isHeader));
+//     setFormPos(acc.pos);
+//     setFormLevel(acc.level);
+//     setShowModal(true);
+//   };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const res = editingCode
+//         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+//             name: formName.trim(),
+//             is_header: formIsHeader,
+//             normal_balance: formPos,
+//             level: formLevel,
+//           })
+//         : await api.post("/accounts", {
+//             code: formCode.trim(),
+//             name: formName.trim(),
+//             is_header: formIsHeader,
+//             normal_balance: formPos,
+//             level: formLevel,
+//           });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Akun berhasil disimpan.",
+//       });
+//       setShowModal(false);
+//       await fetchAccounts();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan akun CoA."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDelete = async (acc: AccountRow) => {
+//     const confirmed = window.confirm(
+//       `Hapus Akun [${acc.code}] ${acc.name} secara permanen?\nPastikan belum ada transaksi Buku Besar yang menggunakan akun ini.`
+//     );
+//     if (!confirmed) return;
+
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(
+//         `/accounts/${encodeURIComponent(acc.code)}`
+//       );
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Akun berhasil dihapus.",
+//       });
+//       await fetchAccounts();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus akun CoA."),
+//       });
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     setFeedback(null);
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `CoA_${type}.xls`;
+//         a.click();
+//       } else {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "json" },
+//         });
+//         if (res.data?.data) {
+//           setPrintData(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor laporan CoA."),
+//       });
+//     }
+//   };
+
+//   const normalizedQuery = searchQuery.trim().toLowerCase();
+//   const filteredAccounts = normalizedQuery
+//     ? accounts.filter((acc) =>
+//         `${acc.code} ${acc.name}`.toLowerCase().includes(normalizedQuery)
+//       )
+//     : accounts;
+
+//   const isBalanced =
+//     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
+//   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" /> Chart
+//             of Accounts
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola master data akun keuangan
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor Laporan CoA
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+//             >
+//               <Plus className="w-4 h-4" /> Tambah Akun
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL COA */}
+//       <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden">
+//         <div className="mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+//           <div className="text-center sm:text-left">
+//             <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+//               PT. BERLIAN MANDIRI PERKASA
+//             </h2>
+//             <p className="text-lg font-semibold mt-1 text-slate-700 dark:text-slate-300">
+//               Chart of Account
+//             </p>
+//           </div>
+
+//           {/* PENCARIAN CEPAT */}
+//           <div className="relative w-full sm:w-72">
+//             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={searchQuery}
+//               onChange={(e) => setSearchQuery(e.target.value)}
+//               placeholder="Cari kode atau nama akun..."
+//               className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+//             />
+//             {searchQuery && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearchQuery("")}
+//                 className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </div>
+
+//         <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[900px]">
+//           <thead className="bg-slate-200 dark:bg-slate-700/50 text-slate-800 dark:text-slate-200">
+//             <tr>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
+//               >
+//                 CoA
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center"
+//               >
+//                 Nama Account
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-16"
+//               >
+//                 Pos
+//               </th>
+//               <th
+//                 colSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center"
+//               >
+//                 Saldo
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-40"
+//               >
+//                 SISA SALDO
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
+//               >
+//                 Aksi
+//               </th>
+//             </tr>
+//             <tr>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-36 bg-slate-100 dark:bg-slate-700">
+//                 D
+//               </th>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-36 bg-slate-100 dark:bg-slate-700">
+//                 K
+//               </th>
+//             </tr>
+//           </thead>
+//           <tbody>
+//             {loading ? (
+//               Array.from({ length: 8 }).map((_, i) => (
+//                 <tr key={i} className="animate-pulse">
+//                   {Array.from({ length: 7 }).map((__, c) => (
+//                     <td
+//                       key={c}
+//                       className="border border-slate-300 dark:border-slate-600 p-2.5"
+//                     >
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                     </td>
+//                   ))}
+//                 </tr>
+//               ))
+//             ) : accounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 font-medium"
+//                 >
+//                   Belum ada data akun. Silakan tambah data.
+//                 </td>
+//               </tr>
+//             ) : filteredAccounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 font-medium"
+//                 >
+//                   Akun tidak ditemukan untuk kata kunci &quot;{searchQuery}
+//                   &quot;.
+//                 </td>
+//               </tr>
+//             ) : (
+//               filteredAccounts.map((acc) => (
+//                 <tr
+//                   key={acc.code}
+//                   className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                 >
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${
+//                       acc.isHeader ? "font-bold" : ""
+//                     }`}
+//                   >
+//                     {acc.code}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${
+//                       acc.isHeader
+//                         ? "font-bold text-slate-900 dark:text-white"
+//                         : ""
+//                     }`}
+//                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+//                   >
+//                     {acc.name}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+//                     {acc.pos}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.debit && acc.debit > 0 ? formatRp(acc.debit) : ""}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+//                       acc.sisa > 0
+//                         ? "font-black text-blue-700 dark:text-blue-400"
+//                         : acc.sisa < 0
+//                         ? "font-black text-red-600 dark:text-red-400"
+//                         : "font-bold"
+//                     }`}
+//                   >
+//                     {acc.sisa > 0
+//                       ? formatRp(acc.sisa)
+//                       : acc.sisa < 0
+//                       ? `(${formatRp(Math.abs(acc.sisa))})`
+//                       : "-"}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                     <div className="flex items-center justify-center gap-1.5">
+//                       {permissions.can_update && (
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(acc)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg"
+//                           title="Edit Akun"
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                       {permissions.can_delete && (
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDelete(acc)}
+//                           className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg"
+//                           title="Hapus Akun"
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                     </div>
+//                   </td>
+//                 </tr>
+//               ))
+//             )}
+//           </tbody>
+
+//           {/* FOOTER TOTAL NERACA SALDO */}
+//           {!loading && accounts.length > 0 && (
+//             <tfoot className="bg-slate-800 dark:bg-slate-900 text-white font-bold border-t-4 border-slate-600">
+//               <tr>
+//                 <td
+//                   colSpan={3}
+//                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
+//                 >
+//                   TOTAL NERACA SALDO (MUTASI DETAIL)
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalDebit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalKredit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-center">
+//                   {isBalanced ? (
+//                     <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold">
+//                       SEIMBANG (BALANCE)
+//                     </span>
+//                   ) : (
+//                     <span
+//                       className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold"
+//                       title={`Selisih: ${formatRp(selisih)}`}
+//                     >
+//                       TIDAK SEIMBANG
+//                     </span>
+//                   )}
+//                 </td>
+//                 <td className="border border-slate-600 p-3" />
+//               </tr>
+//             </tfoot>
+//           )}
+//         </table>
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT AKUN */}
+//       {showModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600">
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 {editingCode ? "Edit Data Akun" : "Tambah Akun CoA Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSave} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Kode Akun (CoA)
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   readOnly={Boolean(editingCode)}
+//                   value={formCode}
+//                   onChange={(e) => setFormCode(e.target.value)}
+//                   placeholder="Misal: 115"
+//                   className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono ${
+//                     editingCode
+//                       ? "bg-slate-200 dark:bg-slate-600 text-slate-500 cursor-not-allowed"
+//                       : "bg-slate-50 dark:bg-slate-700"
+//                   }`}
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Nama Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={formName}
+//                   onChange={(e) => setFormName(e.target.value)}
+//                   placeholder="Misal: Bank BNI"
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
+//                 />
+//               </div>
+
+//               <label className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={formIsHeader}
+//                   onChange={(e) => setFormIsHeader(e.target.checked)}
+//                   className="w-5 h-5 text-blue-600 rounded cursor-pointer"
+//                 />
+//                 <span className="text-sm font-bold">
+//                   Jadikan Sebagai Akun Induk (Header)
+//                 </span>
+//               </label>
+
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Pos Saldo
+//                   </label>
+//                   <select
+//                     value={formPos}
+//                     onChange={(e) =>
+//                       setFormPos(e.target.value as "-" | "D" | "K")
+//                     }
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
+//                   >
+//                     <option value="-">- (Netral)</option>
+//                     <option value="D">D (Debit)</option>
+//                     <option value="K">K (Kredit)</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Level Indentasi
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={formLevel}
+//                     onChange={(e) => setFormLevel(Number(e.target.value) || 0)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold text-center"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 border-t border-slate-100 dark:border-slate-700 pt-5">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Akun"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW COA (Pengganti accounts/export_print.blade.php) */}
+//       {printData && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportName}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Dokumen
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+//               <div className="text-center mb-6">
+//                 <div className="text-lg font-bold">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-sm font-bold mt-1">
+//                   {printData.reportName}
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-800">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th
+//                       rowSpan={2}
+//                       className="border border-slate-800 p-1.5 text-center w-20"
+//                     >
+//                       CoA
+//                     </th>
+//                     <th
+//                       rowSpan={2}
+//                       className="border border-slate-800 p-1.5 text-center"
+//                     >
+//                       Nama Account
+//                     </th>
+//                     <th
+//                       rowSpan={2}
+//                       className="border border-slate-800 p-1.5 text-center w-12"
+//                     >
+//                       Pos
+//                     </th>
+//                     <th
+//                       colSpan={2}
+//                       className="border border-slate-800 p-1.5 text-center"
+//                     >
+//                       Saldo
+//                     </th>
+//                     <th
+//                       rowSpan={2}
+//                       className="border border-slate-800 p-1.5 text-center w-32"
+//                     >
+//                       SISA SALDO
+//                     </th>
+//                   </tr>
+//                   <tr>
+//                     <th className="border border-slate-800 p-1.5 text-center w-28">
+//                       D
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center w-28">
+//                       K
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {printData.accounts.map((acc) => (
+//                     <tr key={acc.code}>
+//                       <td
+//                         className={`border border-slate-800 p-1.5 text-center ${
+//                           acc.isHeader ? "font-bold" : ""
+//                         }`}
+//                       >
+//                         {acc.code}
+//                       </td>
+//                       <td
+//                         className={`border border-slate-800 p-1.5 ${
+//                           acc.isHeader ? "font-bold" : ""
+//                         }`}
+//                         style={{ paddingLeft: `${acc.level * 15 + 6}px` }}
+//                       >
+//                         {acc.name}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         {acc.pos}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-right">
+//                         {acc.debit ? formatRp(acc.debit) : ""}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-right">
+//                         {acc.kredit ? formatRp(acc.kredit) : ""}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-right font-bold">
+//                         {acc.sisa > 0 ? (
+//                           <span className="text-blue-600">
+//                             {formatRp(acc.sisa)}
+//                           </span>
+//                         ) : acc.sisa < 0 ? (
+//                           <span className="text-red-600">
+//                             ({formatRp(Math.abs(acc.sisa))})
+//                           </span>
+//                         ) : (
+//                           ""
+//                         )}
+//                       </td>
+//                     </tr>
+//                   ))}
+//                 </tbody>
+//                 <tfoot>
+//                   {(() => {
+//                     const bal =
+//                       Math.round(printData.grandTotalDebit * 100) ===
+//                       Math.round(printData.grandTotalKredit * 100);
+//                     return (
+//                       <tr className="bg-slate-800 text-white font-bold">
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-800 p-2 text-right"
+//                         >
+//                           TOTAL NERACA SALDO (MUTASI DETAIL)
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right">
+//                           {formatRp(printData.grandTotalDebit)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right">
+//                           {formatRp(printData.grandTotalKredit)}
+//                         </td>
+//                         <td
+//                           className={`border border-slate-800 p-2 text-center ${
+//                             bal ? "text-emerald-400" : "text-red-400"
+//                           }`}
+//                         >
+//                           {bal ? "SEIMBANG (BALANCE)" : "TIDAK SEIMBANG"}
+//                         </td>
+//                       </tr>
+//                     );
+//                   })()}
+//                 </tfoot>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/AccountPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  type FormEvent,
+} from "react";
 import {
   Book,
   Printer,
@@ -1795,6 +2611,11 @@ import {
   Save,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type AccountRow = {
   code: string;
@@ -1814,21 +2635,49 @@ type ExportPrintPayload = {
   grandTotalKredit: number;
 };
 
+type AccountPageCache = {
+  accounts: AccountRow[];
+  grandTotalDebit: number;
+  grandTotalKredit: number;
+  permissions: {
+    can_create: boolean;
+    can_update: boolean;
+    can_delete: boolean;
+  };
+};
+
+const CACHE_KEY = "bmp_accounts_coa_v1";
+
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
 export default function AccountPage() {
-  const [accounts, setAccounts] = useState<AccountRow[]>([]);
-  const [grandTotalDebit, setGrandTotalDebit] = useState(0);
-  const [grandTotalKredit, setGrandTotalKredit] = useState(0);
-  const [permissions, setPermissions] = useState({
-    can_create: true,
-    can_update: true,
-    can_delete: true,
-  });
+  const initialCacheRef = useRef<AccountPageCache | null>(
+    readSwrCache<AccountPageCache>(CACHE_KEY)
+  );
+
+  const [accounts, setAccounts] = useState<AccountRow[]>(
+    () => initialCacheRef.current?.accounts ?? []
+  );
+  const [grandTotalDebit, setGrandTotalDebit] = useState<number>(
+    () => initialCacheRef.current?.grandTotalDebit ?? 0
+  );
+  const [grandTotalKredit, setGrandTotalKredit] = useState<number>(
+    () => initialCacheRef.current?.grandTotalKredit ?? 0
+  );
+  const [permissions, setPermissions] = useState(
+    () =>
+      initialCacheRef.current?.permissions ?? {
+        can_create: true,
+        can_update: true,
+        can_delete: true,
+      }
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -1844,18 +2693,31 @@ export default function AccountPage() {
   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
   const [formLevel, setFormLevel] = useState<number>(0);
 
-  // Print Preview Overlay (Pengganti export_print.blade.php)
+  // Print Preview Overlay
   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
 
-  const fetchAccounts = useCallback(async () => {
-    setLoading(true);
+  const fetchAccounts = useCallback(async (forceRefresh = false) => {
     try {
-      const res = await api.get("/accounts");
+      const res = await api.get("/accounts", {
+        params: forceRefresh ? { refresh: 1 } : undefined,
+      });
       const d = res.data?.data;
-      setAccounts(d?.accounts ?? []);
-      setGrandTotalDebit(Number(d?.grandTotalDebit ?? 0));
-      setGrandTotalKredit(Number(d?.grandTotalKredit ?? 0));
-      if (d?.permissions) setPermissions(d.permissions);
+      const fresh: AccountPageCache = {
+        accounts: d?.accounts ?? [],
+        grandTotalDebit: Number(d?.grandTotalDebit ?? 0),
+        grandTotalKredit: Number(d?.grandTotalKredit ?? 0),
+        permissions: d?.permissions ?? {
+          can_create: true,
+          can_update: true,
+          can_delete: true,
+        },
+      };
+
+      setAccounts(fresh.accounts);
+      setGrandTotalDebit(fresh.grandTotalDebit);
+      setGrandTotalKredit(fresh.grandTotalKredit);
+      setPermissions(fresh.permissions);
+      writeSwrCache(CACHE_KEY, fresh);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -1867,8 +2729,21 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
-    fetchAccounts();
+    fetchAccounts(false);
+
+    const handleUpdated = () => fetchAccounts(true);
+    window.addEventListener("finance-updated", handleUpdated);
+    return () => window.removeEventListener("finance-updated", handleUpdated);
   }, [fetchAccounts]);
+
+  const invalidateDependentSwr = () => {
+    clearSwrCacheByPrefix("bmp_accounts_");
+    clearSwrCacheByPrefix("bmp_journals_");
+    clearSwrCacheByPrefix("bmp_expenses_");
+    clearSwrCacheByPrefix("bmp_fixed_assets_");
+    clearSwrCacheByPrefix("bmp_purchase_");
+    clearSwrCacheByPrefix("bmp_sales_");
+  };
 
   const openCreateModal = () => {
     setEditingCode(null);
@@ -1916,7 +2791,9 @@ export default function AccountPage() {
         msg: res.data?.message || "Akun berhasil disimpan.",
       });
       setShowModal(false);
-      await fetchAccounts();
+      invalidateDependentSwr();
+      await fetchAccounts(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -1927,13 +2804,25 @@ export default function AccountPage() {
     }
   };
 
+  // Optimistic Delete (otomatis rollback jika akun masih punya riwayat jurnal)
   const handleDelete = async (acc: AccountRow) => {
     const confirmed = window.confirm(
       `Hapus Akun [${acc.code}] ${acc.name} secara permanen?\nPastikan belum ada transaksi Buku Besar yang menggunakan akun ini.`
     );
     if (!confirmed) return;
 
+    const prevAccounts = accounts;
+    const nextAccounts = accounts.filter((a) => a.code !== acc.code);
+
     setFeedback(null);
+    setAccounts(nextAccounts);
+    writeSwrCache(CACHE_KEY, {
+      accounts: nextAccounts,
+      grandTotalDebit,
+      grandTotalKredit,
+      permissions,
+    });
+
     try {
       const res = await api.delete(
         `/accounts/${encodeURIComponent(acc.code)}`
@@ -1942,8 +2831,22 @@ export default function AccountPage() {
         type: "success",
         msg: res.data?.message || "Akun berhasil dihapus.",
       });
-      await fetchAccounts();
+      invalidateDependentSwr();
+      writeSwrCache(CACHE_KEY, {
+        accounts: nextAccounts,
+        grandTotalDebit,
+        grandTotalKredit,
+        permissions,
+      });
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
+      setAccounts(prevAccounts);
+      writeSwrCache(CACHE_KEY, {
+        accounts: prevAccounts,
+        grandTotalDebit,
+        grandTotalKredit,
+        permissions,
+      });
       setFeedback({
         type: "error",
         msg: extractApiError(err, "Gagal menghapus akun CoA."),
@@ -1967,6 +2870,7 @@ export default function AccountPage() {
         a.href = url;
         a.download = `CoA_${type}.xls`;
         a.click();
+        window.URL.revokeObjectURL(url);
       } else {
         const res = await api.get("/accounts/export", {
           params: { type, format: "json" },
@@ -1983,30 +2887,35 @@ export default function AccountPage() {
     }
   };
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredAccounts = normalizedQuery
-    ? accounts.filter((acc) =>
-        `${acc.code} ${acc.name}`.toLowerCase().includes(normalizedQuery)
-      )
-    : accounts;
+  const filteredAccounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return accounts;
+    return accounts.filter((acc) =>
+      `${acc.code} ${acc.name}`.toLowerCase().includes(q)
+    );
+  }, [accounts, searchQuery]);
 
   const isBalanced =
     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2029,44 +2938,44 @@ export default function AccountPage() {
           <div className="relative group z-20">
             <button
               type="button"
-              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
             >
               <Printer className="w-4 h-4" /> Ekspor Laporan CoA
             </button>
             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
                   Lap. Internal (Asli)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
                 >
                   Cetak PDF / Layar
                 </button>
 
-                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
                   Lap. Pajak (Tax)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Cetak PDF / Layar
                 </button>
@@ -2078,7 +2987,7 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Akun
             </button>
@@ -2087,7 +2996,7 @@ export default function AccountPage() {
       </div>
 
       {/* TABEL COA */}
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden">
+      <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden transition-colors">
         <div className="mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
           <div className="text-center sm:text-left">
             <h2 className="text-xl font-bold text-slate-800 dark:text-white">
@@ -2106,7 +3015,7 @@ export default function AccountPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari kode atau nama akun..."
-              className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
             />
             {searchQuery && (
               <button
@@ -2187,7 +3096,7 @@ export default function AccountPage() {
               <tr>
                 <td
                   colSpan={7}
-                  className="text-center p-8 text-slate-500 font-medium"
+                  className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
                 >
                   Belum ada data akun. Silakan tambah data.
                 </td>
@@ -2196,7 +3105,7 @@ export default function AccountPage() {
               <tr>
                 <td
                   colSpan={7}
-                  className="text-center p-8 text-slate-500 font-medium"
+                  className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
                 >
                   Akun tidak ditemukan untuk kata kunci &quot;{searchQuery}
                   &quot;.
@@ -2255,7 +3164,7 @@ export default function AccountPage() {
                         <button
                           type="button"
                           onClick={() => openEditModal(acc)}
-                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg"
+                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
                           title="Edit Akun"
                         >
                           <Edit className="w-4 h-4" />
@@ -2265,7 +3174,7 @@ export default function AccountPage() {
                         <button
                           type="button"
                           onClick={() => handleDelete(acc)}
-                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg"
+                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
                           title="Hapus Akun"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2317,8 +3226,14 @@ export default function AccountPage() {
 
       {/* MODAL TAMBAH / EDIT AKUN */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600">
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => setShowModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
                 {editingCode ? "Edit Data Akun" : "Tambah Akun CoA Baru"}
@@ -2334,7 +3249,7 @@ export default function AccountPage() {
 
             <form onSubmit={handleSave} className="p-6 space-y-5">
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Kode Akun (CoA)
                 </label>
                 <input
@@ -2344,16 +3259,16 @@ export default function AccountPage() {
                   value={formCode}
                   onChange={(e) => setFormCode(e.target.value)}
                   placeholder="Misal: 115"
-                  className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono ${
+                  className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono outline-none focus:ring-2 focus:ring-blue-500 ${
                     editingCode
-                      ? "bg-slate-200 dark:bg-slate-600 text-slate-500 cursor-not-allowed"
-                      : "bg-slate-50 dark:bg-slate-700"
+                      ? "bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed"
+                      : "bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white"
                   }`}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Akun
                 </label>
                 <input
@@ -2362,7 +3277,7 @@ export default function AccountPage() {
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="Misal: Bank BNI"
-                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
@@ -2373,14 +3288,14 @@ export default function AccountPage() {
                   onChange={(e) => setFormIsHeader(e.target.checked)}
                   className="w-5 h-5 text-blue-600 rounded cursor-pointer"
                 />
-                <span className="text-sm font-bold">
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
                   Jadikan Sebagai Akun Induk (Header)
                 </span>
               </label>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Pos Saldo
                   </label>
                   <select
@@ -2388,7 +3303,7 @@ export default function AccountPage() {
                     onChange={(e) =>
                       setFormPos(e.target.value as "-" | "D" | "K")
                     }
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="-">- (Netral)</option>
                     <option value="D">D (Debit)</option>
@@ -2396,7 +3311,7 @@ export default function AccountPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Level Indentasi
                   </label>
                   <input
@@ -2405,7 +3320,7 @@ export default function AccountPage() {
                     max={10}
                     value={formLevel}
                     onChange={(e) => setFormLevel(Number(e.target.value) || 0)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 font-bold text-center"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold text-center outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
@@ -2414,14 +3329,14 @@ export default function AccountPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold"
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
                   {submitting ? "Menyimpan..." : "Simpan Akun"}
@@ -2432,10 +3347,16 @@ export default function AccountPage() {
         </div>
       )}
 
-      {/* PRINT PREVIEW COA (Pengganti accounts/export_print.blade.php) */}
+      {/* PRINT PREVIEW COA */}
       {printData && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setPrintData(null)}
+        >
+          <div
+            className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
               <span className="font-bold text-sm">{printData.reportName}</span>
               <div className="flex items-center gap-2">
