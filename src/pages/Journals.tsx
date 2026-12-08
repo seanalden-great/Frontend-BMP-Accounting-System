@@ -1934,8 +1934,877 @@
 //   );
 // }
 
+// // src/pages/Journals.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   DollarSign,
+//   Briefcase,
+//   Filter,
+//   X,
+//   Printer,
+//   RefreshCw,
+//   Edit3,
+//   Save,
+//   BookOpen,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type BankOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type JournalEntryRow = {
+//   id: number;
+//   account_code: string;
+//   debit: number;
+//   credit: number;
+//   account?: { code: string; name: string } | null;
+// };
+
+// type JournalDoc = {
+//   id: number;
+//   date: string;
+//   description: string;
+//   reference_no?: string | null;
+//   entries: JournalEntryRow[];
+// };
+
+// type PrintPayload = {
+//   reportName: string;
+//   bank: BankOption;
+//   saldoAwal: number;
+//   startDate?: string | null;
+//   endDate?: string | null;
+//   journals: JournalDoc[];
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatSignedRp = (val: number) =>
+//   val < 0 ? `(${formatRp(Math.abs(val))})` : formatRp(val);
+
+// const formatShortDate = (s?: string | null) => {
+//   if (!s) return "-";
+//   const d = new Date(s);
+//   if (Number.isNaN(d.getTime())) return s;
+//   return d.toLocaleDateString("en-GB", {
+//     day: "2-digit",
+//     month: "short",
+//     year: "numeric",
+//   });
+// };
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function JournalsPage() {
+//   const [banks, setBanks] = useState<BankOption[]>([]);
+//   const [journals, setJournals] = useState<JournalDoc[]>([]);
+//   const [accountCode, setAccountCode] = useState("");
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+//   const [saldoAwal, setSaldoAwal] = useState(0);
+
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Manual Mutation Form State
+//   const [manualDate, setManualDate] = useState(todayStr());
+//   const [manualDesc, setManualDesc] = useState("");
+//   const [targetAcc, setTargetAcc] = useState("");
+//   const [manualDebit, setManualDebit] = useState<number>(0);
+//   const [manualCredit, setManualCredit] = useState<number>(0);
+
+//   // Print Preview State (Pengganti export_print.blade.php)
+//   const [printData, setPrintData] = useState<PrintPayload | null>(null);
+
+//   const fetchData = useCallback(
+//     async (acc = accountCode, sDate = startDate, eDate = endDate) => {
+//       setLoading(true);
+//       try {
+//         const params: Record<string, string> = {};
+//         if (acc) params.account_code = acc;
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+
+//         const res = await api.get("/journals", { params });
+//         const d = res.data?.data;
+//         setBanks(d?.banks ?? []);
+//         setJournals(d?.journals ?? []);
+//         setSaldoAwal(Number(d?.saldoAwal ?? 0));
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data mutasi bank."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [accountCode, startDate, endDate]
+//   );
+
+//   useEffect(() => {
+//     fetchData("", "", "");
+//     // eslint-disable-next-line react-hooks/exhaustive-deps
+//   }, []);
+
+//   const handleBankChange = (newCode: string) => {
+//     setAccountCode(newCode);
+//     fetchData(newCode, startDate, endDate);
+//   };
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     fetchData(accountCode, startDate, endDate);
+//   };
+
+//   const handleResetDate = () => {
+//     setStartDate("");
+//     setEndDate("");
+//     fetchData(accountCode, "", "");
+//   };
+
+//   const handleManualSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (
+//       !accountCode ||
+//       !manualDate ||
+//       !manualDesc.trim() ||
+//       !targetAcc.trim() ||
+//       (manualDebit === 0 && manualCredit === 0)
+//     ) {
+//       setFeedback({
+//         type: "error",
+//         msg: "Harap lengkapi Tanggal, Uraian, No. Akun Lawan, dan nominal Debit atau Kredit!",
+//       });
+//       return;
+//     }
+//     if (manualDebit > 0 && manualCredit > 0) {
+//       setFeedback({
+//         type: "error",
+//         msg: "Isi salah satu nominal saja: Debit ATAU Kredit.",
+//       });
+//       return;
+//     }
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post("/journals", {
+//         date: manualDate,
+//         description: manualDesc.trim(),
+//         reference_no: "",
+//         entries: [
+//           {
+//             account_code: accountCode,
+//             debit: manualDebit > 0 ? manualDebit : 0,
+//             credit: manualCredit > 0 ? manualCredit : 0,
+//           },
+//           {
+//             account_code: targetAcc.trim(),
+//             debit: manualCredit > 0 ? manualCredit : 0,
+//             credit: manualDebit > 0 ? manualDebit : 0,
+//           },
+//         ],
+//       });
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Jurnal Manual berhasil disimpan.",
+//       });
+//       setManualDesc("");
+//       setTargetAcc("");
+//       setManualDebit(0);
+//       setManualCredit(0);
+//       await fetchData(accountCode, startDate, endDate);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan transaksi jurnal."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     if (!accountCode) return;
+//     setFeedback(null);
+//     const params: Record<string, string> = {
+//       account_code: accountCode,
+//       type,
+//       format: format === "csv" ? "csv" : "json",
+//     };
+//     if (startDate) params.start_date = startDate;
+//     if (endDate) params.end_date = endDate;
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/journals/export", {
+//           params,
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `Mutasi_${type}_${accountCode}.xls`;
+//         a.click();
+//       } else {
+//         const res = await api.get("/journals/export", { params });
+//         if (res.data?.data) {
+//           setPrintData(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor laporan mutasi."),
+//       });
+//     }
+//   };
+
+//   const selectedBank = banks.find((b) => b.code === accountCode);
+
+//   // Flatten double-entry rows + hitung running balance
+//   const buildFlattenedRows = (
+//     jList: JournalDoc[],
+//     bankCode: string,
+//     initBal: number
+//   ) => {
+//     let running = initBal;
+//     let rowNo = 1;
+//     const rows: {
+//       no: number;
+//       date: string;
+//       desc: string;
+//       accountCode: string;
+//       debit: number;
+//       credit: number;
+//       isBankRow: boolean;
+//       balance: number;
+//       accountName: string;
+//     }[] = [];
+
+//     jList.forEach((j) => {
+//       j.entries.forEach((entry) => {
+//         const isBankRow = entry.account_code === bankCode;
+//         if (isBankRow) {
+//           running += Number(entry.debit) - Number(entry.credit);
+//         }
+//         let desc = j.description;
+//         if (j.reference_no && !j.description.includes(j.reference_no)) {
+//           desc += ` - ${j.reference_no}`;
+//         }
+//         rows.push({
+//           no: rowNo++,
+//           date: j.date,
+//           desc,
+//           accountCode: entry.account_code,
+//           debit: Number(entry.debit),
+//           credit: Number(entry.credit),
+//           isBankRow,
+//           balance: running,
+//           accountName: entry.account?.name || "Tanpa Keterangan",
+//         });
+//       });
+//     });
+
+//     return rows;
+//   };
+
+//   const tableRows = accountCode
+//     ? buildFlattenedRows(journals, accountCode, saldoAwal)
+//     : [];
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 print:hidden">
+//         <DollarSign className="w-7 h-7 text-green-600 dark:text-green-400" />{" "}
+//         Mutasi Rekening Bank
+//       </h1>
+
+//       {/* FILTER BAR */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden">
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex items-center gap-3 w-full sm:w-auto">
+//             <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+//               <Briefcase className="w-5 h-5" />
+//             </div>
+//             <select
+//               value={accountCode}
+//               onChange={(e) => handleBankChange(e.target.value)}
+//               className="w-full sm:w-auto border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+//             >
+//               <option value="" disabled>
+//                 -- Pilih Rekening --
+//               </option>
+//               {banks.map((b) => (
+//                 <option key={b.code} value={b.code}>
+//                   {b.name} ({b.code})
+//                 </option>
+//               ))}
+//             </select>
+//           </div>
+
+//           <div className="h-8 w-px bg-slate-200 dark:bg-slate-600 hidden sm:block" />
+
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 dark:text-slate-400 text-sm">
+//               Periode:
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2 text-sm font-medium"
+//             />
+//             <span className="text-slate-400 font-bold">-</span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2 text-sm font-medium"
+//             />
+//           </div>
+
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               disabled={!accountCode}
+//               className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center"
+//             >
+//               <Filter className="w-4 h-4" /> Filter Tanggal
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={handleResetDate}
+//                 className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg"
+//                 title="Hapus Filter"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+//       </div>
+
+//       {/* KONTEN UTAMA */}
+//       {accountCode && selectedBank ? (
+//         <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden">
+//           <div className="mb-4 border-b border-slate-200 dark:border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+//             <div>
+//               <h2 className="text-xl font-bold uppercase text-slate-800 dark:text-white">
+//                 {selectedBank.name}
+//               </h2>
+//               <p className="text-sm font-semibold mt-1 text-slate-600 dark:text-slate-400">
+//                 Buku Besar Akun: {selectedBank.code}
+//               </p>
+//             </div>
+
+//             <div className="flex items-center gap-3">
+//               <div className="relative group z-20">
+//                 <button
+//                   type="button"
+//                   className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+//                 >
+//                   <Printer className="w-4 h-4" /> Ekspor Laporan Mutasi
+//                 </button>
+//                 <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//                   <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                     <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+//                       Lap. Internal (Asli)
+//                     </div>
+//                     <button
+//                       type="button"
+//                       onClick={() => handleExport("internal", "csv")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                     >
+//                       Unduh Excel (XLS)
+//                     </button>
+//                     <button
+//                       type="button"
+//                       onClick={() => handleExport("internal", "pdf")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+//                     >
+//                       Cetak PDF / Layar
+//                     </button>
+
+//                     <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+//                       Lap. Pajak (Tax)
+//                     </div>
+//                     <button
+//                       type="button"
+//                       onClick={() => handleExport("pajak", "csv")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                     >
+//                       Unduh Excel (XLS)
+//                     </button>
+//                     <button
+//                       type="button"
+//                       onClick={() => handleExport("pajak", "pdf")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                     >
+//                       Cetak PDF / Layar
+//                     </button>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <button
+//                 type="button"
+//                 onClick={() => fetchData(accountCode, startDate, endDate)}
+//                 className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg"
+//                 title="Segarkan Data"
+//               >
+//                 <RefreshCw className="w-5 h-5" />
+//               </button>
+//             </div>
+//           </div>
+
+//           {/* TABEL RIWAYAT MUTASI */}
+//           <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[900px] mb-8">
+//             <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+//               <tr>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-12">
+//                   No.
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-32">
+//                   Tanggal
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                   Uraian / Keterangan
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24">
+//                   No. AKUN
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-32">
+//                   DEBET
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-32">
+//                   KREDIT
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-36">
+//                   SISA SALDO
+//                 </th>
+//                 <th className="border-y border-slate-400 dark:border-slate-600 p-2 w-4 bg-white dark:bg-transparent" />
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-48">
+//                   KETERANGAN / LAWAN
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr key={i} className="animate-pulse">
+//                     {Array.from({ length: 9 }).map((__, c) => (
+//                       <td
+//                         key={c}
+//                         className="border border-slate-300 dark:border-slate-600 p-2.5"
+//                       >
+//                         {c !== 7 && (
+//                           <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                         )}
+//                       </td>
+//                     ))}
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <>
+//                   {startDate && (
+//                     <tr className="bg-blue-50/60 dark:bg-blue-900/20">
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-400">
+//                         -
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+//                         {formatShortDate(startDate)}
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 font-bold text-blue-800 dark:text-blue-400">
+//                         SALDO AWAL (Pindahan)
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td
+//                         className={`border border-slate-400 dark:border-slate-600 p-2 text-right font-bold text-[15px] ${
+//                           saldoAwal < 0
+//                             ? "text-red-600 dark:text-red-400"
+//                             : "text-blue-700 dark:text-blue-400"
+//                         }`}
+//                       >
+//                         {formatSignedRp(saldoAwal)}
+//                       </td>
+//                       <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-500 text-xs italic">
+//                         Akumulasi historis
+//                       </td>
+//                     </tr>
+//                   )}
+
+//                   {tableRows.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={9}
+//                         className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500"
+//                       >
+//                         Belum ada riwayat transaksi pada rentang waktu ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     tableRows.map((row) => (
+//                       <tr
+//                         key={row.no}
+//                         className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                           {row.no}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                           {formatShortDate(row.date)}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2">
+//                           {row.desc}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-semibold">
+//                           {row.accountCode}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                           {row.debit > 0 ? formatRp(row.debit) : ""}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                           {row.credit > 0 ? formatRp(row.credit) : ""}
+//                         </td>
+//                         <td
+//                           className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+//                             row.isBankRow
+//                               ? row.balance < 0
+//                                 ? "font-bold text-red-600 dark:text-red-400 text-[15px]"
+//                                 : "font-bold text-blue-600 dark:text-blue-400 text-[15px]"
+//                               : ""
+//                           }`}
+//                         >
+//                           {row.isBankRow ? formatSignedRp(row.balance) : ""}
+//                         </td>
+//                         <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-slate-600 dark:text-slate-400 font-medium text-center text-xs">
+//                           {row.accountName}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </>
+//               )}
+//             </tbody>
+//           </table>
+
+//           {/* FORM MUTASI MANUAL */}
+//           <div className="mt-8 bg-blue-50/40 dark:bg-blue-900/10 p-5 rounded-lg border border-blue-100 dark:border-blue-900/30">
+//             <h3 className="font-bold text-blue-800 dark:text-blue-400 mb-4 flex items-center gap-2">
+//               <Edit3 className="w-4 h-4" /> Catat Jurnal Mutasi Manual
+//             </h3>
+//             <form onSubmit={handleManualSubmit}>
+//               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     Tanggal
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={manualDate}
+//                     onChange={(e) => setManualDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm"
+//                   />
+//                 </div>
+//                 <div className="lg:col-span-2">
+//                   <label className="block text-xs font-bold mb-1">
+//                     Uraian / Keterangan
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     value={manualDesc}
+//                     onChange={(e) => setManualDesc(e.target.value)}
+//                     placeholder="Ketik uraian mutasi..."
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     No. Akun Lawan
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     value={targetAcc}
+//                     onChange={(e) => setTargetAcc(e.target.value)}
+//                     placeholder="Misal: 509"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm font-semibold text-center"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white dark:bg-slate-800/50 p-4 rounded border border-slate-200 dark:border-slate-700">
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     Nominal DEBET (Uang Masuk ke Bank)
+//                   </label>
+//                   <div className="relative">
+//                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+//                       Rp
+//                     </span>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={manualDebit || ""}
+//                       onChange={(e) => {
+//                         setManualDebit(Number(e.target.value) || 0);
+//                         setManualCredit(0);
+//                       }}
+//                       placeholder="0"
+//                       className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded text-right text-sm font-bold"
+//                     />
+//                   </div>
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     Nominal KREDIT (Uang Keluar dari Bank)
+//                   </label>
+//                   <div className="relative">
+//                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+//                       Rp
+//                     </span>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={manualCredit || ""}
+//                       onChange={(e) => {
+//                         setManualCredit(Number(e.target.value) || 0);
+//                         setManualDebit(0);
+//                       }}
+//                       placeholder="0"
+//                       className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded text-right text-sm font-bold"
+//                     />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end mt-4">
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Mutasi"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       ) : (
+//         <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center print:hidden">
+//           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+//           <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">
+//             Pilih Rekening Bank
+//           </h3>
+//           <p className="text-slate-500 dark:text-slate-400">
+//             Silakan pilih rekening pada dropdown di atas untuk melihat riwayat
+//             mutasinya.
+//           </p>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW MUTASI BANK (Pengganti export_print.blade.php) */}
+//       {printData && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportName}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Dokumen
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+//               <div className="text-center mb-6">
+//                 <div className="text-lg font-bold">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-sm font-bold mt-1">
+//                   {printData.reportName}
+//                 </div>
+//               </div>
+
+//               <div className="mb-4 font-bold space-y-1">
+//                 <div>
+//                   Buku Besar Akun : {printData.bank.name} ({printData.bank.code}
+//                   )
+//                 </div>
+//                 <div>
+//                   Periode :{" "}
+//                   {printData.startDate
+//                     ? new Date(printData.startDate).toLocaleDateString("id-ID")
+//                     : "Awal"}{" "}
+//                   s/d{" "}
+//                   {printData.endDate
+//                     ? new Date(printData.endDate).toLocaleDateString("id-ID")
+//                     : "Akhir"}
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-800">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       No.
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       Tanggal
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       Uraian / Keterangan
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       No. AKUN
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       DEBET
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       KREDIT
+//                     </th>
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       SISA SALDO
+//                     </th>
+//                     <th className="w-4 border-none bg-transparent" />
+//                     <th className="border border-slate-800 p-1.5 text-center">
+//                       KETERANGAN / LAWAN
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {printData.startDate && (
+//                     <tr className="bg-blue-50">
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         -
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         {formatShortDate(printData.startDate)}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 font-bold">
+//                         SALDO AWAL (Pindahan)
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5" />
+//                       <td className="border border-slate-800 p-1.5" />
+//                       <td className="border border-slate-800 p-1.5" />
+//                       <td
+//                         className={`border border-slate-800 p-1.5 text-right font-bold ${
+//                           printData.saldoAwal < 0
+//                             ? "text-red-600"
+//                             : "text-blue-600"
+//                         }`}
+//                       >
+//                         {formatSignedRp(printData.saldoAwal)}
+//                       </td>
+//                       <td className="border-none" />
+//                       <td className="border border-slate-800 p-1.5 text-center italic text-slate-600">
+//                         Akumulasi historis
+//                       </td>
+//                     </tr>
+//                   )}
+//                   {buildFlattenedRows(
+//                     printData.journals,
+//                     printData.bank.code,
+//                     printData.saldoAwal
+//                   ).map((row) => (
+//                     <tr key={row.no}>
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         {row.no}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         {formatShortDate(row.date)}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5">
+//                         {row.desc}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-center font-bold">
+//                         {row.accountCode}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-right">
+//                         {row.debit > 0 ? formatRp(row.debit) : ""}
+//                       </td>
+//                       <td className="border border-slate-800 p-1.5 text-right">
+//                         {row.credit > 0 ? formatRp(row.credit) : ""}
+//                       </td>
+//                       <td
+//                         className={`border border-slate-800 p-1.5 text-right font-bold ${
+//                           row.isBankRow
+//                             ? row.balance < 0
+//                               ? "text-red-600"
+//                               : "text-blue-600"
+//                             : ""
+//                         }`}
+//                       >
+//                         {row.isBankRow ? formatSignedRp(row.balance) : ""}
+//                       </td>
+//                       <td className="border-none" />
+//                       <td className="border border-slate-800 p-1.5 text-center">
+//                         {row.accountName}
+//                       </td>
+//                     </tr>
+//                   ))}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/Journals.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import {
   DollarSign,
   Briefcase,
@@ -1948,6 +2817,11 @@ import {
   BookOpen,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type BankOption = {
   code: string;
@@ -1979,6 +2853,16 @@ type PrintPayload = {
   journals: JournalDoc[];
 };
 
+type JournalsCache = {
+  banks: BankOption[];
+  journals: JournalDoc[];
+  saldoAwal: number;
+};
+
+const CACHE_PREFIX = "bmp_journals_mutasi_v1_";
+const buildCacheKey = (acc: string, sDate: string, eDate: string) =>
+  `${CACHE_PREFIX}${acc || "none"}_${sDate || "all"}_${eDate || "all"}`;
+
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
@@ -1999,14 +2883,26 @@ const formatShortDate = (s?: string | null) => {
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function JournalsPage() {
-  const [banks, setBanks] = useState<BankOption[]>([]);
-  const [journals, setJournals] = useState<JournalDoc[]>([]);
+  const initialCacheRef = useRef<JournalsCache | null>(
+    readSwrCache<JournalsCache>(buildCacheKey("", "", ""))
+  );
+
+  const [banks, setBanks] = useState<BankOption[]>(
+    () => initialCacheRef.current?.banks ?? []
+  );
+  const [journals, setJournals] = useState<JournalDoc[]>(
+    () => initialCacheRef.current?.journals ?? []
+  );
   const [accountCode, setAccountCode] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [saldoAwal, setSaldoAwal] = useState(0);
+  const [saldoAwal, setSaldoAwal] = useState<number>(
+    () => initialCacheRef.current?.saldoAwal ?? 0
+  );
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -2020,23 +2916,41 @@ export default function JournalsPage() {
   const [manualDebit, setManualDebit] = useState<number>(0);
   const [manualCredit, setManualCredit] = useState<number>(0);
 
-  // Print Preview State (Pengganti export_print.blade.php)
+  // Print Preview State
   const [printData, setPrintData] = useState<PrintPayload | null>(null);
 
   const fetchData = useCallback(
-    async (acc = accountCode, sDate = startDate, eDate = endDate) => {
-      setLoading(true);
+    async (acc = "", sDate = "", eDate = "", forceRefresh = false) => {
+      const key = buildCacheKey(acc, sDate, eDate);
+      const cached = !forceRefresh ? readSwrCache<JournalsCache>(key) : null;
+
+      if (cached) {
+        setBanks(cached.banks);
+        setJournals(cached.journals);
+        setSaldoAwal(cached.saldoAwal);
+        setLoading(false);
+      } else if (!forceRefresh) {
+        setLoading(true);
+      }
+
       try {
-        const params: Record<string, string> = {};
+        const params: Record<string, string | number> = {};
         if (acc) params.account_code = acc;
         if (sDate) params.start_date = sDate;
         if (eDate) params.end_date = eDate;
+        if (forceRefresh) params.refresh = 1;
 
         const res = await api.get("/journals", { params });
         const d = res.data?.data;
-        setBanks(d?.banks ?? []);
-        setJournals(d?.journals ?? []);
-        setSaldoAwal(Number(d?.saldoAwal ?? 0));
+        const fresh: JournalsCache = {
+          banks: d?.banks ?? [],
+          journals: d?.journals ?? [],
+          saldoAwal: Number(d?.saldoAwal ?? 0),
+        };
+        setBanks(fresh.banks);
+        setJournals(fresh.journals);
+        setSaldoAwal(fresh.saldoAwal);
+        writeSwrCache(key, fresh);
       } catch (err) {
         setFeedback({
           type: "error",
@@ -2046,28 +2960,36 @@ export default function JournalsPage() {
         setLoading(false);
       }
     },
-    [accountCode, startDate, endDate]
+    []
   );
 
   useEffect(() => {
-    fetchData("", "", "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    fetchData("", "", "", false);
+  }, [fetchData]);
+
+  useEffect(() => {
+    const handleUpdated = () => {
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      fetchData(accountCode, startDate, endDate, true);
+    };
+    window.addEventListener("finance-updated", handleUpdated);
+    return () => window.removeEventListener("finance-updated", handleUpdated);
+  }, [accountCode, startDate, endDate, fetchData]);
 
   const handleBankChange = (newCode: string) => {
     setAccountCode(newCode);
-    fetchData(newCode, startDate, endDate);
+    fetchData(newCode, startDate, endDate, false);
   };
 
   const handleFilterSubmit = (e: FormEvent) => {
     e.preventDefault();
-    fetchData(accountCode, startDate, endDate);
+    fetchData(accountCode, startDate, endDate, false);
   };
 
   const handleResetDate = () => {
     setStartDate("");
     setEndDate("");
-    fetchData(accountCode, "", "");
+    fetchData(accountCode, "", "", false);
   };
 
   const handleManualSubmit = async (e: FormEvent) => {
@@ -2121,7 +3043,9 @@ export default function JournalsPage() {
       setTargetAcc("");
       setManualDebit(0);
       setManualCredit(0);
-      await fetchData(accountCode, startDate, endDate);
+      clearSwrCacheByPrefix("bmp_journals_");
+      await fetchData(accountCode, startDate, endDate, true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -2157,6 +3081,7 @@ export default function JournalsPage() {
         a.href = url;
         a.download = `Mutasi_${type}_${accountCode}.xls`;
         a.click();
+        window.URL.revokeObjectURL(url);
       } else {
         const res = await api.get("/journals/export", { params });
         if (res.data?.data) {
@@ -2173,7 +3098,6 @@ export default function JournalsPage() {
 
   const selectedBank = banks.find((b) => b.code === accountCode);
 
-  // Flatten double-entry rows + hitung running balance
   const buildFlattenedRows = (
     jList: JournalDoc[],
     bankCode: string,
@@ -2225,17 +3149,21 @@ export default function JournalsPage() {
     : [];
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2247,7 +3175,7 @@ export default function JournalsPage() {
       </h1>
 
       {/* FILTER BAR */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden">
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden transition-colors">
         <form
           onSubmit={handleFilterSubmit}
           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
@@ -2282,14 +3210,14 @@ export default function JournalsPage() {
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2 text-sm font-medium"
+              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
             />
             <span className="text-slate-400 font-bold">-</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2 text-sm font-medium"
+              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
             />
           </div>
 
@@ -2297,7 +3225,7 @@ export default function JournalsPage() {
             <button
               type="submit"
               disabled={!accountCode}
-              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center"
+              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center transition-colors"
             >
               <Filter className="w-4 h-4" /> Filter Tanggal
             </button>
@@ -2305,7 +3233,7 @@ export default function JournalsPage() {
               <button
                 type="button"
                 onClick={handleResetDate}
-                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg"
+                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg transition-colors"
                 title="Hapus Filter"
               >
                 <X className="w-4 h-4" />
@@ -2317,7 +3245,7 @@ export default function JournalsPage() {
 
       {/* KONTEN UTAMA */}
       {accountCode && selectedBank ? (
-        <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden">
+        <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto print:hidden transition-colors">
           <div className="mb-4 border-b border-slate-200 dark:border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h2 className="text-xl font-bold uppercase text-slate-800 dark:text-white">
@@ -2332,44 +3260,44 @@ export default function JournalsPage() {
               <div className="relative group z-20">
                 <button
                   type="button"
-                  className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+                  className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
                 >
                   <Printer className="w-4 h-4" /> Ekspor Laporan Mutasi
                 </button>
                 <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
                   <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-                    <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+                    <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
                       Lap. Internal (Asli)
                     </div>
                     <button
                       type="button"
                       onClick={() => handleExport("internal", "csv")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                     >
                       Unduh Excel (XLS)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleExport("internal", "pdf")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
                     >
                       Cetak PDF / Layar
                     </button>
 
-                    <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+                    <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
                       Lap. Pajak (Tax)
                     </div>
                     <button
                       type="button"
                       onClick={() => handleExport("pajak", "csv")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                     >
                       Unduh Excel (XLS)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleExport("pajak", "pdf")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                     >
                       Cetak PDF / Layar
                     </button>
@@ -2379,8 +3307,8 @@ export default function JournalsPage() {
 
               <button
                 type="button"
-                onClick={() => fetchData(accountCode, startDate, endDate)}
-                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg"
+                onClick={() => fetchData(accountCode, startDate, endDate, true)}
+                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg transition-colors"
                 title="Segarkan Data"
               >
                 <RefreshCw className="w-5 h-5" />
@@ -2471,7 +3399,7 @@ export default function JournalsPage() {
                     <tr>
                       <td
                         colSpan={9}
-                        className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500"
+                        className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500 dark:text-slate-400"
                       >
                         Belum ada riwayat transaksi pada rentang waktu ini.
                       </td>
@@ -2539,7 +3467,7 @@ export default function JournalsPage() {
                     required
                     value={manualDate}
                     onChange={(e) => setManualDate(e.target.value)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm dark:[color-scheme:dark]"
                   />
                 </div>
                 <div className="lg:col-span-2">
@@ -2552,7 +3480,7 @@ export default function JournalsPage() {
                     value={manualDesc}
                     onChange={(e) => setManualDesc(e.target.value)}
                     placeholder="Ketik uraian mutasi..."
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm"
                   />
                 </div>
                 <div>
@@ -2565,7 +3493,7 @@ export default function JournalsPage() {
                     value={targetAcc}
                     onChange={(e) => setTargetAcc(e.target.value)}
                     placeholder="Misal: 509"
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded p-2 text-sm font-semibold text-center"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm font-semibold text-center"
                   />
                 </div>
               </div>
@@ -2588,7 +3516,7 @@ export default function JournalsPage() {
                         setManualCredit(0);
                       }}
                       placeholder="0"
-                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded text-right text-sm font-bold"
+                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
                     />
                   </div>
                 </div>
@@ -2609,7 +3537,7 @@ export default function JournalsPage() {
                         setManualDebit(0);
                       }}
                       placeholder="0"
-                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded text-right text-sm font-bold"
+                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
                     />
                   </div>
                 </div>
@@ -2619,7 +3547,7 @@ export default function JournalsPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2"
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
                   {submitting ? "Menyimpan..." : "Simpan Mutasi"}
@@ -2629,7 +3557,7 @@ export default function JournalsPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center print:hidden">
+        <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center print:hidden transition-colors">
           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
           <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">
             Pilih Rekening Bank
@@ -2641,10 +3569,16 @@ export default function JournalsPage() {
         </div>
       )}
 
-      {/* PRINT PREVIEW MUTASI BANK (Pengganti export_print.blade.php) */}
+      {/* PRINT PREVIEW MUTASI BANK */}
       {printData && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setPrintData(null)}
+        >
+          <div
+            className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
               <span className="font-bold text-sm">{printData.reportName}</span>
               <div className="flex items-center gap-2">
