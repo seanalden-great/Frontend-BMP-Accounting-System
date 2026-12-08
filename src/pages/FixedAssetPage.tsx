@@ -2241,8 +2241,841 @@
 //   );
 // }
 
+// // src/pages/FixedAssetPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import {
+//   Briefcase,
+//   Printer,
+//   Plus,
+//   Filter,
+//   Search,
+//   X,
+//   TrendingDown,
+//   Lock,
+//   CheckCircle,
+//   Save,
+//   ChevronLeft,
+//   ChevronRight,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type FixedAssetRow = {
+//   id: number;
+//   name: string;
+//   purchase_date: string;
+//   purchase_price: number;
+//   useful_life: number;
+//   accum_depreciation: number;
+//   book_value: number;
+//   status: string;
+// };
+
+// type PaginationMeta = {
+//   current_page: number;
+//   last_page: number;
+//   per_page: number;
+//   total: number;
+//   from: number | null;
+//   to: number | null;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   assets: FixedAssetRow[];
+//   totals: {
+//     purchase_price: number;
+//     accum_depreciation: number;
+//     book_value: number;
+//   };
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatDate = (s?: string) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function FixedAssetPage() {
+//   const [assets, setAssets] = useState<FixedAssetRow[]>([]);
+//   const [banks, setBanks] = useState<AccountOption[]>([]);
+//   const [assetAccounts, setAssetAccounts] = useState<AccountOption[]>([]);
+//   const [permissions, setPermissions] = useState({
+//     can_create: true,
+//     can_update: true,
+//   });
+//   const [pagination, setPagination] = useState<PaginationMeta>({
+//     current_page: 1,
+//     last_page: 1,
+//     per_page: 15,
+//     total: 0,
+//     from: null,
+//     to: null,
+//   });
+
+//   // Filter & Search
+//   const [statusFilter, setStatusFilter] = useState("");
+//   const [searchInput, setSearchInput] = useState("");
+//   const [activeSearch, setActiveSearch] = useState("");
+//   const [page, setPage] = useState(1);
+
+//   // Loading & Feedback
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [depreciatingId, setDepreciatingId] = useState<number | null>(null);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Create Modal State
+//   const [showModal, setShowModal] = useState(false);
+//   const [name, setName] = useState("");
+//   const [purchaseDate, setPurchaseDate] = useState(todayStr());
+//   const [usefulLife, setUsefulLife] = useState<number>(48);
+//   const [purchasePrice, setPurchasePrice] = useState<number>(0);
+//   const [assetAccount, setAssetAccount] = useState("");
+//   const [paymentAccount, setPaymentAccount] = useState("");
+
+//   // Print Preview Overlay
+//   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
+
+//   const fetchAssets = useCallback(
+//     async (
+//       targetPage = page,
+//       targetStatus = statusFilter,
+//       targetSearch = activeSearch
+//     ) => {
+//       setLoading(true);
+//       try {
+//         const params: Record<string, string | number> = { page: targetPage };
+//         if (targetStatus) params.status = targetStatus;
+//         if (targetSearch.trim()) params.search = targetSearch.trim();
+
+//         const res = await api.get("/fixed-assets", { params });
+//         const d = res.data?.data;
+//         setAssets(d?.assets ?? []);
+//         if (d?.pagination) setPagination(d.pagination);
+//         setBanks(d?.banks ?? []);
+//         setAssetAccounts(d?.assetAccounts ?? []);
+//         if (d?.permissions) setPermissions(d.permissions);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data aset tetap."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [page, statusFilter, activeSearch]
+//   );
+
+//   useEffect(() => {
+//     fetchAssets(page, statusFilter, activeSearch);
+//   }, [page, statusFilter, activeSearch, fetchAssets]);
+
+//   const handleSearchSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     setPage(1);
+//     setActiveSearch(searchInput);
+//   };
+
+//   const handleResetFilters = () => {
+//     setStatusFilter("");
+//     setSearchInput("");
+//     setActiveSearch("");
+//     setPage(1);
+//   };
+
+//   const openCreateModal = () => {
+//     setName("");
+//     setPurchaseDate(todayStr());
+//     setUsefulLife(48);
+//     setPurchasePrice(0);
+//     setAssetAccount("");
+//     setPaymentAccount("");
+//     setShowModal(true);
+//   };
+
+//   const handleCreateSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const res = await api.post("/fixed-assets", {
+//         name: name.trim(),
+//         purchase_date: purchaseDate,
+//         purchase_price: purchasePrice,
+//         useful_life: usefulLife,
+//         asset_account: assetAccount,
+//         payment_account: paymentAccount,
+//       });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Aset berhasil didaftarkan dan dibayar!",
+//       });
+//       setShowModal(false);
+//       setPage(1);
+//       await fetchAssets(1, statusFilter, activeSearch);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan aset tetap."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDepreciate = async (ast: FixedAssetRow) => {
+//     const confirmed = window.confirm(
+//       `Susutkan Aset "${ast.name}" selama 1 bulan?\nSistem akan menghitung depresiasi Garis Lurus dan mencatat Jurnal Penyusutan ke Buku Besar.`
+//     );
+//     if (!confirmed) return;
+
+//     setDepreciatingId(ast.id);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(`/fixed-assets/${ast.id}/depreciate`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Penyusutan 1 bulan berhasil diproses!",
+//       });
+//       await fetchAssets(page, statusFilter, activeSearch);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memproses penyusutan aset."),
+//       });
+//     } finally {
+//       setDepreciatingId(null);
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     setFeedback(null);
+//     const params: Record<string, string> = {
+//       type,
+//       format: format === "csv" ? "csv" : "json",
+//     };
+//     if (statusFilter) params.status = statusFilter;
+//     if (activeSearch.trim()) params.search = activeSearch.trim();
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/fixed-assets/export", {
+//           params,
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `AsetTetap_${type}.xls`;
+//         a.click();
+//       } else {
+//         const res = await api.get("/fixed-assets/export", { params });
+//         if (res.data?.data) {
+//           setPrintData(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor data aset tetap."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+//             feedback.type === "success"
+//               ? "bg-green-100 border-green-400 text-green-800"
+//               : "bg-red-100 border-red-400 text-red-800"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Briefcase className="text-slate-700 dark:text-slate-400 w-7 h-7" />{" "}
+//             Aset Tetap (Fixed Assets)
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola pembelian inventaris perusahaan dan jurnal penyusutan
+//             otomatis
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor Data
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+//             >
+//               <Plus className="w-4 h-4" /> Beli Aset Baru
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL DAFTAR ASET */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+//         {/* FILTER & PENCARIAN */}
+//         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//           <form
+//             onSubmit={handleSearchSubmit}
+//             className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full"
+//           >
+//             <div className="flex items-center gap-2">
+//               <Filter className="w-4 h-4 text-slate-400" />
+//               <select
+//                 value={statusFilter}
+//                 onChange={(e) => {
+//                   setStatusFilter(e.target.value);
+//                   setPage(1);
+//                 }}
+//                 className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-slate-500"
+//               >
+//                 <option value="">Semua Status</option>
+//                 <option value="Aktif">Aktif</option>
+//                 <option value="Lunas Disusutkan">Lunas Disusutkan</option>
+//               </select>
+//             </div>
+
+//             <div className="flex items-center gap-2 w-full sm:w-auto">
+//               <div className="relative flex-1 sm:w-72">
+//                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={searchInput}
+//                   onChange={(e) => setSearchInput(e.target.value)}
+//                   placeholder="Cari nama aset..."
+//                   className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500"
+//                 />
+//               </div>
+//               <button
+//                 type="submit"
+//                 className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm"
+//               >
+//                 Cari
+//               </button>
+//               {(activeSearch || statusFilter) && (
+//                 <button
+//                   type="button"
+//                   onClick={handleResetFilters}
+//                   className="px-3 py-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg"
+//                   title="Reset Filter"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               )}
+//             </div>
+//           </form>
+//         </div>
+
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 font-semibold">Nama Aset</th>
+//                 <th className="p-4 font-semibold">Tgl Beli</th>
+//                 <th className="p-4 font-semibold text-right">Harga Beli</th>
+//                 <th className="p-4 font-semibold text-right">
+//                   Akumulasi Susut
+//                 </th>
+//                 <th className="p-4 font-semibold text-right">Nilai Buku</th>
+//                 <th className="p-4 font-semibold text-center w-44">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44 mb-1.5" />
+//                       <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-8 bg-slate-200 dark:bg-slate-700 rounded-lg w-32 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : assets.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={6}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Belum ada aset tetap yang didaftarkan.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 assets.map((ast) => (
+//                   <tr
+//                     key={ast.id}
+//                     className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {ast.name}
+//                       <div className="text-xs font-normal text-slate-400 mt-0.5">
+//                         Umur: {ast.useful_life} Bln
+//                       </div>
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400">
+//                       {formatDate(ast.purchase_date)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right font-medium">
+//                       {formatRp(ast.purchase_price)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right text-red-600 dark:text-red-400 font-medium">
+//                       {formatRp(ast.accum_depreciation)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right text-emerald-700 dark:text-emerald-400 font-bold">
+//                       {formatRp(ast.book_value)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {ast.status === "Aktif" ? (
+//                         permissions.can_update ? (
+//                           <button
+//                             type="button"
+//                             disabled={depreciatingId === ast.id}
+//                             onClick={() => handleDepreciate(ast)}
+//                             className="bg-orange-100 dark:bg-orange-900/30 hover:bg-orange-200 dark:hover:bg-orange-900/50 disabled:opacity-60 text-orange-700 dark:text-orange-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full shadow-sm transition-colors"
+//                           >
+//                             <TrendingDown className="w-3.5 h-3.5" />
+//                             {depreciatingId === ast.id
+//                               ? "Memproses..."
+//                               : "Susutkan"}
+//                           </button>
+//                         ) : (
+//                           <span
+//                             className="bg-slate-100 dark:bg-slate-700 text-slate-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full cursor-not-allowed"
+//                             title="Anda tidak memiliki hak akses Update untuk menyusutkan aset"
+//                           >
+//                             <Lock className="w-3.5 h-3.5" /> Terkunci
+//                           </span>
+//                         )
+//                       ) : (
+//                         <span className="bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full border border-slate-200 dark:border-slate-600">
+//                           <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />{" "}
+//                           Lunas Disusutkan
+//                         </span>
+//                       )}
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+
+//         {/* PAGINATION */}
+//         {pagination.last_page > 1 && (
+//           <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm">
+//             <span className="text-slate-500 dark:text-slate-400">
+//               Menampilkan <b>{pagination.from ?? 0}</b>–
+//               <b>{pagination.to ?? 0}</b> dari <b>{pagination.total}</b> aset
+//             </span>
+//             <div className="flex items-center gap-2">
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page <= 1}
+//                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 <ChevronLeft className="w-4 h-4" /> Prev
+//               </button>
+//               <span className="px-3 py-1.5 font-bold">
+//                 {pagination.current_page} / {pagination.last_page}
+//               </span>
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page >= pagination.last_page}
+//                 onClick={() =>
+//                   setPage((p) => Math.min(pagination.last_page, p + 1))
+//                 }
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 Next <ChevronRight className="w-4 h-4" />
+//               </button>
+//             </div>
+//           </div>
+//         )}
+//       </div>
+
+//       {/* MODAL FORM BELI ASET BARU */}
+//       {showModal && (
+//         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-slate-800 dark:border-slate-500">
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Daftarkan Aset Tetap Baru
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Nama Aset / Inventaris
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   maxLength={100}
+//                   value={name}
+//                   onChange={(e) => setName(e.target.value)}
+//                   placeholder="Cth: MacBook Pro M3, Mobil Operasional..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-medium"
+//                 />
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Tanggal Pembelian
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={purchaseDate}
+//                     onChange={(e) => setPurchaseDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold mb-1">
+//                     Umur Ekonomis (Bulan)
+//                   </label>
+//                   <div className="relative">
+//                     <input
+//                       type="number"
+//                       required
+//                       min={1}
+//                       value={usefulLife}
+//                       onChange={(e) =>
+//                         setUsefulLife(Number(e.target.value) || 1)
+//                       }
+//                       className="w-full pr-14 pl-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg font-bold text-center"
+//                     />
+//                     <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">
+//                       Bln
+//                     </span>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold mb-1">
+//                   Harga Beli Aset (DPP)
+//                 </label>
+//                 <div className="relative">
+//                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500">
+//                     Rp
+//                   </span>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={purchasePrice || ""}
+//                     onChange={(e) =>
+//                       setPurchasePrice(Number(e.target.value) || 0)
+//                     }
+//                     placeholder="0"
+//                     className="w-full pl-10 pr-4 py-3 border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg font-black text-lg"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">
+//                     Akun Aset (Debit)
+//                   </label>
+//                   <select
+//                     required
+//                     value={assetAccount}
+//                     onChange={(e) => setAssetAccount(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-semibold text-sm"
+//                   >
+//                     <option value="" disabled>
+//                       -- Pilih Akun Aset (20x) --
+//                     </option>
+//                     {assetAccounts.map((a) => (
+//                       <option key={a.code} value={a.code}>
+//                         [{a.code}] {a.name}
+//                       </option>
+//                     ))}
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold mb-1">
+//                     Bayar Dari (Kredit)
+//                   </label>
+//                   <select
+//                     required
+//                     value={paymentAccount}
+//                     onChange={(e) => setPaymentAccount(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-semibold text-sm"
+//                   >
+//                     <option value="" disabled>
+//                       -- Pilih Kas/Bank --
+//                     </option>
+//                     {banks.map((b) => (
+//                       <option key={b.code} value={b.code}>
+//                         [{b.code}] {b.name}
+//                       </option>
+//                     ))}
+//                   </select>
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting
+//                     ? "Menyimpan..."
+//                     : "Simpan & Buat Jurnal Pembelian"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW DAFTAR ASET TETAP (Pengganti export_print.blade.php) */}
+//       {printData && (
+//         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
+//           <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportName}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Dokumen
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+//               <div className="text-center mb-6">
+//                 <div className="text-lg font-bold">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-sm font-bold mt-1">
+//                   {printData.reportName}
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-800">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th className="border border-slate-800 p-2 text-center w-10">
+//                       No.
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center">
+//                       Nama Aset / Inventaris
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-24">
+//                       Tgl Beli
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-20">
+//                       Umur (Bln)
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Harga Beli Awal
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Akumulasi Susut
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Nilai Buku (Sisa)
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {printData.assets.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={7}
+//                         className="border border-slate-800 p-4 text-center"
+//                       >
+//                         Tidak ada data aset tetap ditemukan.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     printData.assets.map((ast, idx) => (
+//                       <tr key={ast.id}>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {idx + 1}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 font-bold">
+//                           {ast.name}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {formatDate(ast.purchase_date)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {ast.useful_life}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right">
+//                           {formatRp(ast.purchase_price)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right text-red-600">
+//                           {formatRp(ast.accum_depreciation)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right font-bold text-emerald-700">
+//                           {formatRp(ast.book_value)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//                 <tfoot>
+//                   <tr className="bg-slate-50 font-bold">
+//                     <td
+//                       colSpan={4}
+//                       className="border border-slate-800 p-2 text-right"
+//                     >
+//                       TOTAL KESELURUHAN
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right">
+//                       {formatRp(printData.totals.purchase_price)}
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right text-red-600">
+//                       {formatRp(printData.totals.accum_depreciation)}
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right text-emerald-700">
+//                       {formatRp(printData.totals.book_value)}
+//                     </td>
+//                   </tr>
+//                 </tfoot>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/FixedAssetPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import {
   Briefcase,
   Printer,
@@ -2258,6 +3091,11 @@ import {
   ChevronRight,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type AccountOption = {
   code: string;
@@ -2294,6 +3132,30 @@ type ExportPrintPayload = {
   };
 };
 
+type FixedAssetCache = {
+  assets: FixedAssetRow[];
+  pagination: PaginationMeta;
+  banks: AccountOption[];
+  assetAccounts: AccountOption[];
+  permissions: {
+    can_create: boolean;
+    can_update: boolean;
+  };
+};
+
+const CACHE_PREFIX = "bmp_fixed_assets_v1_";
+const buildCacheKey = (page: number, status: string, search: string) =>
+  `${CACHE_PREFIX}p${page}_${status || "all"}_${search.trim().toLowerCase() || "all"}`;
+
+const DEFAULT_PAGINATION: PaginationMeta = {
+  current_page: 1,
+  last_page: 1,
+  per_page: 15,
+  total: 0,
+  from: null,
+  to: null,
+};
+
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
@@ -2303,21 +3165,29 @@ const formatDate = (s?: string) =>
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function FixedAssetPage() {
-  const [assets, setAssets] = useState<FixedAssetRow[]>([]);
-  const [banks, setBanks] = useState<AccountOption[]>([]);
-  const [assetAccounts, setAssetAccounts] = useState<AccountOption[]>([]);
-  const [permissions, setPermissions] = useState({
-    can_create: true,
-    can_update: true,
-  });
-  const [pagination, setPagination] = useState<PaginationMeta>({
-    current_page: 1,
-    last_page: 1,
-    per_page: 15,
-    total: 0,
-    from: null,
-    to: null,
-  });
+  const initialCacheRef = useRef<FixedAssetCache | null>(
+    readSwrCache<FixedAssetCache>(buildCacheKey(1, "", ""))
+  );
+
+  const [assets, setAssets] = useState<FixedAssetRow[]>(
+    () => initialCacheRef.current?.assets ?? []
+  );
+  const [banks, setBanks] = useState<AccountOption[]>(
+    () => initialCacheRef.current?.banks ?? []
+  );
+  const [assetAccounts, setAssetAccounts] = useState<AccountOption[]>(
+    () => initialCacheRef.current?.assetAccounts ?? []
+  );
+  const [permissions, setPermissions] = useState(
+    () =>
+      initialCacheRef.current?.permissions ?? {
+        can_create: true,
+        can_update: true,
+      }
+  );
+  const [pagination, setPagination] = useState<PaginationMeta>(
+    () => initialCacheRef.current?.pagination ?? DEFAULT_PAGINATION
+  );
 
   // Filter & Search
   const [statusFilter, setStatusFilter] = useState("");
@@ -2326,7 +3196,9 @@ export default function FixedAssetPage() {
   const [page, setPage] = useState(1);
 
   // Loading & Feedback
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [depreciatingId, setDepreciatingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -2348,23 +3220,52 @@ export default function FixedAssetPage() {
 
   const fetchAssets = useCallback(
     async (
-      targetPage = page,
-      targetStatus = statusFilter,
-      targetSearch = activeSearch
+      targetPage: number,
+      targetStatus: string,
+      targetSearch: string,
+      forceRefresh = false
     ) => {
-      setLoading(true);
+      const key = buildCacheKey(targetPage, targetStatus, targetSearch);
+      const cached = !forceRefresh
+        ? readSwrCache<FixedAssetCache>(key)
+        : null;
+
+      if (cached) {
+        setAssets(cached.assets);
+        setPagination(cached.pagination);
+        setBanks(cached.banks);
+        setAssetAccounts(cached.assetAccounts);
+        setPermissions(cached.permissions);
+        setLoading(false);
+      } else if (!forceRefresh) {
+        setLoading(true);
+      }
+
       try {
         const params: Record<string, string | number> = { page: targetPage };
         if (targetStatus) params.status = targetStatus;
         if (targetSearch.trim()) params.search = targetSearch.trim();
+        if (forceRefresh) params.refresh = 1;
 
         const res = await api.get("/fixed-assets", { params });
         const d = res.data?.data;
-        setAssets(d?.assets ?? []);
-        if (d?.pagination) setPagination(d.pagination);
-        setBanks(d?.banks ?? []);
-        setAssetAccounts(d?.assetAccounts ?? []);
-        if (d?.permissions) setPermissions(d.permissions);
+        const fresh: FixedAssetCache = {
+          assets: d?.assets ?? [],
+          pagination: d?.pagination ?? DEFAULT_PAGINATION,
+          banks: d?.banks ?? [],
+          assetAccounts: d?.assetAccounts ?? [],
+          permissions: d?.permissions ?? {
+            can_create: true,
+            can_update: true,
+          },
+        };
+
+        setAssets(fresh.assets);
+        setPagination(fresh.pagination);
+        setBanks(fresh.banks);
+        setAssetAccounts(fresh.assetAccounts);
+        setPermissions(fresh.permissions);
+        writeSwrCache(key, fresh);
       } catch (err) {
         setFeedback({
           type: "error",
@@ -2374,11 +3275,20 @@ export default function FixedAssetPage() {
         setLoading(false);
       }
     },
-    [page, statusFilter, activeSearch]
+    []
   );
 
   useEffect(() => {
-    fetchAssets(page, statusFilter, activeSearch);
+    fetchAssets(page, statusFilter, activeSearch, false);
+  }, [page, statusFilter, activeSearch, fetchAssets]);
+
+  useEffect(() => {
+    const handleUpdated = () => {
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      fetchAssets(page, statusFilter, activeSearch, true);
+    };
+    window.addEventListener("finance-updated", handleUpdated);
+    return () => window.removeEventListener("finance-updated", handleUpdated);
   }, [page, statusFilter, activeSearch, fetchAssets]);
 
   const handleSearchSubmit = (e: FormEvent) => {
@@ -2425,7 +3335,9 @@ export default function FixedAssetPage() {
       });
       setShowModal(false);
       setPage(1);
-      await fetchAssets(1, statusFilter, activeSearch);
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      await fetchAssets(1, statusFilter, activeSearch, true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -2446,11 +3358,31 @@ export default function FixedAssetPage() {
     setFeedback(null);
     try {
       const res = await api.post(`/fixed-assets/${ast.id}/depreciate`);
+      const updatedAsset: FixedAssetRow | undefined = res.data?.data;
+
+      if (updatedAsset) {
+        const nextAssets = assets.map((item) =>
+          item.id === updatedAsset.id ? updatedAsset : item
+        );
+        setAssets(nextAssets);
+        clearSwrCacheByPrefix(CACHE_PREFIX);
+        writeSwrCache(buildCacheKey(page, statusFilter, activeSearch), {
+          assets: nextAssets,
+          pagination,
+          banks,
+          assetAccounts,
+          permissions,
+        });
+      } else {
+        clearSwrCacheByPrefix(CACHE_PREFIX);
+        await fetchAssets(page, statusFilter, activeSearch, true);
+      }
+
       setFeedback({
         type: "success",
         msg: res.data?.message || "Penyusutan 1 bulan berhasil diproses!",
       });
-      await fetchAssets(page, statusFilter, activeSearch);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
         type: "error",
@@ -2484,6 +3416,7 @@ export default function FixedAssetPage() {
         a.href = url;
         a.download = `AsetTetap_${type}.xls`;
         a.click();
+        window.URL.revokeObjectURL(url);
       } else {
         const res = await api.get("/fixed-assets/export", { params });
         if (res.data?.data) {
@@ -2499,18 +3432,22 @@ export default function FixedAssetPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative">
+    <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
             feedback.type === "success"
-              ? "bg-green-100 border-green-400 text-green-800"
-              : "bg-red-100 border-red-400 text-red-800"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
           }`}
         >
           <span>{feedback.msg}</span>
-          <button onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2534,44 +3471,44 @@ export default function FixedAssetPage() {
           <div className="relative group z-20">
             <button
               type="button"
-              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2"
+              className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
             >
               <Printer className="w-4 h-4" /> Ekspor Data
             </button>
             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 uppercase">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
                   Lap. Internal (Asli)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("internal", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold border-b dark:border-slate-700"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
                 >
                   Cetak PDF / Layar
                 </button>
 
-                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 uppercase">
+                <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
                   Lap. Pajak (Tax)
                 </div>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "csv")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Unduh Excel (XLS)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport("pajak", "pdf")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
                 >
                   Cetak PDF / Layar
                 </button>
@@ -2583,7 +3520,7 @@ export default function FixedAssetPage() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center"
+              className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
             >
               <Plus className="w-4 h-4" /> Beli Aset Baru
             </button>
@@ -2592,7 +3529,7 @@ export default function FixedAssetPage() {
       </div>
 
       {/* TABEL DAFTAR ASET */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
         {/* FILTER & PENCARIAN */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
           <form
@@ -2607,7 +3544,7 @@ export default function FixedAssetPage() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-slate-500"
+                className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-slate-500"
               >
                 <option value="">Semua Status</option>
                 <option value="Aktif">Aktif</option>
@@ -2623,12 +3560,12 @@ export default function FixedAssetPage() {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Cari nama aset..."
-                  className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500"
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500"
                 />
               </div>
               <button
                 type="submit"
-                className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm"
+                className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors"
               >
                 Cari
               </button>
@@ -2636,7 +3573,7 @@ export default function FixedAssetPage() {
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-3 py-2 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg"
+                  className="px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
                   title="Reset Filter"
                 >
                   <X className="w-4 h-4" />
@@ -2712,7 +3649,7 @@ export default function FixedAssetPage() {
                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400">
                       {formatDate(ast.purchase_date)}
                     </td>
-                    <td className="p-4 text-sm text-right font-medium">
+                    <td className="p-4 text-sm text-right font-medium text-slate-800 dark:text-slate-200">
                       {formatRp(ast.purchase_price)}
                     </td>
                     <td className="p-4 text-sm text-right text-red-600 dark:text-red-400 font-medium">
@@ -2793,8 +3730,14 @@ export default function FixedAssetPage() {
 
       {/* MODAL FORM BELI ASET BARU */}
       {showModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-slate-800 dark:border-slate-500">
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => setShowModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-slate-800 dark:border-slate-500 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                 Daftarkan Aset Tetap Baru
@@ -2810,7 +3753,7 @@ export default function FixedAssetPage() {
 
             <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Aset / Inventaris
                 </label>
                 <input
@@ -2820,13 +3763,13 @@ export default function FixedAssetPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Cth: MacBook Pro M3, Mobil Operasional..."
-                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-medium"
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-medium outline-none focus:ring-2 focus:ring-slate-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Tanggal Pembelian
                   </label>
                   <input
@@ -2834,11 +3777,11 @@ export default function FixedAssetPage() {
                     required
                     value={purchaseDate}
                     onChange={(e) => setPurchaseDate(e.target.value)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-slate-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold mb-1">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Umur Ekonomis (Bulan)
                   </label>
                   <div className="relative">
@@ -2850,7 +3793,7 @@ export default function FixedAssetPage() {
                       onChange={(e) =>
                         setUsefulLife(Number(e.target.value) || 1)
                       }
-                      className="w-full pr-14 pl-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg font-bold text-center"
+                      className="w-full pr-14 pl-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg font-bold text-center outline-none focus:ring-2 focus:ring-slate-500"
                     />
                     <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">
                       Bln
@@ -2860,7 +3803,7 @@ export default function FixedAssetPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Harga Beli Aset (DPP)
                 </label>
                 <div className="relative">
@@ -2876,21 +3819,21 @@ export default function FixedAssetPage() {
                       setPurchasePrice(Number(e.target.value) || 0)
                     }
                     placeholder="0"
-                    className="w-full pl-10 pr-4 py-3 border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg font-black text-lg"
+                    className="w-full pl-10 pr-4 py-3 border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg font-black text-lg outline-none focus:ring-2 focus:ring-slate-500"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
                 <div>
-                  <label className="block text-sm font-bold mb-1">
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Akun Aset (Debit)
                   </label>
                   <select
                     required
                     value={assetAccount}
                     onChange={(e) => setAssetAccount(e.target.value)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-semibold text-sm"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-semibold text-sm outline-none focus:ring-2 focus:ring-slate-500"
                   >
                     <option value="" disabled>
                       -- Pilih Akun Aset (20x) --
@@ -2903,14 +3846,14 @@ export default function FixedAssetPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-bold mb-1">
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Bayar Dari (Kredit)
                   </label>
                   <select
                     required
                     value={paymentAccount}
                     onChange={(e) => setPaymentAccount(e.target.value)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-2.5 font-semibold text-sm"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-semibold text-sm outline-none focus:ring-2 focus:ring-slate-500"
                   >
                     <option value="" disabled>
                       -- Pilih Kas/Bank --
@@ -2928,14 +3871,14 @@ export default function FixedAssetPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm"
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md"
+                  className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
                   {submitting
@@ -2948,10 +3891,16 @@ export default function FixedAssetPage() {
         </div>
       )}
 
-      {/* PRINT PREVIEW DAFTAR ASET TETAP (Pengganti export_print.blade.php) */}
+      {/* PRINT PREVIEW DAFTAR ASET TETAP */}
       {printData && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0">
-          <div className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none">
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+          onClick={() => setPrintData(null)}
+        >
+          <div
+            className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
               <span className="font-bold text-sm">{printData.reportName}</span>
               <div className="flex items-center gap-2">
