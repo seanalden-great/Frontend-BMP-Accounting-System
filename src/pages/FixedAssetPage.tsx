@@ -3074,8 +3074,964 @@
 //   );
 // }
 
+// // src/pages/FixedAssetPage.tsx
+// import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+// import {
+//   Briefcase,
+//   Printer,
+//   Plus,
+//   Filter,
+//   Search,
+//   X,
+//   TrendingDown,
+//   Lock,
+//   CheckCircle,
+//   Save,
+//   ChevronLeft,
+//   ChevronRight,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type FixedAssetRow = {
+//   id: number;
+//   name: string;
+//   purchase_date: string;
+//   purchase_price: number;
+//   useful_life: number;
+//   accum_depreciation: number;
+//   book_value: number;
+//   status: string;
+// };
+
+// type PaginationMeta = {
+//   current_page: number;
+//   last_page: number;
+//   per_page: number;
+//   total: number;
+//   from: number | null;
+//   to: number | null;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   assets: FixedAssetRow[];
+//   totals: {
+//     purchase_price: number;
+//     accum_depreciation: number;
+//     book_value: number;
+//   };
+// };
+
+// type FixedAssetCache = {
+//   assets: FixedAssetRow[];
+//   pagination: PaginationMeta;
+//   banks: AccountOption[];
+//   assetAccounts: AccountOption[];
+//   permissions: {
+//     can_create: boolean;
+//     can_update: boolean;
+//   };
+// };
+
+// const CACHE_PREFIX = "bmp_fixed_assets_v1_";
+// const buildCacheKey = (page: number, status: string, search: string) =>
+//   `${CACHE_PREFIX}p${page}_${status || "all"}_${search.trim().toLowerCase() || "all"}`;
+
+// const DEFAULT_PAGINATION: PaginationMeta = {
+//   current_page: 1,
+//   last_page: 1,
+//   per_page: 15,
+//   total: 0,
+//   from: null,
+//   to: null,
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatDate = (s?: string) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function FixedAssetPage() {
+//   const initialCacheRef = useRef<FixedAssetCache | null>(
+//     readSwrCache<FixedAssetCache>(buildCacheKey(1, "", ""))
+//   );
+
+//   const [assets, setAssets] = useState<FixedAssetRow[]>(
+//     () => initialCacheRef.current?.assets ?? []
+//   );
+//   const [banks, setBanks] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.banks ?? []
+//   );
+//   const [assetAccounts, setAssetAccounts] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.assetAccounts ?? []
+//   );
+//   const [permissions, setPermissions] = useState(
+//     () =>
+//       initialCacheRef.current?.permissions ?? {
+//         can_create: true,
+//         can_update: true,
+//       }
+//   );
+//   const [pagination, setPagination] = useState<PaginationMeta>(
+//     () => initialCacheRef.current?.pagination ?? DEFAULT_PAGINATION
+//   );
+
+//   // Filter & Search
+//   const [statusFilter, setStatusFilter] = useState("");
+//   const [searchInput, setSearchInput] = useState("");
+//   const [activeSearch, setActiveSearch] = useState("");
+//   const [page, setPage] = useState(1);
+
+//   // Loading & Feedback
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [depreciatingId, setDepreciatingId] = useState<number | null>(null);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Create Modal State
+//   const [showModal, setShowModal] = useState(false);
+//   const [name, setName] = useState("");
+//   const [purchaseDate, setPurchaseDate] = useState(todayStr());
+//   const [usefulLife, setUsefulLife] = useState<number>(48);
+//   const [purchasePrice, setPurchasePrice] = useState<number>(0);
+//   const [assetAccount, setAssetAccount] = useState("");
+//   const [paymentAccount, setPaymentAccount] = useState("");
+
+//   // Print Preview Overlay
+//   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
+
+//   const fetchAssets = useCallback(
+//     async (
+//       targetPage: number,
+//       targetStatus: string,
+//       targetSearch: string,
+//       forceRefresh = false
+//     ) => {
+//       const key = buildCacheKey(targetPage, targetStatus, targetSearch);
+//       const cached = !forceRefresh
+//         ? readSwrCache<FixedAssetCache>(key)
+//         : null;
+
+//       if (cached) {
+//         setAssets(cached.assets);
+//         setPagination(cached.pagination);
+//         setBanks(cached.banks);
+//         setAssetAccounts(cached.assetAccounts);
+//         setPermissions(cached.permissions);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       try {
+//         const params: Record<string, string | number> = { page: targetPage };
+//         if (targetStatus) params.status = targetStatus;
+//         if (targetSearch.trim()) params.search = targetSearch.trim();
+//         if (forceRefresh) params.refresh = 1;
+
+//         const res = await api.get("/fixed-assets", { params });
+//         const d = res.data?.data;
+//         const fresh: FixedAssetCache = {
+//           assets: d?.assets ?? [],
+//           pagination: d?.pagination ?? DEFAULT_PAGINATION,
+//           banks: d?.banks ?? [],
+//           assetAccounts: d?.assetAccounts ?? [],
+//           permissions: d?.permissions ?? {
+//             can_create: true,
+//             can_update: true,
+//           },
+//         };
+
+//         setAssets(fresh.assets);
+//         setPagination(fresh.pagination);
+//         setBanks(fresh.banks);
+//         setAssetAccounts(fresh.assetAccounts);
+//         setPermissions(fresh.permissions);
+//         writeSwrCache(key, fresh);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data aset tetap."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     []
+//   );
+
+//   useEffect(() => {
+//     fetchAssets(page, statusFilter, activeSearch, false);
+//   }, [page, statusFilter, activeSearch, fetchAssets]);
+
+//   useEffect(() => {
+//     const handleUpdated = () => {
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       fetchAssets(page, statusFilter, activeSearch, true);
+//     };
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [page, statusFilter, activeSearch, fetchAssets]);
+
+//   const handleSearchSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     setPage(1);
+//     setActiveSearch(searchInput);
+//   };
+
+//   const handleResetFilters = () => {
+//     setStatusFilter("");
+//     setSearchInput("");
+//     setActiveSearch("");
+//     setPage(1);
+//   };
+
+//   const openCreateModal = () => {
+//     setName("");
+//     setPurchaseDate(todayStr());
+//     setUsefulLife(48);
+//     setPurchasePrice(0);
+//     setAssetAccount("");
+//     setPaymentAccount("");
+//     setShowModal(true);
+//   };
+
+//   const handleCreateSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const res = await api.post("/fixed-assets", {
+//         name: name.trim(),
+//         purchase_date: purchaseDate,
+//         purchase_price: purchasePrice,
+//         useful_life: usefulLife,
+//         asset_account: assetAccount,
+//         payment_account: paymentAccount,
+//       });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Aset berhasil didaftarkan dan dibayar!",
+//       });
+//       setShowModal(false);
+//       setPage(1);
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       await fetchAssets(1, statusFilter, activeSearch, true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan aset tetap."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDepreciate = async (ast: FixedAssetRow) => {
+//     const confirmed = window.confirm(
+//       `Susutkan Aset "${ast.name}" selama 1 bulan?\nSistem akan menghitung depresiasi Garis Lurus dan mencatat Jurnal Penyusutan ke Buku Besar.`
+//     );
+//     if (!confirmed) return;
+
+//     setDepreciatingId(ast.id);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(`/fixed-assets/${ast.id}/depreciate`);
+//       const updatedAsset: FixedAssetRow | undefined = res.data?.data;
+
+//       if (updatedAsset) {
+//         const nextAssets = assets.map((item) =>
+//           item.id === updatedAsset.id ? updatedAsset : item
+//         );
+//         setAssets(nextAssets);
+//         clearSwrCacheByPrefix(CACHE_PREFIX);
+//         writeSwrCache(buildCacheKey(page, statusFilter, activeSearch), {
+//           assets: nextAssets,
+//           pagination,
+//           banks,
+//           assetAccounts,
+//           permissions,
+//         });
+//       } else {
+//         clearSwrCacheByPrefix(CACHE_PREFIX);
+//         await fetchAssets(page, statusFilter, activeSearch, true);
+//       }
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Penyusutan 1 bulan berhasil diproses!",
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memproses penyusutan aset."),
+//       });
+//     } finally {
+//       setDepreciatingId(null);
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     setFeedback(null);
+//     const params: Record<string, string> = {
+//       type,
+//       format: format === "csv" ? "csv" : "json",
+//     };
+//     if (statusFilter) params.status = statusFilter;
+//     if (activeSearch.trim()) params.search = activeSearch.trim();
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/fixed-assets/export", {
+//           params,
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `AsetTetap_${type}.xls`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//       } else {
+//         const res = await api.get("/fixed-assets/export", { params });
+//         if (res.data?.data) {
+//           setPrintData(res.data.data);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor data aset tetap."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Briefcase className="text-slate-700 dark:text-slate-400 w-7 h-7" />{" "}
+//             Aset Tetap (Fixed Assets)
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola pembelian inventaris perusahaan dan jurnal penyusutan
+//             otomatis
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor Data
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-medium text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
+//             >
+//               <Plus className="w-4 h-4" /> Beli Aset Baru
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL DAFTAR ASET */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
+//         {/* FILTER & PENCARIAN */}
+//         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//           <form
+//             onSubmit={handleSearchSubmit}
+//             className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full"
+//           >
+//             <div className="flex items-center gap-2">
+//               <Filter className="w-4 h-4 text-slate-400" />
+//               <select
+//                 value={statusFilter}
+//                 onChange={(e) => {
+//                   setStatusFilter(e.target.value);
+//                   setPage(1);
+//                 }}
+//                 className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-slate-500"
+//               >
+//                 <option value="">Semua Status</option>
+//                 <option value="Aktif">Aktif</option>
+//                 <option value="Lunas Disusutkan">Lunas Disusutkan</option>
+//               </select>
+//             </div>
+
+//             <div className="flex items-center gap-2 w-full sm:w-auto">
+//               <div className="relative flex-1 sm:w-72">
+//                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={searchInput}
+//                   onChange={(e) => setSearchInput(e.target.value)}
+//                   placeholder="Cari nama aset..."
+//                   className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500"
+//                 />
+//               </div>
+//               <button
+//                 type="submit"
+//                 className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors"
+//               >
+//                 Cari
+//               </button>
+//               {(activeSearch || statusFilter) && (
+//                 <button
+//                   type="button"
+//                   onClick={handleResetFilters}
+//                   className="px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                   title="Reset Filter"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               )}
+//             </div>
+//           </form>
+//         </div>
+
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 font-semibold">Nama Aset</th>
+//                 <th className="p-4 font-semibold">Tgl Beli</th>
+//                 <th className="p-4 font-semibold text-right">Harga Beli</th>
+//                 <th className="p-4 font-semibold text-right">
+//                   Akumulasi Susut
+//                 </th>
+//                 <th className="p-4 font-semibold text-right">Nilai Buku</th>
+//                 <th className="p-4 font-semibold text-center w-44">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-44 mb-1.5" />
+//                       <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-8 bg-slate-200 dark:bg-slate-700 rounded-lg w-32 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : assets.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={6}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Belum ada aset tetap yang didaftarkan.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 assets.map((ast) => (
+//                   <tr
+//                     key={ast.id}
+//                     className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {ast.name}
+//                       <div className="text-xs font-normal text-slate-400 mt-0.5">
+//                         Umur: {ast.useful_life} Bln
+//                       </div>
+//                     </td>
+//                     <td className="p-4 text-sm text-slate-600 dark:text-slate-400">
+//                       {formatDate(ast.purchase_date)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right font-medium text-slate-800 dark:text-slate-200">
+//                       {formatRp(ast.purchase_price)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right text-red-600 dark:text-red-400 font-medium">
+//                       {formatRp(ast.accum_depreciation)}
+//                     </td>
+//                     <td className="p-4 text-sm text-right text-emerald-700 dark:text-emerald-400 font-bold">
+//                       {formatRp(ast.book_value)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {ast.status === "Aktif" ? (
+//                         permissions.can_update ? (
+//                           <button
+//                             type="button"
+//                             disabled={depreciatingId === ast.id}
+//                             onClick={() => handleDepreciate(ast)}
+//                             className="bg-orange-100 dark:bg-orange-900/30 hover:bg-orange-200 dark:hover:bg-orange-900/50 disabled:opacity-60 text-orange-700 dark:text-orange-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full shadow-sm transition-colors"
+//                           >
+//                             <TrendingDown className="w-3.5 h-3.5" />
+//                             {depreciatingId === ast.id
+//                               ? "Memproses..."
+//                               : "Susutkan"}
+//                           </button>
+//                         ) : (
+//                           <span
+//                             className="bg-slate-100 dark:bg-slate-700 text-slate-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full cursor-not-allowed"
+//                             title="Anda tidak memiliki hak akses Update untuk menyusutkan aset"
+//                           >
+//                             <Lock className="w-3.5 h-3.5" /> Terkunci
+//                           </span>
+//                         )
+//                       ) : (
+//                         <span className="bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 w-full border border-slate-200 dark:border-slate-600">
+//                           <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />{" "}
+//                           Lunas Disusutkan
+//                         </span>
+//                       )}
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+
+//         {/* PAGINATION */}
+//         {pagination.last_page > 1 && (
+//           <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm">
+//             <span className="text-slate-500 dark:text-slate-400">
+//               Menampilkan <b>{pagination.from ?? 0}</b>–
+//               <b>{pagination.to ?? 0}</b> dari <b>{pagination.total}</b> aset
+//             </span>
+//             <div className="flex items-center gap-2">
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page <= 1}
+//                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 <ChevronLeft className="w-4 h-4" /> Prev
+//               </button>
+//               <span className="px-3 py-1.5 font-bold">
+//                 {pagination.current_page} / {pagination.last_page}
+//               </span>
+//               <button
+//                 type="button"
+//                 disabled={pagination.current_page >= pagination.last_page}
+//                 onClick={() =>
+//                   setPage((p) => Math.min(pagination.last_page, p + 1))
+//                 }
+//                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
+//               >
+//                 Next <ChevronRight className="w-4 h-4" />
+//               </button>
+//             </div>
+//           </div>
+//         )}
+//       </div>
+
+//       {/* MODAL FORM BELI ASET BARU */}
+//       {showModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+//           onClick={() => setShowModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-slate-800 dark:border-slate-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Daftarkan Aset Tetap Baru
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleCreateSubmit} className="p-6 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Nama Aset / Inventaris
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   maxLength={100}
+//                   value={name}
+//                   onChange={(e) => setName(e.target.value)}
+//                   placeholder="Cth: MacBook Pro M3, Mobil Operasional..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-medium outline-none focus:ring-2 focus:ring-slate-500"
+//                 />
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Tanggal Pembelian
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={purchaseDate}
+//                     onChange={(e) => setPurchaseDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-slate-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Umur Ekonomis (Bulan)
+//                   </label>
+//                   <div className="relative">
+//                     <input
+//                       type="number"
+//                       required
+//                       min={1}
+//                       value={usefulLife}
+//                       onChange={(e) =>
+//                         setUsefulLife(Number(e.target.value) || 1)
+//                       }
+//                       className="w-full pr-14 pl-4 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg font-bold text-center outline-none focus:ring-2 focus:ring-slate-500"
+//                     />
+//                     <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">
+//                       Bln
+//                     </span>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Harga Beli Aset (DPP)
+//                 </label>
+//                 <div className="relative">
+//                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500">
+//                     Rp
+//                   </span>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={purchasePrice || ""}
+//                     onChange={(e) =>
+//                       setPurchasePrice(Number(e.target.value) || 0)
+//                     }
+//                     placeholder="0"
+//                     className="w-full pl-10 pr-4 py-3 border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg font-black text-lg outline-none focus:ring-2 focus:ring-slate-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Akun Aset (Debit)
+//                   </label>
+//                   <select
+//                     required
+//                     value={assetAccount}
+//                     onChange={(e) => setAssetAccount(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-semibold text-sm outline-none focus:ring-2 focus:ring-slate-500"
+//                   >
+//                     <option value="" disabled>
+//                       -- Pilih Akun Aset (20x) --
+//                     </option>
+//                     {assetAccounts.map((a) => (
+//                       <option key={a.code} value={a.code}>
+//                         [{a.code}] {a.name}
+//                       </option>
+//                     ))}
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Bayar Dari (Kredit)
+//                   </label>
+//                   <select
+//                     required
+//                     value={paymentAccount}
+//                     onChange={(e) => setPaymentAccount(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-semibold text-sm outline-none focus:ring-2 focus:ring-slate-500"
+//                   >
+//                     <option value="" disabled>
+//                       -- Pilih Kas/Bank --
+//                     </option>
+//                     {banks.map((b) => (
+//                       <option key={b.code} value={b.code}>
+//                         [{b.code}] {b.name}
+//                       </option>
+//                     ))}
+//                   </select>
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting
+//                     ? "Menyimpan..."
+//                     : "Simpan & Buat Jurnal Pembelian"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW DAFTAR ASET TETAP */}
+//       {printData && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+//           onClick={() => setPrintData(null)}
+//         >
+//           <div
+//             className="bg-white w-full max-w-5xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportName}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Dokumen
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             <div className="p-8 text-black text-xs font-sans overflow-x-auto">
+//               <div className="text-center mb-6">
+//                 <div className="text-lg font-bold">
+//                   PT. BERLIAN MANDIRI PERKASA
+//                 </div>
+//                 <div className="text-sm font-bold mt-1">
+//                   {printData.reportName}
+//                 </div>
+//               </div>
+
+//               <table className="w-full border-collapse border border-slate-800">
+//                 <thead className="bg-slate-100">
+//                   <tr>
+//                     <th className="border border-slate-800 p-2 text-center w-10">
+//                       No.
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center">
+//                       Nama Aset / Inventaris
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-24">
+//                       Tgl Beli
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-20">
+//                       Umur (Bln)
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Harga Beli Awal
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Akumulasi Susut
+//                     </th>
+//                     <th className="border border-slate-800 p-2 text-center w-32">
+//                       Nilai Buku (Sisa)
+//                     </th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {printData.assets.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={7}
+//                         className="border border-slate-800 p-4 text-center"
+//                       >
+//                         Tidak ada data aset tetap ditemukan.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     printData.assets.map((ast, idx) => (
+//                       <tr key={ast.id}>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {idx + 1}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 font-bold">
+//                           {ast.name}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {formatDate(ast.purchase_date)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-center">
+//                           {ast.useful_life}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right">
+//                           {formatRp(ast.purchase_price)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right text-red-600">
+//                           {formatRp(ast.accum_depreciation)}
+//                         </td>
+//                         <td className="border border-slate-800 p-2 text-right font-bold text-emerald-700">
+//                           {formatRp(ast.book_value)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//                 <tfoot>
+//                   <tr className="bg-slate-50 font-bold">
+//                     <td
+//                       colSpan={4}
+//                       className="border border-slate-800 p-2 text-right"
+//                     >
+//                       TOTAL KESELURUHAN
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right">
+//                       {formatRp(printData.totals.purchase_price)}
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right text-red-600">
+//                       {formatRp(printData.totals.accum_depreciation)}
+//                     </td>
+//                     <td className="border border-slate-800 p-2 text-right text-emerald-700">
+//                       {formatRp(printData.totals.book_value)}
+//                     </td>
+//                   </tr>
+//                 </tfoot>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/FixedAssetPage.tsx
-import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  type FormEvent,
+} from "react";
 import {
   Briefcase,
   Printer,
@@ -3089,6 +4045,7 @@ import {
   Save,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import {
@@ -3096,6 +4053,16 @@ import {
   writeSwrCache,
   clearSwrCacheByPrefix,
 } from "../lib/swrCache";
+import {
+  useTableColumnControls,
+  TextColumnHeader,
+  NumericColumnHeader,
+  ColumnFilterPopover,
+  matchesTextColumnFilter,
+  collectFirstLetters,
+  compareStringsId,
+  compareDateStrings,
+} from "../components/TableColumnTools";
 
 type AccountOption = {
   code: string;
@@ -3113,15 +4080,6 @@ type FixedAssetRow = {
   status: string;
 };
 
-type PaginationMeta = {
-  current_page: number;
-  last_page: number;
-  per_page: number;
-  total: number;
-  from: number | null;
-  to: number | null;
-};
-
 type ExportPrintPayload = {
   reportName: string;
   assets: FixedAssetRow[];
@@ -3134,7 +4092,6 @@ type ExportPrintPayload = {
 
 type FixedAssetCache = {
   assets: FixedAssetRow[];
-  pagination: PaginationMeta;
   banks: AccountOption[];
   assetAccounts: AccountOption[];
   permissions: {
@@ -3143,18 +4100,28 @@ type FixedAssetCache = {
   };
 };
 
-const CACHE_PREFIX = "bmp_fixed_assets_v1_";
-const buildCacheKey = (page: number, status: string, search: string) =>
-  `${CACHE_PREFIX}p${page}_${status || "all"}_${search.trim().toLowerCase() || "all"}`;
+type AssetTextCol = "name" | "status";
+type AssetSortCol =
+  | AssetTextCol
+  | "purchase_date"
+  | "purchase_price"
+  | "accum_depreciation"
+  | "book_value";
 
-const DEFAULT_PAGINATION: PaginationMeta = {
-  current_page: 1,
-  last_page: 1,
-  per_page: 15,
-  total: 0,
-  from: null,
-  to: null,
+const ASSET_TEXT_COLS: readonly AssetTextCol[] = ["name", "status"];
+
+const ASSET_COL_LABELS: Record<AssetSortCol, string> = {
+  name: "Nama Aset",
+  purchase_date: "Tgl Beli",
+  purchase_price: "Harga Beli",
+  accum_depreciation: "Akumulasi Susut",
+  book_value: "Nilai Buku",
+  status: "Status",
 };
+
+const CACHE_PREFIX = "bmp_fixed_assets_v1_";
+const ALL_ASSETS_CACHE_KEY = `${CACHE_PREFIX}all`;
+const PER_PAGE = 15;
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
@@ -3166,7 +4133,7 @@ const todayStr = () => new Date().toISOString().split("T")[0];
 
 export default function FixedAssetPage() {
   const initialCacheRef = useRef<FixedAssetCache | null>(
-    readSwrCache<FixedAssetCache>(buildCacheKey(1, "", ""))
+    readSwrCache<FixedAssetCache>(ALL_ASSETS_CACHE_KEY)
   );
 
   const [assets, setAssets] = useState<FixedAssetRow[]>(
@@ -3185,15 +4152,26 @@ export default function FixedAssetPage() {
         can_update: true,
       }
   );
-  const [pagination, setPagination] = useState<PaginationMeta>(
-    () => initialCacheRef.current?.pagination ?? DEFAULT_PAGINATION
-  );
 
-  // Filter & Search
+  // Filter, Real-time 0ms Search, Per-Column Filter/Sort & Client Pagination
   const [statusFilter, setStatusFilter] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+
+  const {
+    columnFilters,
+    sortConfig,
+    setSortConfig,
+    openFilterCol,
+    setOpenFilterCol,
+    toggleSort,
+    setExplicitSort,
+    openPopover,
+    updateColumnFilter,
+    resetColumnFilter,
+    resetAllColumnControls,
+    hasActiveColumnFilters,
+  } = useTableColumnControls<AssetTextCol, AssetSortCol>(ASSET_TEXT_COLS);
 
   // Loading & Feedback
   const [loading, setLoading] = useState<boolean>(
@@ -3218,89 +4196,176 @@ export default function FixedAssetPage() {
   // Print Preview Overlay
   const [printData, setPrintData] = useState<ExportPrintPayload | null>(null);
 
-  const fetchAssets = useCallback(
-    async (
-      targetPage: number,
-      targetStatus: string,
-      targetSearch: string,
-      forceRefresh = false
-    ) => {
-      const key = buildCacheKey(targetPage, targetStatus, targetSearch);
-      const cached = !forceRefresh
-        ? readSwrCache<FixedAssetCache>(key)
-        : null;
+  // Tarik seluruh data aset ke memori (SWR) agar search & filter kolom 0ms lintas semua halaman
+  const fetchAssets = useCallback(async (forceRefresh = false) => {
+    try {
+      const baseParams: Record<string, string | number> = { page: 1 };
+      if (forceRefresh) baseParams.refresh = 1;
 
-      if (cached) {
-        setAssets(cached.assets);
-        setPagination(cached.pagination);
-        setBanks(cached.banks);
-        setAssetAccounts(cached.assetAccounts);
-        setPermissions(cached.permissions);
-        setLoading(false);
-      } else if (!forceRefresh) {
-        setLoading(true);
+      const firstRes = await api.get("/fixed-assets", { params: baseParams });
+      const d = firstRes.data?.data;
+
+      let allAssets: FixedAssetRow[] = d?.assets ?? [];
+      const nextBanks: AccountOption[] = d?.banks ?? [];
+      const nextAssetAccounts: AccountOption[] = d?.assetAccounts ?? [];
+      const nextPermissions = d?.permissions ?? {
+        can_create: true,
+        can_update: true,
+      };
+      const lastPage = Number(d?.pagination?.last_page ?? 1);
+
+      // Tampilkan halaman 1 segera
+      setAssets(allAssets);
+      setBanks(nextBanks);
+      setAssetAccounts(nextAssetAccounts);
+      setPermissions(nextPermissions);
+      setLoading(false);
+
+      // Jika backend memaginasi > 1 halaman, gabungkan halaman sisanya secara paralel
+      if (lastPage > 1) {
+        const cappedLast = Math.min(lastPage, 25);
+        const pageNumbers = Array.from(
+          { length: cappedLast - 1 },
+          (_, i) => i + 2
+        );
+        const restResponses = await Promise.all(
+          pageNumbers.map((p) =>
+            api.get("/fixed-assets", {
+              params: forceRefresh ? { page: p, refresh: 1 } : { page: p },
+            })
+          )
+        );
+
+        const seen = new Set(allAssets.map((a) => a.id));
+        const merged = [...allAssets];
+        for (const r of restResponses) {
+          const rows: FixedAssetRow[] = r.data?.data?.assets ?? [];
+          for (const row of rows) {
+            if (!seen.has(row.id)) {
+              seen.add(row.id);
+              merged.push(row);
+            }
+          }
+        }
+        allAssets = merged;
+        setAssets(allAssets);
       }
 
-      try {
-        const params: Record<string, string | number> = { page: targetPage };
-        if (targetStatus) params.status = targetStatus;
-        if (targetSearch.trim()) params.search = targetSearch.trim();
-        if (forceRefresh) params.refresh = 1;
+      writeSwrCache<FixedAssetCache>(ALL_ASSETS_CACHE_KEY, {
+        assets: allAssets,
+        banks: nextBanks,
+        assetAccounts: nextAssetAccounts,
+        permissions: nextPermissions,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memuat data aset tetap."),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-        const res = await api.get("/fixed-assets", { params });
-        const d = res.data?.data;
-        const fresh: FixedAssetCache = {
-          assets: d?.assets ?? [],
-          pagination: d?.pagination ?? DEFAULT_PAGINATION,
-          banks: d?.banks ?? [],
-          assetAccounts: d?.assetAccounts ?? [],
-          permissions: d?.permissions ?? {
-            can_create: true,
-            can_update: true,
-          },
-        };
+  useEffect(() => {
+    fetchAssets(false);
+    const handleUpdated = () => {
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      fetchAssets(true);
+    };
+    window.addEventListener("finance-updated", handleUpdated);
+    return () => window.removeEventListener("finance-updated", handleUpdated);
+  }, [fetchAssets]);
 
-        setAssets(fresh.assets);
-        setPagination(fresh.pagination);
-        setBanks(fresh.banks);
-        setAssetAccounts(fresh.assetAccounts);
-        setPermissions(fresh.permissions);
-        writeSwrCache(key, fresh);
-      } catch (err) {
-        setFeedback({
-          type: "error",
-          msg: extractApiError(err, "Gagal memuat data aset tetap."),
-        });
-      } finally {
-        setLoading(false);
+  // Reset ke halaman 1 setiap kali filter/search/sortir berubah
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, columnFilters, sortConfig]);
+
+  const extractTextCol = useCallback(
+    (ast: FixedAssetRow, col: AssetTextCol): string => {
+      switch (col) {
+        case "name":
+          return ast.name || "";
+        case "status":
+          return ast.status || "";
       }
     },
     []
   );
 
-  useEffect(() => {
-    fetchAssets(page, statusFilter, activeSearch, false);
-  }, [page, statusFilter, activeSearch, fetchAssets]);
+  const availableLetters = useMemo(
+    () => collectFirstLetters(assets, ASSET_TEXT_COLS, extractTextCol),
+    [assets, extractTextCol]
+  );
 
-  useEffect(() => {
-    const handleUpdated = () => {
-      clearSwrCacheByPrefix(CACHE_PREFIX);
-      fetchAssets(page, statusFilter, activeSearch, true);
-    };
-    window.addEventListener("finance-updated", handleUpdated);
-    return () => window.removeEventListener("finance-updated", handleUpdated);
-  }, [page, statusFilter, activeSearch, fetchAssets]);
+  // Real-time 0ms Client-Side Filtering & Sorting
+  const displayedAssets = useMemo(() => {
+    const q = search.trim().toLowerCase();
 
-  const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setActiveSearch(searchInput);
-  };
+    const filtered = assets.filter((ast) => {
+      if (statusFilter && ast.status !== statusFilter) return false;
+
+      if (q !== "") {
+        const haystack = [
+          ast.name,
+          ast.status,
+          formatDate(ast.purchase_date),
+          `${ast.useful_life} bln`,
+          String(ast.purchase_price ?? ""),
+          String(ast.book_value ?? ""),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      if (!matchesTextColumnFilter(ast.name, columnFilters.name)) return false;
+      if (!matchesTextColumnFilter(ast.status, columnFilters.status))
+        return false;
+
+      return true;
+    });
+
+    if (!sortConfig) return filtered;
+    const { key, direction } = sortConfig;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (key === "purchase_date") {
+        cmp = compareDateStrings(a.purchase_date, b.purchase_date);
+      } else if (
+        key === "purchase_price" ||
+        key === "accum_depreciation" ||
+        key === "book_value"
+      ) {
+        cmp = Number(a[key] ?? 0) - Number(b[key] ?? 0);
+      } else {
+        cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+      }
+      return direction === "asc" ? cmp : -cmp;
+    });
+  }, [assets, statusFilter, search, columnFilters, sortConfig, extractTextCol]);
+
+  // Paginasi Client-Side 0ms
+  const totalFiltered = displayedAssets.length;
+  const lastPage = Math.max(1, Math.ceil(totalFiltered / PER_PAGE));
+  const safePage = Math.min(page, lastPage);
+  const startIdx = (safePage - 1) * PER_PAGE;
+  const paginatedAssets = displayedAssets.slice(startIdx, startIdx + PER_PAGE);
+  const fromItem = totalFiltered === 0 ? 0 : startIdx + 1;
+  const toItem = Math.min(startIdx + PER_PAGE, totalFiltered);
+
+  const hasAnyFilterOrSort =
+    search.trim() !== "" ||
+    statusFilter !== "" ||
+    hasActiveColumnFilters ||
+    sortConfig !== null;
 
   const handleResetFilters = () => {
     setStatusFilter("");
-    setSearchInput("");
-    setActiveSearch("");
+    setSearch("");
+    resetAllColumnControls();
     setPage(1);
   };
 
@@ -3336,7 +4401,7 @@ export default function FixedAssetPage() {
       setShowModal(false);
       setPage(1);
       clearSwrCacheByPrefix(CACHE_PREFIX);
-      await fetchAssets(1, statusFilter, activeSearch, true);
+      await fetchAssets(true);
       window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
       setFeedback({
@@ -3365,17 +4430,15 @@ export default function FixedAssetPage() {
           item.id === updatedAsset.id ? updatedAsset : item
         );
         setAssets(nextAssets);
-        clearSwrCacheByPrefix(CACHE_PREFIX);
-        writeSwrCache(buildCacheKey(page, statusFilter, activeSearch), {
+        writeSwrCache<FixedAssetCache>(ALL_ASSETS_CACHE_KEY, {
           assets: nextAssets,
-          pagination,
           banks,
           assetAccounts,
           permissions,
         });
       } else {
         clearSwrCacheByPrefix(CACHE_PREFIX);
-        await fetchAssets(page, statusFilter, activeSearch, true);
+        await fetchAssets(true);
       }
 
       setFeedback({
@@ -3403,7 +4466,7 @@ export default function FixedAssetPage() {
       format: format === "csv" ? "csv" : "json",
     };
     if (statusFilter) params.status = statusFilter;
-    if (activeSearch.trim()) params.search = activeSearch.trim();
+    if (search.trim()) params.search = search.trim();
 
     try {
       if (format === "csv") {
@@ -3530,20 +4593,14 @@ export default function FixedAssetPage() {
 
       {/* TABEL DAFTAR ASET */}
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
-        {/* FILTER & PENCARIAN */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full"
-          >
+        {/* FILTER & PENCARIAN REAL-TIME 0ms */}
+        <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full">
             <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-slate-400" />
+              <Filter className="w-4 h-4 text-slate-400 shrink-0" />
               <select
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(1);
-                }}
+                onChange={(e) => setStatusFilter(e.target.value)}
                 className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-slate-500"
               >
                 <option value="">Semua Status</option>
@@ -3552,49 +4609,159 @@ export default function FixedAssetPage() {
               </select>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-72">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 sm:max-w-md">
+              <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Cari nama aset..."
-                  className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari nama aset, tanggal beli, atau status (real-time)..."
+                  className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-slate-500 font-medium"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-              <button
-                type="submit"
-                className="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-colors"
-              >
-                Cari
-              </button>
-              {(activeSearch || statusFilter) && (
+
+              {hasAnyFilterOrSort && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                  title="Reset Filter"
+                  className="px-3 py-2 bg-slate-200/80 dark:bg-slate-700 hover:bg-slate-300/80 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
                 </button>
               )}
             </div>
-          </form>
+          </div>
+
+          {!loading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                Menampilkan{" "}
+                <b className="text-slate-800 dark:text-white">
+                  {totalFiltered}
+                </b>{" "}
+                dari{" "}
+                <b className="text-slate-800 dark:text-white">
+                  {assets.length}
+                </b>{" "}
+                aset tetap
+              </span>
+
+              {hasAnyFilterOrSort && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ASSET_TEXT_COLS.map((col) => {
+                    const f = columnFilters[col];
+                    if (!f.text.trim() && !f.firstLetter) return null;
+                    return (
+                      <span
+                        key={col}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-semibold"
+                      >
+                        {ASSET_COL_LABELS[col]}:
+                        {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                        {f.firstLetter && f.text.trim() && " +"}
+                        {f.text.trim() && ` "${f.text.trim()}"`}
+                        <button
+                          type="button"
+                          onClick={() => resetColumnFilter(col)}
+                          className="hover:text-red-500"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                  {sortConfig && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+                      Urut: {ASSET_COL_LABELS[sortConfig.key]} (
+                      {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+                      <button
+                        type="button"
+                        onClick={() => setSortConfig(null)}
+                        className="hover:text-red-500"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead className="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="p-4 font-semibold">Nama Aset</th>
-                <th className="p-4 font-semibold">Tgl Beli</th>
-                <th className="p-4 font-semibold text-right">Harga Beli</th>
-                <th className="p-4 font-semibold text-right">
-                  Akumulasi Susut
+                <th className="p-4">
+                  <TextColumnHeader
+                    label="Nama Aset"
+                    colKey="name"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.name}
+                    isOpen={openFilterCol?.key === "name"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                  />
                 </th>
-                <th className="p-4 font-semibold text-right">Nilai Buku</th>
-                <th className="p-4 font-semibold text-center w-44">Aksi</th>
+                <th className="p-4 w-36">
+                  <NumericColumnHeader
+                    label="Tgl Beli"
+                    colKey="purchase_date"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="left"
+                  />
+                </th>
+                <th className="p-4 text-right">
+                  <NumericColumnHeader
+                    label="Harga Beli"
+                    colKey="purchase_price"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="right"
+                  />
+                </th>
+                <th className="p-4 text-right">
+                  <NumericColumnHeader
+                    label="Akumulasi Susut"
+                    colKey="accum_depreciation"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="right"
+                  />
+                </th>
+                <th className="p-4 text-right">
+                  <NumericColumnHeader
+                    label="Nilai Buku"
+                    colKey="book_value"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="right"
+                  />
+                </th>
+                <th className="p-4 text-center w-48">
+                  <TextColumnHeader
+                    label="Status / Aksi"
+                    colKey="status"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.status}
+                    isOpen={openFilterCol?.key === "status"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                    align="center"
+                  />
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -3625,17 +4792,19 @@ export default function FixedAssetPage() {
                     </td>
                   </tr>
                 ))
-              ) : assets.length === 0 ? (
+              ) : paginatedAssets.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
                     className="p-10 text-center text-slate-500 dark:text-slate-400"
                   >
-                    Belum ada aset tetap yang didaftarkan.
+                    {hasAnyFilterOrSort
+                      ? "Tidak ada aset tetap yang cocok dengan pencarian atau filter."
+                      : "Belum ada aset tetap yang didaftarkan."}
                   </td>
                 </tr>
               ) : (
-                assets.map((ast) => (
+                paginatedAssets.map((ast) => (
                   <tr
                     key={ast.id}
                     className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
@@ -3694,31 +4863,29 @@ export default function FixedAssetPage() {
           </table>
         </div>
 
-        {/* PAGINATION */}
-        {pagination.last_page > 1 && (
+        {/* PAGINATION (0ms CLIENT-SIDE) */}
+        {lastPage > 1 && (
           <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm">
             <span className="text-slate-500 dark:text-slate-400">
-              Menampilkan <b>{pagination.from ?? 0}</b>–
-              <b>{pagination.to ?? 0}</b> dari <b>{pagination.total}</b> aset
+              Menampilkan <b>{fromItem}</b>–<b>{toItem}</b> dari{" "}
+              <b>{totalFiltered}</b> aset
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                disabled={pagination.current_page <= 1}
+                disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
               >
                 <ChevronLeft className="w-4 h-4" /> Prev
               </button>
               <span className="px-3 py-1.5 font-bold">
-                {pagination.current_page} / {pagination.last_page}
+                {safePage} / {lastPage}
               </span>
               <button
                 type="button"
-                disabled={pagination.current_page >= pagination.last_page}
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.last_page, p + 1))
-                }
+                disabled={safePage >= lastPage}
+                onClick={() => setPage((p) => Math.min(lastPage, p + 1))}
                 className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-40 font-semibold flex items-center gap-1"
               >
                 Next <ChevronRight className="w-4 h-4" />
@@ -3727,6 +4894,19 @@ export default function FixedAssetPage() {
           </div>
         )}
       </div>
+
+      {/* POPOVER FILTER KOLOM */}
+      <ColumnFilterPopover
+        openFilterCol={openFilterCol}
+        columnLabels={ASSET_COL_LABELS}
+        columnFilters={columnFilters}
+        availableLetters={availableLetters}
+        sortConfig={sortConfig}
+        onClose={() => setOpenFilterCol(null)}
+        onExplicitSort={setExplicitSort}
+        onUpdateFilter={updateColumnFilter}
+        onResetColumn={resetColumnFilter}
+      />
 
       {/* MODAL FORM BELI ASET BARU */}
       {showModal && (
