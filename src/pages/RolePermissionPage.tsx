@@ -264,8 +264,297 @@
 //   );
 // }
 
+// // src/pages/RolePermissionPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Link } from "react-router-dom";
+// import {
+//   ArrowLeft,
+//   Shield,
+//   Grid,
+//   Save,
+//   CheckCircle,
+//   AlertCircle,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+
+// type ActionKey = "C" | "R" | "U" | "D";
+// type PermissionMatrix = Record<string, Record<string, ActionKey[]>>;
+
+// const ACTION_CONFIG: {
+//   key: ActionKey;
+//   title: string;
+//   activeClass: string;
+// }[] = [
+//   {
+//     key: "C",
+//     title: "Create (Tambah Data)",
+//     activeClass:
+//       "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800",
+//   },
+//   {
+//     key: "R",
+//     title: "Read (Lihat / Buka Menu)",
+//     activeClass:
+//       "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-800",
+//   },
+//   {
+//     key: "U",
+//     title: "Update (Ubah Data)",
+//     activeClass:
+//       "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-300 dark:border-orange-800",
+//   },
+//   {
+//     key: "D",
+//     title: "Delete (Hapus Data)",
+//     activeClass:
+//       "bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-300 dark:border-red-800",
+//   },
+// ];
+
+// export default function RolePermissionPage() {
+//   const [roles, setRoles] = useState<string[]>([]);
+//   const [menus, setMenus] = useState<string[]>([]);
+//   const [permissions, setPermissions] = useState<PermissionMatrix>({});
+
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   const fetchMatrix = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/settings/roles");
+//       const d = res.data?.data;
+//       setRoles(d?.roles ?? []);
+//       setMenus(d?.menus ?? []);
+//       setPermissions(d?.permissions ?? {});
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat matriks hak akses."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchMatrix();
+//   }, [fetchMatrix]);
+
+//   const togglePermission = (role: string, menu: string, action: ActionKey) => {
+//     setPermissions((prev) => {
+//       const roleObj = { ...(prev[role] ?? {}) };
+//       const currentActions = roleObj[menu] ?? [];
+//       const exists = currentActions.includes(action);
+
+//       const nextActions = exists
+//         ? currentActions.filter((a) => a !== action)
+//         : [...currentActions, action];
+
+//       if (nextActions.length === 0) {
+//         delete roleObj[menu];
+//       } else {
+//         roleObj[menu] = nextActions;
+//       }
+
+//       return { ...prev, [role]: roleObj };
+//     });
+//   };
+
+//   const handleSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const res = await api.put("/settings/roles", { permissions });
+//       setFeedback({
+//         type: "success",
+//         msg:
+//           res.data?.message ||
+//           "Matriks Hak Akses (Role) berhasil diperbarui dan diterapkan!",
+//       });
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan matriks hak akses."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 max-w-6xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200">
+//       {/* HEADER */}
+//       <div className="flex items-center gap-4">
+//         <Link
+//           to="/settings"
+//           className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+//         >
+//           <ArrowLeft className="w-6 h-6" />
+//         </Link>
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Shield className="text-indigo-600 dark:text-indigo-400 w-7 h-7" />{" "}
+//             Matriks Hak Akses
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Tentukan menu dan hak aksi (C/R/U/D) untuk masing-masing jabatan.
+//           </p>
+//         </div>
+//       </div>
+
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm ${
+//             feedback.type === "success"
+//               ? "bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800/30"
+//               : "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/30"
+//           }`}
+//         >
+//           <div className="flex items-center gap-2">
+//             {feedback.type === "success" ? (
+//               <CheckCircle className="w-5 h-5 shrink-0" />
+//             ) : (
+//               <AlertCircle className="w-5 h-5 shrink-0" />
+//             )}
+//             <span>{feedback.msg}</span>
+//           </div>
+//           <button type="button" onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* TABEL MATRIKS RBAC */}
+//       <form onSubmit={handleSubmit}>
+//         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//           <div className="overflow-x-auto">
+//             <table className="w-full text-left border-collapse min-w-[900px]">
+//               <thead className="bg-slate-800 dark:bg-slate-900/70 text-white">
+//                 <tr>
+//                   <th className="p-4 text-sm font-bold uppercase w-56 tracking-wider">
+//                     Modul / Menu ERP
+//                   </th>
+//                   {loading
+//                     ? Array.from({ length: 6 }).map((_, i) => (
+//                         <th
+//                           key={i}
+//                           className="p-4 text-center border-l border-slate-700 w-32"
+//                         >
+//                           <div className="h-4 bg-slate-600 rounded w-16 mx-auto animate-pulse" />
+//                         </th>
+//                       ))
+//                     : roles.map((role) => (
+//                         <th
+//                           key={role}
+//                           className="p-4 text-sm font-bold text-center border-l border-slate-700 w-32 tracking-wider"
+//                         >
+//                           {role}
+//                         </th>
+//                       ))}
+//                 </tr>
+//               </thead>
+
+//               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
+//                 {loading
+//                   ? Array.from({ length: 8 }).map((_, i) => (
+//                       <tr key={i} className="animate-pulse">
+//                         <td className="p-4">
+//                           <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+//                         </td>
+//                         {Array.from({ length: 6 }).map((__, c) => (
+//                           <td
+//                             key={c}
+//                             className="p-3 border-l border-slate-100 dark:border-slate-700/50"
+//                           >
+//                             <div className="flex justify-center gap-1.5">
+//                               {Array.from({ length: 4 }).map((___, k) => (
+//                                 <div
+//                                   key={k}
+//                                   className="w-6 h-6 rounded bg-slate-200 dark:bg-slate-700"
+//                                 />
+//                               ))}
+//                             </div>
+//                           </td>
+//                         ))}
+//                       </tr>
+//                     ))
+//                   : menus.map((menu) => (
+//                       <tr
+//                         key={menu}
+//                         className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="p-4 text-sm font-bold text-slate-700 dark:text-slate-300">
+//                           <div className="flex items-center gap-2">
+//                             <Grid className="w-4 h-4 text-slate-400 shrink-0" />
+//                             <span>{menu}</span>
+//                           </div>
+//                         </td>
+
+//                         {roles.map((role) => {
+//                           const menuPerms = permissions[role]?.[menu] ?? [];
+//                           return (
+//                             <td
+//                               key={`${role}-${menu}`}
+//                               className="p-3 text-center border-l border-slate-100 dark:border-slate-700/50"
+//                             >
+//                               <div className="flex items-center justify-center gap-1.5">
+//                                 {ACTION_CONFIG.map((act) => {
+//                                   const checked = menuPerms.includes(act.key);
+//                                   return (
+//                                     <button
+//                                       key={act.key}
+//                                       type="button"
+//                                       title={act.title}
+//                                       onClick={() =>
+//                                         togglePermission(role, menu, act.key)
+//                                       }
+//                                       className={`w-6 h-6 rounded flex items-center justify-center text-xs font-black border transition-all ${
+//                                         checked
+//                                           ? act.activeClass
+//                                           : "text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-700 border-slate-200 dark:border-slate-600"
+//                                       }`}
+//                                     >
+//                                       {act.key}
+//                                     </button>
+//                                   );
+//                                 })}
+//                               </div>
+//                             </td>
+//                           );
+//                         })}
+//                       </tr>
+//                     ))}
+//               </tbody>
+//             </table>
+//           </div>
+
+//           <div className="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end">
+//             <button
+//               type="submit"
+//               disabled={submitting || loading}
+//               className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-8 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors shadow-sm"
+//             >
+//               <Save className="w-4 h-4" />{" "}
+//               {submitting ? "Menyimpan..." : "Terapkan & Simpan Akses"}
+//             </button>
+//           </div>
+//         </div>
+//       </form>
+//     </div>
+//   );
+// }
+
 // src/pages/RolePermissionPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -277,9 +566,22 @@ import {
   X,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type ActionKey = "C" | "R" | "U" | "D";
 type PermissionMatrix = Record<string, Record<string, ActionKey[]>>;
+
+type RoleMatrixCache = {
+  roles: string[];
+  menus: string[];
+  permissions: PermissionMatrix;
+};
+
+const CACHE_KEY = "bmp_settings_roles_v1";
 
 const ACTION_CONFIG: {
   key: ActionKey;
@@ -313,25 +615,44 @@ const ACTION_CONFIG: {
 ];
 
 export default function RolePermissionPage() {
-  const [roles, setRoles] = useState<string[]>([]);
-  const [menus, setMenus] = useState<string[]>([]);
-  const [permissions, setPermissions] = useState<PermissionMatrix>({});
+  const initialCacheRef = useRef<RoleMatrixCache | null>(
+    readSwrCache<RoleMatrixCache>(CACHE_KEY)
+  );
 
-  const [loading, setLoading] = useState(true);
+  const [roles, setRoles] = useState<string[]>(
+    () => initialCacheRef.current?.roles ?? []
+  );
+  const [menus, setMenus] = useState<string[]>(
+    () => initialCacheRef.current?.menus ?? []
+  );
+  const [permissions, setPermissions] = useState<PermissionMatrix>(
+    () => initialCacheRef.current?.permissions ?? {}
+  );
+
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     msg: string;
   } | null>(null);
 
-  const fetchMatrix = useCallback(async () => {
-    setLoading(true);
+  const fetchMatrix = useCallback(async (forceRefresh = false) => {
     try {
-      const res = await api.get("/settings/roles");
+      const res = await api.get("/settings/roles", {
+        params: forceRefresh ? { refresh: 1 } : undefined,
+      });
       const d = res.data?.data;
-      setRoles(d?.roles ?? []);
-      setMenus(d?.menus ?? []);
-      setPermissions(d?.permissions ?? {});
+      const fresh: RoleMatrixCache = {
+        roles: d?.roles ?? [],
+        menus: d?.menus ?? [],
+        permissions: d?.permissions ?? {},
+      };
+      setRoles(fresh.roles);
+      setMenus(fresh.menus);
+      setPermissions(fresh.permissions);
+      writeSwrCache(CACHE_KEY, fresh);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -343,7 +664,7 @@ export default function RolePermissionPage() {
   }, []);
 
   useEffect(() => {
-    fetchMatrix();
+    fetchMatrix(false);
   }, [fetchMatrix]);
 
   const togglePermission = (role: string, menu: string, action: ActionKey) => {
@@ -373,6 +694,20 @@ export default function RolePermissionPage() {
 
     try {
       const res = await api.put("/settings/roles", { permissions });
+
+      // 1. Perbarui cache lokal halaman Matrix Role
+      writeSwrCache<RoleMatrixCache>(CACHE_KEY, { roles, menus, permissions });
+
+      // 2. Bersihkan cache SWR modul yang menyimpan flag permissions (C/U/D)
+      clearSwrCacheByPrefix("bmp_accounts_");
+      clearSwrCacheByPrefix("bmp_contacts_");
+      clearSwrCacheByPrefix("bmp_fixed_assets_");
+      clearSwrCacheByPrefix("bmp_payroll_");
+      clearSwrCacheByPrefix("bmp_journals_recon_");
+
+      // 3. Picu AuthContext agar segera refresh /auth/me?refresh=1 & perbarui Sidebar real-time
+      window.dispatchEvent(new CustomEvent("settings-updated"));
+
       setFeedback({
         type: "success",
         msg:
@@ -390,7 +725,7 @@ export default function RolePermissionPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 max-w-6xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200">
+    <div className="space-y-6 pb-10 max-w-6xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200 transition-colors">
       {/* HEADER */}
       <div className="flex items-center gap-4">
         <Link
@@ -413,7 +748,7 @@ export default function RolePermissionPage() {
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm ${
+          className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm transition-colors ${
             feedback.type === "success"
               ? "bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800/30"
               : "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/30"
@@ -427,7 +762,11 @@ export default function RolePermissionPage() {
             )}
             <span>{feedback.msg}</span>
           </div>
-          <button type="button" onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -435,7 +774,7 @@ export default function RolePermissionPage() {
 
       {/* TABEL MATRIKS RBAC */}
       <form onSubmit={handleSubmit}>
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[900px]">
               <thead className="bg-slate-800 dark:bg-slate-900/70 text-white">

@@ -11,7 +11,7 @@
 //         <h1 className="text-2xl font-bold text-orange-400">PT Berlianmandiri Perkasa</h1>
 //         <p className="text-xs text-slate-400 mt-1">v0.1.0 MVP Demo</p>
 //       </div>
-      
+
 //       <nav className="flex-1 space-y-2">
 //         <Link to="/" className="flex items-center gap-3 p-3 hover:bg-slate-800 rounded-lg transition-colors">
 //           <LayoutDashboard size={20} /> Dashboard
@@ -89,7 +89,7 @@
 //           />
 //         </div>
 //       </div>
-      
+
 //       {/* Menu List */}
 //       <nav className="flex-1 overflow-y-auto px-3 space-y-0.5 custom-scrollbar pb-4">
 //         {menuItems.map((item, index) => {
@@ -108,7 +108,7 @@
 //                 <item.icon size={18} className={isActive ? "text-blue-600" : "text-slate-400 group-hover:text-slate-600"} />
 //                 <span className="text-sm">{item.name}</span>
 //               </div>
-              
+
 //               {/* Indikator Dropdown atau Badge */}
 //               {item.hasSub && (
 //                 <ChevronDown size={14} className="text-slate-400" />
@@ -191,7 +191,7 @@
 //           <PanelLeftClose size={18} />
 //         </button>
 //       </div>
-      
+
 //       {/* Menu List */}
 //       <nav className="flex-1 overflow-y-auto px-3 space-y-1 custom-scrollbar pb-4">
 //         {menuItems.map((item, index) => {
@@ -210,7 +210,7 @@
 //                 <item.icon size={18} className={isActive ? "text-blue-400" : "text-slate-400 group-hover:text-white transition-colors"} />
 //                 <span className="text-sm">{item.name}</span>
 //               </div>
-              
+
 //               {/* Indikator Dropdown atau Badge */}
 //               {item.hasSub && (
 //                 <ChevronDown size={14} className="text-slate-500 group-hover:text-slate-300" />
@@ -268,7 +268,7 @@
 
 // export default function Sidebar() {
 //   const location = useLocation();
-  
+
 //   // State untuk melacak menu dropdown mana yang sedang terbuka
 //   const [openMenus, setOpenMenus] = useState<string[]>([]);
 
@@ -331,7 +331,7 @@
 //           <PanelLeftClose size={18} />
 //         </button>
 //       </div>
-      
+
 //       {/* Menu List */}
 //       <nav className="flex-1 overflow-y-auto px-3 space-y-1 custom-scrollbar pb-4 pt-4">
 //         {menuItems.map((item, index) => {
@@ -530,7 +530,7 @@
 //         </div>
 //         {/* <button className="text-slate-400 hover:text-white transition-colors"><PanelLeftClose size={18} /></button> */}
 //       </div>
-      
+
 //       <nav className="flex-1 overflow-y-auto px-3 space-y-1 custom-scrollbar pb-4 pt-4">
 //         {menuItems.map((item, index) => {
 //           const isActive = isParentActive(item);
@@ -2176,6 +2176,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { canAccessMenu } from "../lib/permissions";
 
 type SubMenuItem = {
   labelKey: string;
@@ -2200,9 +2201,9 @@ type MenuItem = {
   subItems?: SubMenuItem[];
 };
 
-type RolePermissions =
-  | Record<string, string[]>
-  | Record<string, Record<string, string[]>>;
+// type RolePermissions =
+//   | Record<string, string[]>
+//   | Record<string, Record<string, string[]>>;
 
 export default function Sidebar() {
   const location = useLocation();
@@ -2223,33 +2224,56 @@ export default function Sidebar() {
   // LOGIKA RBAC (Sesuai app.blade.php)
   // ==============================================================
   const userRole: string = user?.role || "Staff";
-  const rolePermissions: RolePermissions | undefined = (
-    user as { role_permissions?: RolePermissions } | null
-  )?.role_permissions;
+  // const parseRolePermissions = (): RolePermissions | null => {
+  //   const raw = user?.role_permissions;
+  //   if (!raw) return null;
+  //   if (typeof raw === "string") {
+  //     try {
+  //       const parsed = JSON.parse(raw);
+  //       return parsed && typeof parsed === "object" ? parsed : null;
+  //     } catch {
+  //       return null;
+  //     }
+  //   }
+  //   return typeof raw === "object" ? (raw as RolePermissions) : null;
+  // };
 
-  const hasAccess = (item: MenuItem): boolean => {
-    // Filter khusus berbasis role (contoh: Activity Log)
-    if (item.allowedRoles && item.allowedRoles.length > 0) {
-      return item.allowedRoles.includes(userRole);
-    }
+  // const rolePermissions = parseRolePermissions();
 
-    const menuName = item.permissionKey;
-    if (!menuName) return true;
+  // const hasAccess = (item: MenuItem): boolean => {
+  //   // Filter khusus berbasis role (contoh: Activity Log)
+  //   if (item.allowedRoles && item.allowedRoles.length > 0) {
+  //     return item.allowedRoles.includes(userRole);
+  //   }
 
-    if (!rolePermissions || Object.keys(rolePermissions).length === 0) {
-      return ["Admin", "Direktur", "Developer"].includes(userRole);
-    }
+  //   const menuName = item.permissionKey;
+  //   if (!menuName) return true;
 
-    const roleData = rolePermissions[userRole];
-    if (!roleData) return false;
+  //   if (!rolePermissions || Object.keys(rolePermissions).length === 0) {
+  //     return ["Admin", "Direktur", "Developer"].includes(userRole);
+  //   }
 
-    if (Array.isArray(roleData)) {
-      return roleData.includes(menuName);
-    }
+  //   // Cocokkan nama role secara toleran terhadap spasi & huruf besar/kecil
+  //   const norm = (s: string) => s.replace(/\s+/g, "").toUpperCase();
+  //   const matchedKey = Object.keys(rolePermissions).find(
+  //     (k) => norm(k) === norm(userRole)
+  //   );
+  //   const roleData = matchedKey ? rolePermissions[matchedKey] : undefined;
+  //   if (!roleData) return false;
 
-    return Boolean(roleData[menuName] && roleData[menuName].includes("R"));
-  };
+  //   if (Array.isArray(roleData)) {
+  //     return roleData.includes(menuName);
+  //   }
 
+  //   const menuActions = roleData[menuName];
+  //   return Array.isArray(menuActions) ? menuActions.includes("R") : false;
+  // };
+
+  const hasAccess = (item: MenuItem): boolean =>
+    canAccessMenu(user, {
+      permissionKey: item.permissionKey,
+      allowedRoles: item.allowedRoles,
+    });
   // --- FUNGSI TOGGLE SIDEBAR (COLLAPSE / EXPAND) ---
   const toggleSidebar = () => {
     setIsCollapsed((prev) => {
@@ -2557,15 +2581,13 @@ export default function Sidebar() {
     <>
       <aside
         id="main-sidebar"
-        className={`${
-          isCollapsed ? "w-[72px]" : "w-[260px]"
-        } bg-slate-900 text-white border-r border-slate-800 h-screen sticky top-0 z-30 flex flex-col shrink-0 font-sans transition-all duration-300 overflow-x-hidden`}
+        className={`${isCollapsed ? "w-[72px]" : "w-[260px]"
+          } bg-slate-900 text-white border-r border-slate-800 h-screen sticky top-0 z-30 flex flex-col shrink-0 font-sans transition-all duration-300 overflow-x-hidden`}
       >
         {/* HEADER SIDEBAR */}
         <div
-          className={`h-16 flex items-center border-b border-slate-800 shrink-0 ${
-            isCollapsed ? "justify-center px-0" : "justify-between px-4"
-          }`}
+          className={`h-16 flex items-center border-b border-slate-800 shrink-0 ${isCollapsed ? "justify-center px-0" : "justify-between px-4"
+            }`}
         >
           {!isCollapsed && (
             <h1 className="text-[13px] font-bold text-orange-400 leading-snug w-full whitespace-normal pr-2">
@@ -2601,15 +2623,13 @@ export default function Sidebar() {
                     type="button"
                     onClick={() => handleMenuClick(item.labelKey)}
                     title={isCollapsed ? label : undefined}
-                    className={`w-full flex items-center ${
-                      isCollapsed
-                        ? "justify-center px-0"
-                        : "justify-between px-3"
-                    } py-2.5 rounded-lg transition-colors ${
-                      isActive
+                    className={`w-full flex items-center ${isCollapsed
+                      ? "justify-center px-0"
+                      : "justify-between px-3"
+                      } py-2.5 rounded-lg transition-colors ${isActive
                         ? "bg-slate-800 text-white font-medium"
                         : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3 overflow-hidden">
                       <item.icon size={20} className="shrink-0" />
@@ -2636,23 +2656,19 @@ export default function Sidebar() {
                   <Link
                     to={item.path || "#"}
                     title={isCollapsed ? label : undefined}
-                    className={`flex items-center ${
-                      isCollapsed ? "justify-center px-0" : "gap-3 px-3"
-                    } py-2.5 rounded-lg transition-colors ${
-                      isActive
-                        ? `bg-slate-800 ${
-                            item.activeColorClass ||
-                            "text-blue-400 font-medium"
-                          }`
+                    className={`flex items-center ${isCollapsed ? "justify-center px-0" : "gap-3 px-3"
+                      } py-2.5 rounded-lg transition-colors ${isActive
+                        ? `bg-slate-800 ${item.activeColorClass ||
+                        "text-blue-400 font-medium"
+                        }`
                         : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                    }`}
+                      }`}
                   >
                     <item.icon size={20} className="shrink-0" />
                     {!isCollapsed && (
                       <span
-                        className={`text-sm whitespace-nowrap ${
-                          item.labelClass || ""
-                        }`}
+                        className={`text-sm whitespace-nowrap ${item.labelClass || ""
+                          }`}
                       >
                         {label}
                       </span>
@@ -2670,18 +2686,16 @@ export default function Sidebar() {
                         <Link
                           key={sub.path}
                           to={sub.path}
-                          className={`block px-3 py-2 rounded-lg text-sm whitespace-nowrap transition-colors ${
-                            sub.hasTopBorder
-                              ? "mt-1 border-t border-slate-700/50 pt-2"
-                              : ""
-                          } ${
-                            isSubActive
+                          className={`block px-3 py-2 rounded-lg text-sm whitespace-nowrap transition-colors ${sub.hasTopBorder
+                            ? "mt-1 border-t border-slate-700/50 pt-2"
+                            : ""
+                            } ${isSubActive
                               ? sub.activeAccentClass ||
-                                "bg-slate-800 text-white font-semibold"
+                              "bg-slate-800 text-white font-semibold"
                               : sub.accentClass
-                              ? `${sub.accentClass} hover:bg-slate-800 hover:text-white`
-                              : "text-slate-400 hover:bg-slate-800 hover:text-white"
-                          }`}
+                                ? `${sub.accentClass} hover:bg-slate-800 hover:text-white`
+                                : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                            }`}
                         >
                           {SubIcon && (
                             <SubIcon
@@ -2702,9 +2716,8 @@ export default function Sidebar() {
 
         {/* PROFIL & LOGOUT FOOTER */}
         <div
-          className={`border-t border-slate-800 p-4 shrink-0 flex items-center bg-slate-900 ${
-            isCollapsed ? "justify-center px-0" : "justify-between"
-          }`}
+          className={`border-t border-slate-800 p-4 shrink-0 flex items-center bg-slate-900 ${isCollapsed ? "justify-center px-0" : "justify-between"
+            }`}
         >
           {!isCollapsed && (
             <div className="flex items-center gap-3 overflow-hidden">
