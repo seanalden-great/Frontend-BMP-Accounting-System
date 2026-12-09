@@ -3114,7 +3114,1658 @@
 // }
 
 // src/pages/FinancialReportPage.tsx
-import { useEffect, useState, useCallback, useMemo, type FormEvent } from "react";
+// import { useEffect, useState, useCallback, useMemo, type FormEvent } from "react";
+// import { useLocation } from "react-router-dom";
+// import {
+//   BarChart2,
+//   Minimize2,
+//   Activity,
+//   Download,
+//   Printer,
+//   RotateCcw,
+//   Search,
+//   TrendingUp,
+//   Package,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+
+// type ReportType = "profit-loss" | "balance-sheet" | "cash-flow";
+// type PeriodMode = "all" | "daily" | "monthly" | "yearly" | "custom";
+
+// type AccountBalanceRow = {
+//   code: string;
+//   name: string;
+//   type: string;
+//   balance: number;
+// };
+
+// type CashFlowData = {
+//   operating_in: number;
+//   operating_out: number;
+//   investing_in: number;
+//   investing_out: number;
+//   financing_in: number;
+//   financing_out: number;
+// };
+
+// type DetailTrxRow = {
+//   id: number;
+//   account_code: string;
+//   debit: number;
+//   credit: number;
+//   journal?: {
+//     date: string;
+//     description: string;
+//     reference_no?: string | null;
+//   } | null;
+// };
+
+// type ReportCacheEntry = {
+//   reportData: AccountBalanceRow[];
+//   netProfit: number;
+//   cashFlowData: CashFlowData;
+//   detailPendapatan: DetailTrxRow[];
+//   detailHPP: DetailTrxRow[];
+//   displayLabel: string;
+// };
+
+// type PrintPayload = {
+//   reportType: ReportType;
+//   reportTitle: string;
+//   periodLabel: string;
+//   printDate: string;
+//   revenues: AccountBalanceRow[];
+//   cogs: AccountBalanceRow[];
+//   expenses: AccountBalanceRow[];
+//   totalRevenues: number;
+//   totalCogs: number;
+//   totalExpenses: number;
+//   grossProfit: number;
+//   netProfit: number;
+//   assets: AccountBalanceRow[];
+//   liabilities: AccountBalanceRow[];
+//   equities: AccountBalanceRow[];
+//   totalAssets: number;
+//   totalLiabilities: number;
+//   totalEquities: number;
+//   liabilitiesAndEquity: number;
+//   cashFlowData: CashFlowData;
+//   netOperating: number;
+//   netInvesting: number;
+//   netFinancing: number;
+//   netCashIncrease: number;
+// };
+
+// const CACHE_PREFIX = "bmp_reports_v1_";
+// const EMPTY_CASH_FLOW: CashFlowData = {
+//   operating_in: 0,
+//   operating_out: 0,
+//   investing_in: 0,
+//   investing_out: 0,
+//   financing_in: 0,
+//   financing_out: 0,
+// };
+
+// const REPORT_TITLES: Record<ReportType, string> = {
+//   "profit-loss": "LAPORAN LABA RUGI (PROFIT & LOSS)",
+//   "balance-sheet": "NERACA KEUANGAN (BALANCE SHEET)",
+//   "cash-flow": "LAPORAN ARUS KAS (CASH FLOW)",
+// };
+
+// const buildReportCacheKey = (params: Record<string, string>) =>
+//   `${CACHE_PREFIX}${params.type}_${params.period}_${params.date || ""}_${params.month || ""}_${params.year || ""}_${params.start_date || ""}_${params.end_date || ""}`;
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+// const currentMonthStr = () => {
+//   const n = new Date();
+//   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
+// };
+// const firstDayOfMonth = () => {
+//   const n = new Date();
+//   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-01`;
+// };
+// const currentYearStr = () => String(new Date().getFullYear());
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatSignedRp = (val: number) =>
+//   val < 0 ? `(${formatRp(Math.abs(val))})` : formatRp(val);
+
+// const formatDate = (s?: string) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// export default function FinancialReportPage() {
+//   const location = useLocation();
+
+//   const reportType: ReportType = location.pathname.includes("balance-sheet")
+//     ? "balance-sheet"
+//     : location.pathname.includes("cash-flow")
+//     ? "cash-flow"
+//     : "profit-loss";
+
+//   const isProfitLoss = reportType === "profit-loss";
+//   const isBalanceSheet = reportType === "balance-sheet";
+//   const isCashFlow = reportType === "cash-flow";
+
+//   // Filter State
+//   const [period, setPeriod] = useState<PeriodMode>("all");
+//   const [date, setDate] = useState(todayStr());
+//   const [month, setMonth] = useState(currentMonthStr());
+//   const [year, setYear] = useState(currentYearStr());
+//   const [startDate, setStartDate] = useState(firstDayOfMonth());
+//   const [endDate, setEndDate] = useState(todayStr());
+
+//   const initialCache = readSwrCache<ReportCacheEntry>(
+//     buildReportCacheKey({ type: reportType, period: "all" })
+//   );
+
+//   // Data State
+//   const [displayLabel, setDisplayLabel] = useState(
+//     () => initialCache?.displayLabel ?? "Semua Periode"
+//   );
+//   const [reportData, setReportData] = useState<AccountBalanceRow[]>(
+//     () => initialCache?.reportData ?? []
+//   );
+//   const [netProfit, setNetProfit] = useState<number>(
+//     () => initialCache?.netProfit ?? 0
+//   );
+//   const [cashFlowData, setCashFlowData] = useState<CashFlowData>(
+//     () => initialCache?.cashFlowData ?? EMPTY_CASH_FLOW
+//   );
+//   const [detailPendapatan, setDetailPendapatan] = useState<DetailTrxRow[]>(
+//     () => initialCache?.detailPendapatan ?? []
+//   );
+//   const [detailHPP, setDetailHPP] = useState<DetailTrxRow[]>(
+//     () => initialCache?.detailHPP ?? []
+//   );
+
+//   // UI State
+//   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
+//   const [exporting, setExporting] = useState(false);
+//   const [errorMsg, setErrorMsg] = useState("");
+//   const [showRevenueModal, setShowRevenueModal] = useState(false);
+//   const [showHppModal, setShowHppModal] = useState(false);
+//   const [printData, setPrintData] = useState<PrintPayload | null>(null);
+
+//   const buildQueryParams = useCallback(
+//     (
+//       overridePeriod = period,
+//       overrideType = reportType
+//     ): Record<string, string> => {
+//       const params: Record<string, string> = {
+//         type: overrideType,
+//         period: overridePeriod,
+//       };
+//       if (overridePeriod === "daily") params.date = date;
+//       if (overridePeriod === "monthly") params.month = month;
+//       if (overridePeriod === "yearly") params.year = year;
+//       if (overridePeriod === "custom") {
+//         params.start_date = startDate;
+//         params.end_date = endDate;
+//       }
+//       return params;
+//     },
+//     [period, reportType, date, month, year, startDate, endDate]
+//   );
+
+//   const fetchReport = useCallback(
+//     async (params: Record<string, string>, forceRefresh = false) => {
+//       const key = buildReportCacheKey(params);
+//       const cached = !forceRefresh
+//         ? readSwrCache<ReportCacheEntry>(key)
+//         : null;
+
+//       if (cached) {
+//         setReportData(cached.reportData);
+//         setNetProfit(cached.netProfit);
+//         setCashFlowData(cached.cashFlowData);
+//         setDetailPendapatan(cached.detailPendapatan);
+//         setDetailHPP(cached.detailHPP);
+//         setDisplayLabel(cached.displayLabel);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       setErrorMsg("");
+//       try {
+//         const res = await api.get("/reports", {
+//           params: forceRefresh ? { ...params, refresh: 1 } : params,
+//         });
+//         const d = res.data?.data;
+//         const fresh: ReportCacheEntry = {
+//           reportData: d?.reportData ?? [],
+//           netProfit: Number(d?.netProfit ?? 0),
+//           cashFlowData: d?.cashFlowData ?? EMPTY_CASH_FLOW,
+//           detailPendapatan: d?.detailPendapatan ?? [],
+//           detailHPP: d?.detailHPP ?? [],
+//           displayLabel:
+//             d?.filter?.displayLabel ||
+//             d?.filter?.periodLabel ||
+//             "Semua Periode",
+//         };
+
+//         setReportData(fresh.reportData);
+//         setNetProfit(fresh.netProfit);
+//         setCashFlowData(fresh.cashFlowData);
+//         setDetailPendapatan(fresh.detailPendapatan);
+//         setDetailHPP(fresh.detailHPP);
+//         setDisplayLabel(fresh.displayLabel);
+//         writeSwrCache(key, fresh);
+//       } catch (err) {
+//         setErrorMsg(extractApiError(err, "Gagal memuat laporan keuangan."));
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     []
+//   );
+
+//   // Muat ulang otomatis saat berpindah tab Laporan (Laba Rugi / Neraca / Arus Kas)
+//   useEffect(() => {
+//     fetchReport(buildQueryParams(period, reportType), false);
+//     // eslint-disable-next-line react-hooks/exhaustive-deps
+//   }, [reportType]);
+
+//   // Sinkronisasi global jika ada jurnal/transaksi baru di modul lain
+//   useEffect(() => {
+//     const handleUpdated = () => {
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       fetchReport(buildQueryParams(period, reportType), true);
+//     };
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [period, reportType, buildQueryParams, fetchReport]);
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     fetchReport(buildQueryParams(period, reportType), false);
+//   };
+
+//   const handleReset = () => {
+//     setPeriod("all");
+//     fetchReport({ type: reportType, period: "all" }, false);
+//   };
+
+//   // Kelompokkan data dengan useMemo
+//   const {
+//     revenues,
+//     cogs,
+//     expenses,
+//     assets,
+//     liabilities,
+//     equities,
+//     totalRevenues,
+//     totalCogs,
+//     totalExpenses,
+//     grossProfit,
+//     totalAssets,
+//     totalLiabilities,
+//     totalEquities,
+//     liabilitiesAndEquity,
+//     isBalanced,
+//   } = useMemo(() => {
+//     const rev = reportData.filter((r) => r.type === "Pendapatan");
+//     const cg = reportData.filter((r) => r.type === "HPP");
+//     const exp = reportData.filter((r) => r.type === "Beban");
+//     const ast = reportData.filter((r) => r.type === "Harta");
+//     const liab = reportData.filter((r) => r.type === "Kewajiban");
+//     const eq = reportData.filter((r) => r.type === "Modal");
+
+//     const tRev = rev.reduce((s, r) => s + r.balance, 0);
+//     const tCg = cg.reduce((s, r) => s + r.balance, 0);
+//     const tExp = exp.reduce((s, r) => s + r.balance, 0);
+//     const tAst = ast.reduce((s, r) => s + r.balance, 0);
+//     const tLiab = liab.reduce((s, r) => s + r.balance, 0);
+//     const tEq = eq.reduce((s, r) => s + r.balance, 0);
+//     const liabEq = tLiab + tEq + netProfit;
+
+//     return {
+//       revenues: rev,
+//       cogs: cg,
+//       expenses: exp,
+//       assets: ast,
+//       liabilities: liab,
+//       equities: eq,
+//       totalRevenues: tRev,
+//       totalCogs: tCg,
+//       totalExpenses: tExp,
+//       grossProfit: tRev - tCg,
+//       totalAssets: tAst,
+//       totalLiabilities: tLiab,
+//       totalEquities: tEq,
+//       liabilitiesAndEquity: liabEq,
+//       isBalanced: Math.round(tAst * 100) === Math.round(liabEq * 100),
+//     };
+//   }, [reportData, netProfit]);
+
+//   const netOperating = cashFlowData.operating_in - cashFlowData.operating_out;
+//   const netInvesting = cashFlowData.investing_in - cashFlowData.investing_out;
+//   const netFinancing = cashFlowData.financing_in - cashFlowData.financing_out;
+//   const netCashIncrease = netOperating + netInvesting + netFinancing;
+
+//   // Print Preview instan (0ms dari memori), Excel tetap stream dari backend
+//   const handleExport = async (format: "excel" | "pdf") => {
+//     setErrorMsg("");
+
+//     if (format === "pdf") {
+//       const nowFormatted = new Date().toLocaleString("id-ID", {
+//         day: "2-digit",
+//         month: "long",
+//         year: "numeric",
+//         hour: "2-digit",
+//         minute: "2-digit",
+//       });
+//       setPrintData({
+//         reportType,
+//         reportTitle: REPORT_TITLES[reportType],
+//         periodLabel: displayLabel,
+//         printDate: nowFormatted,
+//         revenues,
+//         cogs,
+//         expenses,
+//         totalRevenues,
+//         totalCogs,
+//         totalExpenses,
+//         grossProfit,
+//         netProfit,
+//         assets,
+//         liabilities,
+//         equities,
+//         totalAssets,
+//         totalLiabilities,
+//         totalEquities,
+//         liabilitiesAndEquity,
+//         cashFlowData,
+//         netOperating,
+//         netInvesting,
+//         netFinancing,
+//         netCashIncrease,
+//       });
+//       return;
+//     }
+
+//     setExporting(true);
+//     const params = {
+//       ...buildQueryParams(period, reportType),
+//       format: "excel",
+//     };
+
+//     try {
+//       const res = await api.get("/reports/export", {
+//         params,
+//         responseType: "blob",
+//       });
+//       const prefixMap: Record<ReportType, string> = {
+//         "profit-loss": "Laba_Rugi",
+//         "balance-sheet": "Neraca_Keuangan",
+//         "cash-flow": "Arus_Kas",
+//       };
+//       const url = window.URL.createObjectURL(new Blob([res.data]));
+//       const a = document.createElement("a");
+//       a.href = url;
+//       a.download = `${prefixMap[reportType]}_${todayStr()}.xls`;
+//       a.click();
+//       window.URL.revokeObjectURL(url);
+//     } catch (err) {
+//       setErrorMsg(extractApiError(err, "Gagal mengekspor laporan keuangan."));
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   const yearOptions = Array.from(
+//     { length: 7 },
+//     (_, i) => new Date().getFullYear() + 1 - i
+//   );
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {errorMsg && (
+//         <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-800 text-red-800 dark:text-red-300 px-4 py-3 rounded-lg text-sm font-medium flex justify-between items-center print:hidden">
+//           <span>{errorMsg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setErrorMsg("")}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             {isProfitLoss && (
+//               <>
+//                 <BarChart2 className="text-blue-600 dark:text-blue-400 w-8 h-8" />{" "}
+//                 Laporan Laba Rugi
+//               </>
+//             )}
+//             {isBalanceSheet && (
+//               <>
+//                 <Minimize2 className="text-emerald-600 dark:text-emerald-400 w-8 h-8" />{" "}
+//                 Neraca Keuangan (Balance Sheet)
+//               </>
+//             )}
+//             {isCashFlow && (
+//               <>
+//                 <Activity className="text-purple-600 dark:text-purple-400 w-8 h-8" />{" "}
+//                 Laporan Arus Kas (Cash Flow)
+//               </>
+//             )}
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             PT Berlianmandiri Perkasa
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-2 w-full sm:w-auto">
+//           <button
+//             type="button"
+//             disabled={loading || exporting}
+//             onClick={() => handleExport("excel")}
+//             className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+//           >
+//             <Download className="w-4 h-4" /> Unduh Excel
+//           </button>
+//           <button
+//             type="button"
+//             disabled={loading}
+//             onClick={() => handleExport("pdf")}
+//             className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+//           >
+//             <Printer className="w-4 h-4" /> Cetak PDF
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* FILTER PERIODE */}
+//       <div
+//         className={`bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden transition-colors ${
+//           isBalanceSheet ? "max-w-6xl" : "max-w-4xl"
+//         }`}
+//       >
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-wrap items-end gap-3"
+//         >
+//           <div className="w-full sm:w-44">
+//             <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//               Tipe Periode
+//             </label>
+//             <select
+//               value={period}
+//               onChange={(e) => setPeriod(e.target.value as PeriodMode)}
+//               className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-semibold"
+//             >
+//               <option value="all">Semua Waktu</option>
+//               <option value="daily">Per Hari</option>
+//               <option value="monthly">Per Bulan</option>
+//               <option value="yearly">Per Tahun</option>
+//               <option value="custom">Rentang Tanggal</option>
+//             </select>
+//           </div>
+
+//           {period === "daily" && (
+//             <div className="w-full sm:w-44">
+//               <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//                 Pilih Tanggal
+//               </label>
+//               <input
+//                 type="date"
+//                 value={date}
+//                 onChange={(e) => setDate(e.target.value)}
+//                 className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm dark:[color-scheme:dark]"
+//               />
+//             </div>
+//           )}
+
+//           {period === "monthly" && (
+//             <div className="w-full sm:w-44">
+//               <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//                 Pilih Bulan
+//               </label>
+//               <input
+//                 type="month"
+//                 value={month}
+//                 onChange={(e) => setMonth(e.target.value)}
+//                 className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm dark:[color-scheme:dark]"
+//               />
+//             </div>
+//           )}
+
+//           {period === "yearly" && (
+//             <div className="w-full sm:w-32">
+//               <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//                 Pilih Tahun
+//               </label>
+//               <select
+//                 value={year}
+//                 onChange={(e) => setYear(e.target.value)}
+//                 className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-semibold"
+//               >
+//                 {yearOptions.map((y) => (
+//                   <option key={y} value={String(y)}>
+//                     {y}
+//                   </option>
+//                 ))}
+//               </select>
+//             </div>
+//           )}
+
+//           {period === "custom" && (
+//             <div className="flex flex-wrap items-end gap-2">
+//               <div>
+//                 <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//                   Dari Tanggal
+//                 </label>
+//                 <input
+//                   type="date"
+//                   value={startDate}
+//                   onChange={(e) => setStartDate(e.target.value)}
+//                   className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm dark:[color-scheme:dark]"
+//                 />
+//               </div>
+//               <div>
+//                 <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">
+//                   Sampai Tanggal
+//                 </label>
+//                 <input
+//                   type="date"
+//                   value={endDate}
+//                   onChange={(e) => setEndDate(e.target.value)}
+//                   className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm dark:[color-scheme:dark]"
+//                 />
+//               </div>
+//             </div>
+//           )}
+
+//           <div className="flex items-center gap-2">
+//             <button
+//               type="submit"
+//               className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors"
+//             >
+//               Tampilkan
+//             </button>
+//             {period !== "all" && (
+//               <button
+//                 type="button"
+//                 onClick={handleReset}
+//                 className="px-3 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+//                 title="Reset Periode"
+//               >
+//                 <RotateCcw className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+//             <b>Periode Aktif:</b> {displayLabel}
+//           </div>
+//         </form>
+//       </div>
+
+//       {/* SKELETON LOADING */}
+//       {loading ? (
+//         <div
+//           className={`space-y-4 animate-pulse print:hidden ${
+//             isBalanceSheet ? "max-w-6xl" : "max-w-4xl"
+//           }`}
+//         >
+//           {isBalanceSheet ? (
+//             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+//               <div className="h-96 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//               <div className="h-96 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//             </div>
+//           ) : (
+//             <div className="h-[460px] bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//           )}
+//         </div>
+//       ) : (
+//         <>
+//           {/* 1. LABA RUGI */}
+//           {isProfitLoss && (
+//             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 max-w-4xl print:hidden transition-colors">
+//               <div className="space-y-6">
+//                 {/* PENDAPATAN */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Pendapatan
+//                   </h3>
+//                   {revenues.map((a) => (
+//                     <div
+//                       key={a.code}
+//                       className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                     >
+//                       <span className="text-slate-600 dark:text-slate-300">
+//                         [{a.code}] {a.name}
+//                       </span>
+//                       <span className="font-medium text-slate-800 dark:text-white">
+//                         {formatRp(a.balance)}
+//                       </span>
+//                     </div>
+//                   ))}
+//                   <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
+//                     <div className="flex items-center gap-2">
+//                       <span>Total Pendapatan</span>
+//                       <button
+//                         type="button"
+//                         onClick={() => setShowRevenueModal(true)}
+//                         className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-1 rounded hover:bg-blue-200 dark:hover:bg-blue-900/50 flex items-center gap-1 transition-colors"
+//                       >
+//                         <Search className="w-3 h-3" /> Detail
+//                       </button>
+//                     </div>
+//                     <span className="text-blue-700 dark:text-blue-400">
+//                       {formatRp(totalRevenues)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 {/* HPP */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Harga Pokok Penjualan (HPP)
+//                   </h3>
+//                   {cogs.map((a) => (
+//                     <div
+//                       key={a.code}
+//                       className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                     >
+//                       <span className="text-slate-600 dark:text-slate-300">
+//                         [{a.code}] {a.name}
+//                       </span>
+//                       <span className="font-medium text-slate-800 dark:text-white">
+//                         {formatRp(a.balance)}
+//                       </span>
+//                     </div>
+//                   ))}
+//                   <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
+//                     <div className="flex items-center gap-2">
+//                       <span>Total HPP</span>
+//                       <button
+//                         type="button"
+//                         onClick={() => setShowHppModal(true)}
+//                         className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 px-2 py-1 rounded hover:bg-orange-200 dark:hover:bg-orange-900/50 flex items-center gap-1 transition-colors"
+//                       >
+//                         <Search className="w-3 h-3" /> Detail
+//                       </button>
+//                     </div>
+//                     <span className="text-orange-700 dark:text-orange-400">
+//                       {formatRp(totalCogs)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 <div className="flex justify-between py-3 border-y-2 border-slate-800 dark:border-slate-500 font-bold text-lg text-slate-800 dark:text-white">
+//                   <span>LABA KOTOR</span>
+//                   <span>{formatSignedRp(grossProfit)}</span>
+//                 </div>
+
+//                 {/* BEBAN OPERASIONAL */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Beban Operasional
+//                   </h3>
+//                   {expenses.map((a) => (
+//                     <div
+//                       key={a.code}
+//                       className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                     >
+//                       <span className="text-slate-600 dark:text-slate-300">
+//                         [{a.code}] {a.name}
+//                       </span>
+//                       <span className="font-medium text-slate-800 dark:text-white">
+//                         {formatRp(a.balance)}
+//                       </span>
+//                     </div>
+//                   ))}
+//                   <div className="flex justify-between py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
+//                     <span>Total Beban</span>
+//                     <span className="text-red-700 dark:text-red-400">
+//                       {formatRp(totalExpenses)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 <div
+//                   className={`flex justify-between py-4 rounded-lg px-4 font-black text-xl ${
+//                     netProfit >= 0
+//                       ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-400"
+//                       : "bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-400"
+//                   }`}
+//                 >
+//                   <span>LABA (RUGI) BERSIH</span>
+//                   <span>{formatSignedRp(netProfit)}</span>
+//                 </div>
+//               </div>
+//             </div>
+//           )}
+
+//           {/* 2. NERACA KEUANGAN */}
+//           {isBalanceSheet && (
+//             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl print:hidden">
+//               {/* KOLOM AKTIVA */}
+//               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 flex flex-col transition-colors">
+//                 <h3 className="font-black text-xl text-slate-800 dark:text-white border-b-2 border-slate-800 dark:border-slate-500 pb-3 mb-4">
+//                   AKTIVA (Harta)
+//                 </h3>
+//                 <div className="flex-1 space-y-2 mb-6">
+//                   {assets.map((a) => (
+//                     <div
+//                       key={a.code}
+//                       className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                     >
+//                       <span className="text-slate-600 dark:text-slate-300">
+//                         [{a.code}] {a.name}
+//                       </span>
+//                       <span className="font-medium text-slate-800 dark:text-white">
+//                         {formatSignedRp(a.balance)}
+//                       </span>
+//                     </div>
+//                   ))}
+//                 </div>
+//                 <div className="flex justify-between py-4 border-t-2 border-slate-800 dark:border-slate-500 font-black text-lg bg-slate-50 dark:bg-slate-700/50 px-3 rounded-b mt-auto">
+//                   <span>TOTAL AKTIVA</span>
+//                   <span className="text-emerald-700 dark:text-emerald-400">
+//                     {formatSignedRp(totalAssets)}
+//                   </span>
+//                 </div>
+//               </div>
+
+//               {/* KOLOM PASIVA */}
+//               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 flex flex-col transition-colors">
+//                 <h3 className="font-black text-xl text-slate-800 dark:text-white border-b-2 border-slate-800 dark:border-slate-500 pb-3 mb-4">
+//                   PASIVA (Kewajiban &amp; Modal)
+//                 </h3>
+//                 <div className="flex-1 space-y-6">
+//                   <div>
+//                     <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 border-b dark:border-slate-700 pb-1">
+//                       Kewajiban (Utang)
+//                     </h4>
+//                     {liabilities.map((a) => (
+//                       <div
+//                         key={a.code}
+//                         className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                       >
+//                         <span className="text-slate-600 dark:text-slate-300">
+//                           [{a.code}] {a.name}
+//                         </span>
+//                         <span className="font-medium text-slate-800 dark:text-white">
+//                           {formatSignedRp(a.balance)}
+//                         </span>
+//                       </div>
+//                     ))}
+//                   </div>
+//                   <div>
+//                     <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 border-b dark:border-slate-700 pb-1">
+//                       Modal Ekuitas
+//                     </h4>
+//                     {equities.map((a) => (
+//                       <div
+//                         key={a.code}
+//                         className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                       >
+//                         <span className="text-slate-600 dark:text-slate-300">
+//                           [{a.code}] {a.name}
+//                         </span>
+//                         <span className="font-medium text-slate-800 dark:text-white">
+//                           {formatSignedRp(a.balance)}
+//                         </span>
+//                       </div>
+//                     ))}
+//                     <div className="flex justify-between py-1.5 text-sm mt-2 font-bold text-blue-700 dark:text-blue-400">
+//                       <span>Laba Berjalan (Tahun Ini)</span>
+//                       <span>{formatSignedRp(netProfit)}</span>
+//                     </div>
+//                   </div>
+//                 </div>
+
+//                 <div className="flex justify-between py-4 border-t-2 border-slate-800 dark:border-slate-500 font-black text-lg bg-slate-50 dark:bg-slate-700/50 px-3 rounded-b mt-6">
+//                   <span>TOTAL PASIVA</span>
+//                   <span
+//                     className={
+//                       isBalanced
+//                         ? "text-emerald-700 dark:text-emerald-400"
+//                         : "text-red-600 dark:text-red-400"
+//                     }
+//                     title={
+//                       !isBalanced
+//                         ? "Terdapat selisih saldo yang belum seimbang!"
+//                         : undefined
+//                     }
+//                   >
+//                     {formatSignedRp(liabilitiesAndEquity)}
+//                   </span>
+//                 </div>
+//               </div>
+//             </div>
+//           )}
+
+//           {/* 3. ARUS KAS */}
+//           {isCashFlow && (
+//             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 max-w-4xl print:hidden transition-colors">
+//               <div className="space-y-6">
+//                 {/* OPERASI */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Arus Kas dari Aktivitas Operasi
+//                   </h3>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Penerimaan Kas dari Pelanggan &amp; Pendapatan Lain
+//                     </span>
+//                     <span className="font-bold text-blue-700 dark:text-blue-400">
+//                       {formatRp(cashFlowData.operating_in)}
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Pembayaran Kas ke Pemasok &amp; Biaya Operasional
+//                     </span>
+//                     <span className="font-bold text-red-600 dark:text-red-400">
+//                       ({formatRp(cashFlowData.operating_out)})
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-3 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded border border-slate-200 dark:border-slate-600">
+//                     <span>Kas Bersih yang Diperoleh dari Aktivitas Operasi</span>
+//                     <span
+//                       className={
+//                         netOperating >= 0
+//                           ? "text-blue-700 dark:text-blue-400"
+//                           : "text-red-600 dark:text-red-400"
+//                       }
+//                     >
+//                       {formatSignedRp(netOperating)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 {/* INVESTASI */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Arus Kas dari Aktivitas Investasi
+//                   </h3>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Penerimaan dari Penjualan Aset Tetap
+//                     </span>
+//                     <span className="font-bold text-blue-700 dark:text-blue-400">
+//                       {formatRp(cashFlowData.investing_in)}
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Pembayaran untuk Pembelian Aset Tetap Baru
+//                     </span>
+//                     <span className="font-bold text-red-600 dark:text-red-400">
+//                       ({formatRp(cashFlowData.investing_out)})
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-3 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded border border-slate-200 dark:border-slate-600">
+//                     <span>Kas Bersih yang Digunakan untuk Aktivitas Investasi</span>
+//                     <span
+//                       className={
+//                         netInvesting >= 0
+//                           ? "text-blue-700 dark:text-blue-400"
+//                           : "text-red-600 dark:text-red-400"
+//                       }
+//                     >
+//                       {formatSignedRp(netInvesting)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 {/* PENDANAAN */}
+//                 <div>
+//                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+//                     Arus Kas dari Aktivitas Pendanaan
+//                   </h3>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Penerimaan dari Setoran Modal / Pinjaman Bank
+//                     </span>
+//                     <span className="font-bold text-blue-700 dark:text-blue-400">
+//                       {formatRp(cashFlowData.financing_in)}
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-2 text-sm">
+//                     <span className="text-slate-600 dark:text-slate-300 font-medium">
+//                       Pembayaran Dividen / Pelunasan Hutang Bank
+//                     </span>
+//                     <span className="font-bold text-red-600 dark:text-red-400">
+//                       ({formatRp(cashFlowData.financing_out)})
+//                     </span>
+//                   </div>
+//                   <div className="flex justify-between py-3 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded border border-slate-200 dark:border-slate-600">
+//                     <span>Kas Bersih yang Diperoleh dari Aktivitas Pendanaan</span>
+//                     <span
+//                       className={
+//                         netFinancing >= 0
+//                           ? "text-blue-700 dark:text-blue-400"
+//                           : "text-red-600 dark:text-red-400"
+//                       }
+//                     >
+//                       {formatSignedRp(netFinancing)}
+//                     </span>
+//                   </div>
+//                 </div>
+
+//                 {/* TOTAL */}
+//                 <div
+//                   className={`flex justify-between py-4 rounded-lg px-4 font-black text-xl border shadow-sm ${
+//                     netCashIncrease >= 0
+//                       ? "bg-purple-100 dark:bg-purple-900/20 text-purple-900 dark:text-purple-400 border-purple-200 dark:border-purple-800/30"
+//                       : "bg-red-100 dark:bg-red-900/30 text-red-900 dark:text-red-400 border-red-200 dark:border-red-800/30"
+//                   }`}
+//                 >
+//                   <span>KENAIKAN (PENURUNAN) KAS BERSIH</span>
+//                   <span>{formatSignedRp(netCashIncrease)}</span>
+//                 </div>
+//               </div>
+//             </div>
+//           )}
+//         </>
+//       )}
+
+//       {/* MODAL DETAIL PENDAPATAN */}
+//       {showRevenueModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+//           onClick={() => setShowRevenueModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+//                 <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />{" "}
+//                 Rincian Transaksi Pendapatan
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowRevenueModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="overflow-y-auto flex-1">
+//               <table className="w-full text-left text-sm border-collapse">
+//                 <thead className="bg-slate-100 dark:bg-slate-700 sticky top-0">
+//                   <tr>
+//                     <th className="p-3 text-center w-32">Tanggal</th>
+//                     <th className="p-3">Uraian Transaksi Lunas</th>
+//                     <th className="p-3 text-center w-28">No. Akun</th>
+//                     <th className="p-3 text-right w-36">Nominal Diakui</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {detailPendapatan.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={4}
+//                         className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         Belum ada rincian transaksi pendapatan yang tercatat.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     detailPendapatan.map((trx) => (
+//                       <tr
+//                         key={trx.id}
+//                         className="border-b dark:border-slate-700 hover:bg-blue-50/40 dark:hover:bg-blue-900/20"
+//                       >
+//                         <td className="p-3 text-center">
+//                           {formatDate(trx.journal?.date)}
+//                         </td>
+//                         <td className="p-3 font-medium">
+//                           {trx.journal?.description || "-"}
+//                           {trx.journal?.reference_no &&
+//                             !trx.journal.description.includes(
+//                               trx.journal.reference_no
+//                             ) && (
+//                               <span className="block text-[10px] text-slate-400 font-mono">
+//                                 {trx.journal.reference_no}
+//                               </span>
+//                             )}
+//                         </td>
+//                         <td className="p-3 text-center">
+//                           <span className="px-2 py-1 bg-slate-100 dark:bg-slate-700 rounded text-xs font-bold border dark:border-slate-600">
+//                             {trx.account_code}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-right font-bold text-blue-700 dark:text-blue-400">
+//                           {formatRp(Math.abs(trx.credit - trx.debit))}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL DETAIL HPP */}
+//       {showHppModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+//           onClick={() => setShowHppModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+//                 <Package className="w-5 h-5 text-orange-600 dark:text-orange-400" />{" "}
+//                 Rincian Pemotongan HPP (Barang Keluar)
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowHppModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="overflow-y-auto flex-1">
+//               <table className="w-full text-left text-sm border-collapse">
+//                 <thead className="bg-slate-100 dark:bg-slate-700 sticky top-0">
+//                   <tr>
+//                     <th className="p-3 text-center w-32">Tanggal</th>
+//                     <th className="p-3">Uraian Pengiriman Surat Jalan</th>
+//                     <th className="p-3 text-center w-28">No. Akun</th>
+//                     <th className="p-3 text-right w-36">Beban HPP</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {detailHPP.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={4}
+//                         className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         Belum ada rincian pemotongan HPP yang tercatat.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     detailHPP.map((trx) => (
+//                       <tr
+//                         key={trx.id}
+//                         className="border-b dark:border-slate-700 hover:bg-orange-50/40 dark:hover:bg-orange-900/20"
+//                       >
+//                         <td className="p-3 text-center">
+//                           {formatDate(trx.journal?.date)}
+//                         </td>
+//                         <td className="p-3 font-medium">
+//                           {trx.journal?.description || "-"}
+//                           {trx.journal?.reference_no &&
+//                             !trx.journal.description.includes(
+//                               trx.journal.reference_no
+//                             ) && (
+//                               <span className="block text-[10px] text-slate-400 font-mono">
+//                                 {trx.journal.reference_no}
+//                               </span>
+//                             )}
+//                         </td>
+//                         <td className="p-3 text-center">
+//                           <span className="px-2 py-1 bg-slate-100 dark:bg-slate-700 rounded text-xs font-bold border dark:border-slate-600">
+//                             {trx.account_code}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-right font-bold text-orange-700 dark:text-orange-400">
+//                           {formatRp(Math.abs(trx.debit - trx.credit))}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* PRINT PREVIEW A4 PORTRAIT */}
+//       {printData && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+//           onClick={() => setPrintData(null)}
+//         >
+//           <style>{`@media print { @page { size: A4 portrait; margin: 14mm; } }`}</style>
+//           <div
+//             className="bg-white w-full max-w-4xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             {/* Toolbar Non-Print */}
+//             <div className="flex justify-between items-center px-6 py-4 bg-blue-950 text-white print:hidden">
+//               <span className="font-bold text-sm">{printData.reportTitle}</span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak Laporan (PDF)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setPrintData(null)}
+//                   className="bg-blue-900 hover:bg-blue-800 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             {/* Konten Cetak A4 */}
+//             <div className="p-8 text-slate-800 text-[11px] font-sans">
+//               <div className="flex justify-between items-end border-b-2 border-blue-900 pb-2 mb-4">
+//                 <div>
+//                   <div className="text-[17px] font-bold text-blue-900">
+//                     PT. BERLIAN MANDIRI PERKASA
+//                   </div>
+//                   <div className="text-[10px] text-slate-500">
+//                     Laporan Keuangan Resmi Sistem ERP
+//                   </div>
+//                 </div>
+//                 <div className="text-right">
+//                   <div className="text-[13px] font-bold">
+//                     {printData.reportTitle}
+//                   </div>
+//                   <div className="text-[10px] font-bold text-slate-800 mt-0.5">
+//                     {printData.periodLabel}
+//                   </div>
+//                   <div className="text-[10px] text-slate-500">
+//                     Dicetak pada: {printData.printDate}
+//                   </div>
+//                 </div>
+//               </div>
+
+//               {printData.reportType === "profit-loss" && (
+//                 <table className="w-full border-collapse mb-4">
+//                   <thead>
+//                     <tr className="bg-blue-900 text-white uppercase text-[10px]">
+//                       <th className="border border-slate-300 p-1.5 w-[15%] text-center">
+//                         Kode
+//                       </th>
+//                       <th className="border border-slate-300 p-1.5 w-[55%] text-left">
+//                         Nama Akun / Keterangan
+//                       </th>
+//                       <th className="border border-slate-300 p-1.5 w-[30%] text-right">
+//                         Jumlah
+//                       </th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         PENDAPATAN
+//                       </td>
+//                     </tr>
+//                     {printData.revenues.length === 0 ? (
+//                       <tr>
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-300 p-1.5 text-center"
+//                         >
+//                           Tidak ada mutasi pendapatan.
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       printData.revenues.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))
+//                     )}
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Total Pendapatan
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.totalRevenues)}
+//                       </td>
+//                     </tr>
+
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         HARGA POKOK PENJUALAN (HPP)
+//                       </td>
+//                     </tr>
+//                     {printData.cogs.length === 0 ? (
+//                       <tr>
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-300 p-1.5 text-center"
+//                         >
+//                           Tidak ada mutasi HPP.
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       printData.cogs.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))
+//                     )}
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Total HPP
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.totalCogs)}
+//                       </td>
+//                     </tr>
+//                     <tr className="bg-slate-200 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         LABA KOTOR
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.grossProfit)}
+//                       </td>
+//                     </tr>
+
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         BEBAN OPERASIONAL
+//                       </td>
+//                     </tr>
+//                     {printData.expenses.length === 0 ? (
+//                       <tr>
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-300 p-1.5 text-center"
+//                         >
+//                           Tidak ada mutasi beban operasional.
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       printData.expenses.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))
+//                     )}
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Total Beban Operasional
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.totalExpenses)}
+//                       </td>
+//                     </tr>
+
+//                     <tr
+//                       className={`font-bold text-xs ${
+//                         printData.netProfit >= 0
+//                           ? "bg-green-100 text-green-900"
+//                           : "bg-red-100 text-red-900"
+//                       }`}
+//                     >
+//                       <td colSpan={2} className="border border-slate-300 p-2">
+//                         LABA (RUGI) BERSIH
+//                       </td>
+//                       <td className="border border-slate-300 p-2 text-right">
+//                         {formatSignedRp(printData.netProfit)}
+//                       </td>
+//                     </tr>
+//                   </tbody>
+//                 </table>
+//               )}
+
+//               {printData.reportType === "balance-sheet" && (
+//                 <>
+//                   <table className="w-full border-collapse mb-4">
+//                     <thead>
+//                       <tr className="bg-blue-900 text-white uppercase text-[10px]">
+//                         <th className="border border-slate-300 p-1.5 w-[15%] text-center">
+//                           Kode
+//                         </th>
+//                         <th className="border border-slate-300 p-1.5 w-[55%] text-left">
+//                           AKTIVA (HARTA)
+//                         </th>
+//                         <th className="border border-slate-300 p-1.5 w-[30%] text-right">
+//                           Saldo
+//                         </th>
+//                       </tr>
+//                     </thead>
+//                     <tbody>
+//                       {printData.assets.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))}
+//                       <tr className="bg-green-100 text-green-900 font-bold text-xs">
+//                         <td colSpan={2} className="border border-slate-300 p-2">
+//                           TOTAL AKTIVA
+//                         </td>
+//                         <td className="border border-slate-300 p-2 text-right">
+//                           {formatSignedRp(printData.totalAssets)}
+//                         </td>
+//                       </tr>
+//                     </tbody>
+//                   </table>
+
+//                   <table className="w-full border-collapse mb-4">
+//                     <thead>
+//                       <tr className="bg-blue-900 text-white uppercase text-[10px]">
+//                         <th className="border border-slate-300 p-1.5 w-[15%] text-center">
+//                           Kode
+//                         </th>
+//                         <th className="border border-slate-300 p-1.5 w-[55%] text-left">
+//                           PASIVA (KEWAJIBAN &amp; MODAL)
+//                         </th>
+//                         <th className="border border-slate-300 p-1.5 w-[30%] text-right">
+//                           Saldo
+//                         </th>
+//                       </tr>
+//                     </thead>
+//                     <tbody>
+//                       <tr className="bg-slate-100 font-bold">
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-300 p-1.5"
+//                         >
+//                           KEWAJIBAN (UTANG)
+//                         </td>
+//                       </tr>
+//                       {printData.liabilities.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))}
+//                       <tr className="bg-slate-50 font-bold">
+//                         <td
+//                           colSpan={2}
+//                           className="border border-slate-300 p-1.5"
+//                         >
+//                           Total Kewajiban
+//                         </td>
+//                         <td className="border border-slate-300 p-1.5 text-right">
+//                           {formatSignedRp(printData.totalLiabilities)}
+//                         </td>
+//                       </tr>
+
+//                       <tr className="bg-slate-100 font-bold">
+//                         <td
+//                           colSpan={3}
+//                           className="border border-slate-300 p-1.5"
+//                         >
+//                           MODAL EKUITAS
+//                         </td>
+//                       </tr>
+//                       {printData.equities.map((a) => (
+//                         <tr key={a.code}>
+//                           <td className="border border-slate-300 p-1.5 text-center">
+//                             {a.code}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5">
+//                             {a.name}
+//                           </td>
+//                           <td className="border border-slate-300 p-1.5 text-right">
+//                             {formatSignedRp(a.balance)}
+//                           </td>
+//                         </tr>
+//                       ))}
+//                       <tr>
+//                         <td className="border border-slate-300 p-1.5 text-center">
+//                           -
+//                         </td>
+//                         <td className="border border-slate-300 p-1.5 font-bold">
+//                           Laba Berjalan (Tahun Ini)
+//                         </td>
+//                         <td className="border border-slate-300 p-1.5 text-right font-bold">
+//                           {formatSignedRp(printData.netProfit)}
+//                         </td>
+//                       </tr>
+
+//                       <tr
+//                         className={`font-bold text-xs ${
+//                           Math.round(printData.totalAssets * 100) ===
+//                           Math.round(printData.liabilitiesAndEquity * 100)
+//                             ? "bg-green-100 text-green-900"
+//                             : "bg-red-100 text-red-900"
+//                         }`}
+//                       >
+//                         <td colSpan={2} className="border border-slate-300 p-2">
+//                           TOTAL PASIVA (KEWAJIBAN + MODAL)
+//                         </td>
+//                         <td className="border border-slate-300 p-2 text-right">
+//                           {formatSignedRp(printData.liabilitiesAndEquity)}
+//                         </td>
+//                       </tr>
+//                     </tbody>
+//                   </table>
+//                 </>
+//               )}
+
+//               {printData.reportType === "cash-flow" && (
+//                 <table className="w-full border-collapse mb-4">
+//                   <thead>
+//                     <tr className="bg-blue-900 text-white uppercase text-[10px]">
+//                       <th className="border border-slate-300 p-1.5 w-[12%] text-center">
+//                         Arus
+//                       </th>
+//                       <th className="border border-slate-300 p-1.5 w-[58%] text-left">
+//                         Uraian Aktivitas Arus Kas
+//                       </th>
+//                       <th className="border border-slate-300 p-1.5 w-[30%] text-right">
+//                         Jumlah
+//                       </th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         ARUS KAS DARI AKTIVITAS OPERASI
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         IN
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Penerimaan Kas dari Pelanggan &amp; Pendapatan Lain
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.cashFlowData.operating_in)}
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         OUT
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Pembayaran Kas ke Pemasok &amp; Biaya Operasional
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(-printData.cashFlowData.operating_out)}
+//                       </td>
+//                     </tr>
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Kas Bersih dari Aktivitas Operasi
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.netOperating)}
+//                       </td>
+//                     </tr>
+
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         ARUS KAS DARI AKTIVITAS INVESTASI
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         IN
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Penerimaan dari Penjualan Aset Tetap
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.cashFlowData.investing_in)}
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         OUT
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Pembayaran untuk Pembelian Aset Tetap Baru
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(-printData.cashFlowData.investing_out)}
+//                       </td>
+//                     </tr>
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Kas Bersih untuk Aktivitas Investasi
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.netInvesting)}
+//                       </td>
+//                     </tr>
+
+//                     <tr className="bg-slate-100 font-bold">
+//                       <td colSpan={3} className="border border-slate-300 p-1.5">
+//                         ARUS KAS DARI AKTIVITAS PENDANAAN
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         IN
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Penerimaan dari Setoran Modal / Pinjaman Bank
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.cashFlowData.financing_in)}
+//                       </td>
+//                     </tr>
+//                     <tr>
+//                       <td className="border border-slate-300 p-1.5 text-center">
+//                         OUT
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5">
+//                         Pembayaran Dividen / Pelunasan Hutang Bank
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(-printData.cashFlowData.financing_out)}
+//                       </td>
+//                     </tr>
+//                     <tr className="bg-slate-50 font-bold">
+//                       <td colSpan={2} className="border border-slate-300 p-1.5">
+//                         Kas Bersih dari Aktivitas Pendanaan
+//                       </td>
+//                       <td className="border border-slate-300 p-1.5 text-right">
+//                         {formatSignedRp(printData.netFinancing)}
+//                       </td>
+//                     </tr>
+
+//                     <tr
+//                       className={`font-bold text-xs ${
+//                         printData.netCashIncrease >= 0
+//                           ? "bg-green-100 text-green-900"
+//                           : "bg-red-100 text-red-900"
+//                       }`}
+//                     >
+//                       <td colSpan={2} className="border border-slate-300 p-2">
+//                         KENAIKAN (PENURUNAN) KAS BERSIH
+//                       </td>
+//                       <td className="border border-slate-300 p-2 text-right">
+//                         {formatSignedRp(printData.netCashIncrease)}
+//                       </td>
+//                     </tr>
+//                   </tbody>
+//                 </table>
+//               )}
+
+//               <div className="mt-8 flex justify-between text-center text-[10px]">
+//                 <div className="w-[30%]">
+//                   Dibuat Oleh,
+//                   <div className="h-14" />( Accounting / Admin )
+//                 </div>
+//                 <div className="w-[30%]">
+//                   Diperiksa Oleh,
+//                   <div className="h-14" />( HEAD / SPV )
+//                 </div>
+//                 <div className="w-[30%]">
+//                   Disetujui Oleh,
+//                   <div className="h-14" />( Direktur )
+//                 </div>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/FinancialReportPage.tsx
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  type FormEvent,
+} from "react";
 import { useLocation } from "react-router-dom";
 import {
   BarChart2,
@@ -3134,6 +4785,16 @@ import {
   writeSwrCache,
   clearSwrCacheByPrefix,
 } from "../lib/swrCache";
+import {
+  useTableColumnControls,
+  TextColumnHeader,
+  NumericColumnHeader,
+  ColumnFilterPopover,
+  matchesTextColumnFilter,
+  collectFirstLetters,
+  compareStringsId,
+  compareDateStrings,
+} from "../components/TableColumnTools";
 
 type ReportType = "profit-loss" | "balance-sheet" | "cash-flow";
 type PeriodMode = "all" | "daily" | "monthly" | "yearly" | "custom";
@@ -3202,6 +4863,28 @@ type PrintPayload = {
   netCashIncrease: number;
 };
 
+type DetailTextCol = "description" | "account_code";
+type DetailSortCol = DetailTextCol | "date" | "amount";
+
+const DETAIL_TEXT_COLS: readonly DetailTextCol[] = [
+  "description",
+  "account_code",
+];
+
+const REV_COL_LABELS: Record<DetailSortCol, string> = {
+  date: "Tanggal",
+  description: "Uraian Transaksi Lunas",
+  account_code: "No. Akun",
+  amount: "Nominal Diakui",
+};
+
+const HPP_COL_LABELS: Record<DetailSortCol, string> = {
+  date: "Tanggal",
+  description: "Uraian Pengiriman Surat Jalan",
+  account_code: "No. Akun",
+  amount: "Beban HPP",
+};
+
 const CACHE_PREFIX = "bmp_reports_v1_";
 const EMPTY_CASH_FLOW: CashFlowData = {
   operating_in: 0,
@@ -3261,6 +4944,21 @@ export default function FinancialReportPage() {
   const [year, setYear] = useState(currentYearStr());
   const [startDate, setStartDate] = useState(firstDayOfMonth());
   const [endDate, setEndDate] = useState(todayStr());
+
+  // Pencarian cepat 0ms pada daftar akun Laba Rugi / Neraca
+  const [accountSearch, setAccountSearch] = useState("");
+
+  // Kontrol 0ms Search & Per-Column Filter/Sort untuk Modal Detail Pendapatan
+  const [revSearch, setRevSearch] = useState("");
+  const revControls = useTableColumnControls<DetailTextCol, DetailSortCol>(
+    DETAIL_TEXT_COLS
+  );
+
+  // Kontrol 0ms Search & Per-Column Filter/Sort untuk Modal Detail HPP
+  const [hppSearch, setHppSearch] = useState("");
+  const hppControls = useTableColumnControls<DetailTextCol, DetailSortCol>(
+    DETAIL_TEXT_COLS
+  );
 
   const initialCache = readSwrCache<ReportCacheEntry>(
     buildReportCacheKey({ type: reportType, period: "all" })
@@ -3370,6 +5068,7 @@ export default function FinancialReportPage() {
 
   // Muat ulang otomatis saat berpindah tab Laporan (Laba Rugi / Neraca / Arus Kas)
   useEffect(() => {
+    setAccountSearch("");
     fetchReport(buildQueryParams(period, reportType), false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportType]);
@@ -3391,10 +5090,11 @@ export default function FinancialReportPage() {
 
   const handleReset = () => {
     setPeriod("all");
+    setAccountSearch("");
     fetchReport({ type: reportType, period: "all" }, false);
   };
 
-  // Kelompokkan data dengan useMemo
+  // Kelompokkan data + hitung total murni (tidak terpengaruh filter pencarian akun)
   const {
     revenues,
     cogs,
@@ -3445,6 +5145,233 @@ export default function FinancialReportPage() {
       isBalanced: Math.round(tAst * 100) === Math.round(liabEq * 100),
     };
   }, [reportData, netProfit]);
+
+  // Penyaringan real-time 0ms pada daftar akun Laba Rugi & Neraca
+  const filterAccList = useCallback(
+    (list: AccountBalanceRow[]) => {
+      const q = accountSearch.trim().toLowerCase();
+      if (!q) return list;
+      return list.filter((a) => `${a.code} ${a.name}`.toLowerCase().includes(q));
+    },
+    [accountSearch]
+  );
+
+  const visibleRevenues = useMemo(
+    () => filterAccList(revenues),
+    [revenues, filterAccList]
+  );
+  const visibleCogs = useMemo(() => filterAccList(cogs), [cogs, filterAccList]);
+  const visibleExpenses = useMemo(
+    () => filterAccList(expenses),
+    [expenses, filterAccList]
+  );
+  const visibleAssets = useMemo(
+    () => filterAccList(assets),
+    [assets, filterAccList]
+  );
+  const visibleLiabilities = useMemo(
+    () => filterAccList(liabilities),
+    [liabilities, filterAccList]
+  );
+  const visibleEquities = useMemo(
+    () => filterAccList(equities),
+    [equities, filterAccList]
+  );
+
+  // --- MEMO MODAL DETAIL PENDAPATAN ---
+  const extractDetailText = useCallback(
+    (trx: DetailTrxRow, col: DetailTextCol): string => {
+      if (col === "account_code") return trx.account_code || "";
+      return trx.journal?.description || "";
+    },
+    []
+  );
+
+  const revAvailableLetters = useMemo(
+    () =>
+      collectFirstLetters(
+        detailPendapatan,
+        DETAIL_TEXT_COLS,
+        extractDetailText
+      ),
+    [detailPendapatan, extractDetailText]
+  );
+
+  const displayedDetailPendapatan = useMemo(() => {
+    const q = revSearch.trim().toLowerCase();
+
+    const filtered = detailPendapatan.filter((trx) => {
+      const desc = trx.journal?.description || "";
+      const ref = trx.journal?.reference_no || "";
+      const amount = Math.abs(trx.credit - trx.debit);
+
+      if (q !== "") {
+        const haystack = [
+          formatDate(trx.journal?.date),
+          desc,
+          ref,
+          trx.account_code,
+          String(amount),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      const descFilter = revControls.columnFilters.description;
+      if (descFilter.text.trim() || descFilter.firstLetter) {
+        if (
+          descFilter.text.trim() &&
+          !`${desc} ${ref}`
+            .toLowerCase()
+            .includes(descFilter.text.trim().toLowerCase())
+        ) {
+          return false;
+        }
+        if (
+          descFilter.firstLetter &&
+          !matchesTextColumnFilter(desc, {
+            text: "",
+            firstLetter: descFilter.firstLetter,
+          })
+        ) {
+          return false;
+        }
+      }
+
+      if (
+        !matchesTextColumnFilter(
+          trx.account_code,
+          revControls.columnFilters.account_code
+        )
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+
+    if (!revControls.sortConfig) return filtered;
+    const { key, direction } = revControls.sortConfig;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (key === "date") {
+        cmp = compareDateStrings(a.journal?.date, b.journal?.date);
+      } else if (key === "amount") {
+        cmp =
+          Math.abs(a.credit - a.debit) - Math.abs(b.credit - b.debit);
+      } else {
+        cmp = compareStringsId(
+          extractDetailText(a, key),
+          extractDetailText(b, key)
+        );
+      }
+      return direction === "asc" ? cmp : -cmp;
+    });
+  }, [
+    detailPendapatan,
+    revSearch,
+    revControls.columnFilters,
+    revControls.sortConfig,
+    extractDetailText,
+  ]);
+
+  const hasAnyRevFilter =
+    revSearch.trim() !== "" ||
+    revControls.hasActiveColumnFilters ||
+    revControls.sortConfig !== null;
+
+  // --- MEMO MODAL DETAIL HPP ---
+  const hppAvailableLetters = useMemo(
+    () => collectFirstLetters(detailHPP, DETAIL_TEXT_COLS, extractDetailText),
+    [detailHPP, extractDetailText]
+  );
+
+  const displayedDetailHPP = useMemo(() => {
+    const q = hppSearch.trim().toLowerCase();
+
+    const filtered = detailHPP.filter((trx) => {
+      const desc = trx.journal?.description || "";
+      const ref = trx.journal?.reference_no || "";
+      const amount = Math.abs(trx.debit - trx.credit);
+
+      if (q !== "") {
+        const haystack = [
+          formatDate(trx.journal?.date),
+          desc,
+          ref,
+          trx.account_code,
+          String(amount),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      const descFilter = hppControls.columnFilters.description;
+      if (descFilter.text.trim() || descFilter.firstLetter) {
+        if (
+          descFilter.text.trim() &&
+          !`${desc} ${ref}`
+            .toLowerCase()
+            .includes(descFilter.text.trim().toLowerCase())
+        ) {
+          return false;
+        }
+        if (
+          descFilter.firstLetter &&
+          !matchesTextColumnFilter(desc, {
+            text: "",
+            firstLetter: descFilter.firstLetter,
+          })
+        ) {
+          return false;
+        }
+      }
+
+      if (
+        !matchesTextColumnFilter(
+          trx.account_code,
+          hppControls.columnFilters.account_code
+        )
+      ) {
+        return false;
+      }
+
+      return true;
+    });
+
+    if (!hppControls.sortConfig) return filtered;
+    const { key, direction } = hppControls.sortConfig;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (key === "date") {
+        cmp = compareDateStrings(a.journal?.date, b.journal?.date);
+      } else if (key === "amount") {
+        cmp =
+          Math.abs(a.debit - a.credit) - Math.abs(b.debit - b.credit);
+      } else {
+        cmp = compareStringsId(
+          extractDetailText(a, key),
+          extractDetailText(b, key)
+        );
+      }
+      return direction === "asc" ? cmp : -cmp;
+    });
+  }, [
+    detailHPP,
+    hppSearch,
+    hppControls.columnFilters,
+    hppControls.sortConfig,
+    extractDetailText,
+  ]);
+
+  const hasAnyHppFilter =
+    hppSearch.trim() !== "" ||
+    hppControls.hasActiveColumnFilters ||
+    hppControls.sortConfig !== null;
 
   const netOperating = cashFlowData.operating_in - cashFlowData.operating_out;
   const netInvesting = cashFlowData.investing_in - cashFlowData.investing_out;
@@ -3589,9 +5516,9 @@ export default function FinancialReportPage() {
         </div>
       </div>
 
-      {/* FILTER PERIODE */}
+      {/* FILTER PERIODE + PENCARIAN AKUN 0ms */}
       <div
-        className={`bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden transition-colors ${
+        className={`bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden space-y-3 transition-colors ${
           isBalanceSheet ? "max-w-6xl" : "max-w-4xl"
         }`}
       >
@@ -3709,8 +5636,32 @@ export default function FinancialReportPage() {
             )}
           </div>
 
-          <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
-            <b>Periode Aktif:</b> {displayLabel}
+          <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              <b>Periode Aktif:</b> {displayLabel}
+            </span>
+
+            {(isProfitLoss || isBalanceSheet) && (
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={accountSearch}
+                  onChange={(e) => setAccountSearch(e.target.value)}
+                  placeholder="Cari kode / nama akun di laporan (real-time)..."
+                  className="w-full pl-8 pr-7 py-1.5 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {accountSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAccountSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </form>
       </div>
@@ -3742,19 +5693,25 @@ export default function FinancialReportPage() {
                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
                     Pendapatan
                   </h3>
-                  {revenues.map((a) => (
-                    <div
-                      key={a.code}
-                      className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    >
-                      <span className="text-slate-600 dark:text-slate-300">
-                        [{a.code}] {a.name}
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-white">
-                        {formatRp(a.balance)}
-                      </span>
-                    </div>
-                  ))}
+                  {visibleRevenues.length === 0 && accountSearch ? (
+                    <p className="text-xs text-slate-400 italic py-1.5">
+                      Tidak ada akun pendapatan yang cocok.
+                    </p>
+                  ) : (
+                    visibleRevenues.map((a) => (
+                      <div
+                        key={a.code}
+                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                      >
+                        <span className="text-slate-600 dark:text-slate-300">
+                          [{a.code}] {a.name}
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-white">
+                          {formatRp(a.balance)}
+                        </span>
+                      </div>
+                    ))
+                  )}
                   <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                     <div className="flex items-center gap-2">
                       <span>Total Pendapatan</span>
@@ -3777,19 +5734,25 @@ export default function FinancialReportPage() {
                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
                     Harga Pokok Penjualan (HPP)
                   </h3>
-                  {cogs.map((a) => (
-                    <div
-                      key={a.code}
-                      className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    >
-                      <span className="text-slate-600 dark:text-slate-300">
-                        [{a.code}] {a.name}
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-white">
-                        {formatRp(a.balance)}
-                      </span>
-                    </div>
-                  ))}
+                  {visibleCogs.length === 0 && accountSearch ? (
+                    <p className="text-xs text-slate-400 italic py-1.5">
+                      Tidak ada akun HPP yang cocok.
+                    </p>
+                  ) : (
+                    visibleCogs.map((a) => (
+                      <div
+                        key={a.code}
+                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                      >
+                        <span className="text-slate-600 dark:text-slate-300">
+                          [{a.code}] {a.name}
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-white">
+                          {formatRp(a.balance)}
+                        </span>
+                      </div>
+                    ))
+                  )}
                   <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                     <div className="flex items-center gap-2">
                       <span>Total HPP</span>
@@ -3817,19 +5780,25 @@ export default function FinancialReportPage() {
                   <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
                     Beban Operasional
                   </h3>
-                  {expenses.map((a) => (
-                    <div
-                      key={a.code}
-                      className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    >
-                      <span className="text-slate-600 dark:text-slate-300">
-                        [{a.code}] {a.name}
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-white">
-                        {formatRp(a.balance)}
-                      </span>
-                    </div>
-                  ))}
+                  {visibleExpenses.length === 0 && accountSearch ? (
+                    <p className="text-xs text-slate-400 italic py-1.5">
+                      Tidak ada akun beban yang cocok.
+                    </p>
+                  ) : (
+                    visibleExpenses.map((a) => (
+                      <div
+                        key={a.code}
+                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                      >
+                        <span className="text-slate-600 dark:text-slate-300">
+                          [{a.code}] {a.name}
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-white">
+                          {formatRp(a.balance)}
+                        </span>
+                      </div>
+                    ))
+                  )}
                   <div className="flex justify-between py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                     <span>Total Beban</span>
                     <span className="text-red-700 dark:text-red-400">
@@ -3861,19 +5830,25 @@ export default function FinancialReportPage() {
                   AKTIVA (Harta)
                 </h3>
                 <div className="flex-1 space-y-2 mb-6">
-                  {assets.map((a) => (
-                    <div
-                      key={a.code}
-                      className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    >
-                      <span className="text-slate-600 dark:text-slate-300">
-                        [{a.code}] {a.name}
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-white">
-                        {formatSignedRp(a.balance)}
-                      </span>
-                    </div>
-                  ))}
+                  {visibleAssets.length === 0 && accountSearch ? (
+                    <p className="text-xs text-slate-400 italic py-1.5">
+                      Tidak ada akun aktiva yang cocok.
+                    </p>
+                  ) : (
+                    visibleAssets.map((a) => (
+                      <div
+                        key={a.code}
+                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                      >
+                        <span className="text-slate-600 dark:text-slate-300">
+                          [{a.code}] {a.name}
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-white">
+                          {formatSignedRp(a.balance)}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
                 <div className="flex justify-between py-4 border-t-2 border-slate-800 dark:border-slate-500 font-black text-lg bg-slate-50 dark:bg-slate-700/50 px-3 rounded-b mt-auto">
                   <span>TOTAL AKTIVA</span>
@@ -3893,37 +5868,49 @@ export default function FinancialReportPage() {
                     <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 border-b dark:border-slate-700 pb-1">
                       Kewajiban (Utang)
                     </h4>
-                    {liabilities.map((a) => (
-                      <div
-                        key={a.code}
-                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                      >
-                        <span className="text-slate-600 dark:text-slate-300">
-                          [{a.code}] {a.name}
-                        </span>
-                        <span className="font-medium text-slate-800 dark:text-white">
-                          {formatSignedRp(a.balance)}
-                        </span>
-                      </div>
-                    ))}
+                    {visibleLiabilities.length === 0 && accountSearch ? (
+                      <p className="text-xs text-slate-400 italic py-1.5">
+                        Tidak ada akun kewajiban yang cocok.
+                      </p>
+                    ) : (
+                      visibleLiabilities.map((a) => (
+                        <div
+                          key={a.code}
+                          className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        >
+                          <span className="text-slate-600 dark:text-slate-300">
+                            [{a.code}] {a.name}
+                          </span>
+                          <span className="font-medium text-slate-800 dark:text-white">
+                            {formatSignedRp(a.balance)}
+                          </span>
+                        </div>
+                      ))
+                    )}
                   </div>
                   <div>
                     <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-2 border-b dark:border-slate-700 pb-1">
                       Modal Ekuitas
                     </h4>
-                    {equities.map((a) => (
-                      <div
-                        key={a.code}
-                        className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                      >
-                        <span className="text-slate-600 dark:text-slate-300">
-                          [{a.code}] {a.name}
-                        </span>
-                        <span className="font-medium text-slate-800 dark:text-white">
-                          {formatSignedRp(a.balance)}
-                        </span>
-                      </div>
-                    ))}
+                    {visibleEquities.length === 0 && accountSearch ? (
+                      <p className="text-xs text-slate-400 italic py-1.5">
+                        Tidak ada akun modal yang cocok.
+                      </p>
+                    ) : (
+                      visibleEquities.map((a) => (
+                        <div
+                          key={a.code}
+                          className="flex justify-between py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                        >
+                          <span className="text-slate-600 dark:text-slate-300">
+                            [{a.code}] {a.name}
+                          </span>
+                          <span className="font-medium text-slate-800 dark:text-white">
+                            {formatSignedRp(a.balance)}
+                          </span>
+                        </div>
+                      ))
+                    )}
                     <div className="flex justify-between py-1.5 text-sm mt-2 font-bold text-blue-700 dark:text-blue-400">
                       <span>Laba Berjalan (Tahun Ini)</span>
                       <span>{formatSignedRp(netProfit)}</span>
@@ -4013,7 +6000,9 @@ export default function FinancialReportPage() {
                     </span>
                   </div>
                   <div className="flex justify-between py-3 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded border border-slate-200 dark:border-slate-600">
-                    <span>Kas Bersih yang Digunakan untuk Aktivitas Investasi</span>
+                    <span>
+                      Kas Bersih yang Digunakan untuk Aktivitas Investasi
+                    </span>
                     <span
                       className={
                         netInvesting >= 0
@@ -4048,7 +6037,9 @@ export default function FinancialReportPage() {
                     </span>
                   </div>
                   <div className="flex justify-between py-3 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded border border-slate-200 dark:border-slate-600">
-                    <span>Kas Bersih yang Diperoleh dari Aktivitas Pendanaan</span>
+                    <span>
+                      Kas Bersih yang Diperoleh dari Aktivitas Pendanaan
+                    </span>
                     <span
                       className={
                         netFinancing >= 0
@@ -4078,51 +6069,193 @@ export default function FinancialReportPage() {
         </>
       )}
 
-      {/* MODAL DETAIL PENDAPATAN */}
+      {/* MODAL DETAIL PENDAPATAN (REAL-TIME 0ms SEARCH & FILTER/SORTIR PER KOLOM) */}
       {showRevenueModal && (
         <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
-          onClick={() => setShowRevenueModal(false)}
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-40 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => {
+            revControls.setOpenFilterCol(null);
+            setShowRevenueModal(false);
+          }}
         >
           <div
             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-between items-center p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-              <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
-                <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />{" "}
-                Rincian Transaksi Pendapatan
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowRevenueModal(false)}
-                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
+            <div className="p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-3">
+              <div className="flex justify-between items-center">
+                <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+                  <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />{" "}
+                  Rincian Transaksi Pendapatan
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    revControls.setOpenFilterCol(null);
+                    setShowRevenueModal(false);
+                  }}
+                  className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-2">
+                <div className="relative flex-1 w-full">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={revSearch}
+                    onChange={(e) => setRevSearch(e.target.value)}
+                    placeholder="Cari uraian transaksi, no. ref, no. akun, atau nominal (real-time)..."
+                    className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {revSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setRevSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {hasAnyRevFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevSearch("");
+                      revControls.resetAllColumnControls();
+                    }}
+                    className="px-3 py-2 bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Menampilkan{" "}
+                  <b className="text-slate-800 dark:text-white">
+                    {displayedDetailPendapatan.length}
+                  </b>{" "}
+                  dari{" "}
+                  <b className="text-slate-800 dark:text-white">
+                    {detailPendapatan.length}
+                  </b>{" "}
+                  transaksi
+                </span>
+
+                {hasAnyRevFilter && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {DETAIL_TEXT_COLS.map((col) => {
+                      const f = revControls.columnFilters[col];
+                      if (!f.text.trim() && !f.firstLetter) return null;
+                      return (
+                        <span
+                          key={col}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+                        >
+                          {REV_COL_LABELS[col]}:
+                          {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                          {f.firstLetter && f.text.trim() && " +"}
+                          {f.text.trim() && ` "${f.text.trim()}"`}
+                          <button
+                            type="button"
+                            onClick={() => revControls.resetColumnFilter(col)}
+                            className="hover:text-red-500"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                    {revControls.sortConfig && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+                        Urut: {REV_COL_LABELS[revControls.sortConfig.key]} (
+                        {revControls.sortConfig.direction === "asc"
+                          ? "Asc"
+                          : "Desc"}
+                        )
+                        <button
+                          type="button"
+                          onClick={() => revControls.setSortConfig(null)}
+                          className="hover:text-red-500"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
+
             <div className="overflow-y-auto flex-1">
               <table className="w-full text-left text-sm border-collapse">
                 <thead className="bg-slate-100 dark:bg-slate-700 sticky top-0">
                   <tr>
-                    <th className="p-3 text-center w-32">Tanggal</th>
-                    <th className="p-3">Uraian Transaksi Lunas</th>
-                    <th className="p-3 text-center w-28">No. Akun</th>
-                    <th className="p-3 text-right w-36">Nominal Diakui</th>
+                    <th className="p-3 w-36">
+                      <NumericColumnHeader
+                        label="Tanggal"
+                        colKey="date"
+                        sortConfig={revControls.sortConfig}
+                        onToggleSort={revControls.toggleSort}
+                        align="center"
+                      />
+                    </th>
+                    <th className="p-3">
+                      <TextColumnHeader
+                        label="Uraian Transaksi Lunas"
+                        colKey="description"
+                        sortConfig={revControls.sortConfig}
+                        filter={revControls.columnFilters.description}
+                        isOpen={revControls.openFilterCol?.key === "description"}
+                        onToggleSort={revControls.toggleSort}
+                        onOpenPopover={revControls.openPopover}
+                      />
+                    </th>
+                    <th className="p-3 w-32">
+                      <TextColumnHeader
+                        label="No. Akun"
+                        colKey="account_code"
+                        sortConfig={revControls.sortConfig}
+                        filter={revControls.columnFilters.account_code}
+                        isOpen={
+                          revControls.openFilterCol?.key === "account_code"
+                        }
+                        onToggleSort={revControls.toggleSort}
+                        onOpenPopover={revControls.openPopover}
+                        align="center"
+                      />
+                    </th>
+                    <th className="p-3 w-40">
+                      <NumericColumnHeader
+                        label="Nominal Diakui"
+                        colKey="amount"
+                        sortConfig={revControls.sortConfig}
+                        onToggleSort={revControls.toggleSort}
+                        align="right"
+                      />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {detailPendapatan.length === 0 ? (
+                  {displayedDetailPendapatan.length === 0 ? (
                     <tr>
                       <td
                         colSpan={4}
                         className="p-8 text-center text-slate-500 dark:text-slate-400"
                       >
-                        Belum ada rincian transaksi pendapatan yang tercatat.
+                        {hasAnyRevFilter
+                          ? "Tidak ada transaksi pendapatan yang cocok dengan pencarian atau filter."
+                          : "Belum ada rincian transaksi pendapatan yang tercatat."}
                       </td>
                     </tr>
                   ) : (
-                    detailPendapatan.map((trx) => (
+                    displayedDetailPendapatan.map((trx) => (
                       <tr
                         key={trx.id}
                         className="border-b dark:border-slate-700 hover:bg-blue-50/40 dark:hover:bg-blue-900/20"
@@ -4159,51 +6292,193 @@ export default function FinancialReportPage() {
         </div>
       )}
 
-      {/* MODAL DETAIL HPP */}
+      {/* MODAL DETAIL HPP (REAL-TIME 0ms SEARCH & FILTER/SORTIR PER KOLOM) */}
       {showHppModal && (
         <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
-          onClick={() => setShowHppModal(false)}
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-40 p-4 backdrop-blur-sm print:hidden"
+          onClick={() => {
+            hppControls.setOpenFilterCol(null);
+            setShowHppModal(false);
+          }}
         >
           <div
             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-between items-center p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-              <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
-                <Package className="w-5 h-5 text-orange-600 dark:text-orange-400" />{" "}
-                Rincian Pemotongan HPP (Barang Keluar)
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowHppModal(false)}
-                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
+            <div className="p-5 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-3">
+              <div className="flex justify-between items-center">
+                <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 dark:text-white">
+                  <Package className="w-5 h-5 text-orange-600 dark:text-orange-400" />{" "}
+                  Rincian Pemotongan HPP (Barang Keluar)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hppControls.setOpenFilterCol(null);
+                    setShowHppModal(false);
+                  }}
+                  className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-2">
+                <div className="relative flex-1 w-full">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={hppSearch}
+                    onChange={(e) => setHppSearch(e.target.value)}
+                    placeholder="Cari uraian surat jalan, no. ref, no. akun, atau beban HPP (real-time)..."
+                    className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-orange-500"
+                  />
+                  {hppSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setHppSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {hasAnyHppFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHppSearch("");
+                      hppControls.resetAllColumnControls();
+                    }}
+                    className="px-3 py-2 bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Menampilkan{" "}
+                  <b className="text-slate-800 dark:text-white">
+                    {displayedDetailHPP.length}
+                  </b>{" "}
+                  dari{" "}
+                  <b className="text-slate-800 dark:text-white">
+                    {detailHPP.length}
+                  </b>{" "}
+                  transaksi
+                </span>
+
+                {hasAnyHppFilter && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {DETAIL_TEXT_COLS.map((col) => {
+                      const f = hppControls.columnFilters[col];
+                      if (!f.text.trim() && !f.firstLetter) return null;
+                      return (
+                        <span
+                          key={col}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 font-semibold"
+                        >
+                          {HPP_COL_LABELS[col]}:
+                          {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                          {f.firstLetter && f.text.trim() && " +"}
+                          {f.text.trim() && ` "${f.text.trim()}"`}
+                          <button
+                            type="button"
+                            onClick={() => hppControls.resetColumnFilter(col)}
+                            className="hover:text-red-500"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                    {hppControls.sortConfig && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+                        Urut: {HPP_COL_LABELS[hppControls.sortConfig.key]} (
+                        {hppControls.sortConfig.direction === "asc"
+                          ? "Asc"
+                          : "Desc"}
+                        )
+                        <button
+                          type="button"
+                          onClick={() => hppControls.setSortConfig(null)}
+                          className="hover:text-red-500"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
+
             <div className="overflow-y-auto flex-1">
               <table className="w-full text-left text-sm border-collapse">
                 <thead className="bg-slate-100 dark:bg-slate-700 sticky top-0">
                   <tr>
-                    <th className="p-3 text-center w-32">Tanggal</th>
-                    <th className="p-3">Uraian Pengiriman Surat Jalan</th>
-                    <th className="p-3 text-center w-28">No. Akun</th>
-                    <th className="p-3 text-right w-36">Beban HPP</th>
+                    <th className="p-3 w-36">
+                      <NumericColumnHeader
+                        label="Tanggal"
+                        colKey="date"
+                        sortConfig={hppControls.sortConfig}
+                        onToggleSort={hppControls.toggleSort}
+                        align="center"
+                      />
+                    </th>
+                    <th className="p-3">
+                      <TextColumnHeader
+                        label="Uraian Pengiriman Surat Jalan"
+                        colKey="description"
+                        sortConfig={hppControls.sortConfig}
+                        filter={hppControls.columnFilters.description}
+                        isOpen={hppControls.openFilterCol?.key === "description"}
+                        onToggleSort={hppControls.toggleSort}
+                        onOpenPopover={hppControls.openPopover}
+                      />
+                    </th>
+                    <th className="p-3 w-32">
+                      <TextColumnHeader
+                        label="No. Akun"
+                        colKey="account_code"
+                        sortConfig={hppControls.sortConfig}
+                        filter={hppControls.columnFilters.account_code}
+                        isOpen={
+                          hppControls.openFilterCol?.key === "account_code"
+                        }
+                        onToggleSort={hppControls.toggleSort}
+                        onOpenPopover={hppControls.openPopover}
+                        align="center"
+                      />
+                    </th>
+                    <th className="p-3 w-40">
+                      <NumericColumnHeader
+                        label="Beban HPP"
+                        colKey="amount"
+                        sortConfig={hppControls.sortConfig}
+                        onToggleSort={hppControls.toggleSort}
+                        align="right"
+                      />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {detailHPP.length === 0 ? (
+                  {displayedDetailHPP.length === 0 ? (
                     <tr>
                       <td
                         colSpan={4}
                         className="p-8 text-center text-slate-500 dark:text-slate-400"
                       >
-                        Belum ada rincian pemotongan HPP yang tercatat.
+                        {hasAnyHppFilter
+                          ? "Tidak ada rincian HPP yang cocok dengan pencarian atau filter."
+                          : "Belum ada rincian pemotongan HPP yang tercatat."}
                       </td>
                     </tr>
                   ) : (
-                    detailHPP.map((trx) => (
+                    displayedDetailHPP.map((trx) => (
                       <tr
                         key={trx.id}
                         className="border-b dark:border-slate-700 hover:bg-orange-50/40 dark:hover:bg-orange-900/20"
@@ -4239,6 +6514,32 @@ export default function FinancialReportPage() {
           </div>
         </div>
       )}
+
+      {/* POPOVER FILTER KOLOM MODAL PENDAPATAN */}
+      <ColumnFilterPopover
+        openFilterCol={revControls.openFilterCol}
+        columnLabels={REV_COL_LABELS}
+        columnFilters={revControls.columnFilters}
+        availableLetters={revAvailableLetters}
+        sortConfig={revControls.sortConfig}
+        onClose={() => revControls.setOpenFilterCol(null)}
+        onExplicitSort={revControls.setExplicitSort}
+        onUpdateFilter={revControls.updateColumnFilter}
+        onResetColumn={revControls.resetColumnFilter}
+      />
+
+      {/* POPOVER FILTER KOLOM MODAL HPP */}
+      <ColumnFilterPopover
+        openFilterCol={hppControls.openFilterCol}
+        columnLabels={HPP_COL_LABELS}
+        columnFilters={hppControls.columnFilters}
+        availableLetters={hppAvailableLetters}
+        sortConfig={hppControls.sortConfig}
+        onClose={() => hppControls.setOpenFilterCol(null)}
+        onExplicitSort={hppControls.setExplicitSort}
+        onUpdateFilter={hppControls.updateColumnFilter}
+        onResetColumn={hppControls.resetColumnFilter}
+      />
 
       {/* PRINT PREVIEW A4 PORTRAIT */}
       {printData && (
