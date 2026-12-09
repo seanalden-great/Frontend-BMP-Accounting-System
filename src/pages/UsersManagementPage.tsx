@@ -789,8 +789,369 @@
 //   );
 // }
 
+// // src/pages/UsersManagementPage.tsx
+// import { useEffect, useState, useCallback, type FormEvent } from "react";
+// import { Link } from "react-router-dom";
+// import {
+//   ArrowLeft,
+//   Users,
+//   Shield,
+//   Edit,
+//   Trash2,
+//   CheckCircle,
+//   AlertCircle,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useAuth } from "../../contexts/AuthContext";
+
+// type UserItem = {
+//   id: number;
+//   name?: string | null;
+//   full_name?: string | null;
+//   username?: string | null;
+//   email: string;
+//   role: string;
+// };
+
+// export default function UsersManagementPage() {
+//   const { user: currentUser } = useAuth();
+
+//   const [users, setUsers] = useState<UserItem[]>([]);
+//   const [roles, setRoles] = useState<string[]>([]);
+//   const [loading, setLoading] = useState(true);
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Ubah Role
+//   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
+//   const [selectedRole, setSelectedRole] = useState("");
+
+//   const fetchUsers = useCallback(async () => {
+//     setLoading(true);
+//     try {
+//       const res = await api.get("/settings/users");
+//       const d = res.data?.data;
+//       setUsers(d?.users ?? []);
+//       setRoles(d?.roles ?? []);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat daftar pengguna."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchUsers();
+//   }, [fetchUsers]);
+
+//   const getDisplayName = (u: UserItem) =>
+//     u.full_name || u.name || u.username || `User #${u.id}`;
+
+//   const openRoleModal = (u: UserItem) => {
+//     setEditingUser(u);
+//     setSelectedRole(u.role || roles[0] || "Admin");
+//   };
+
+//   const handleUpdateRole = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!editingUser) return;
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.put(`/settings/users/${editingUser.id}`, {
+//         role: selectedRole,
+//       });
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Jabatan pengguna berhasil diperbarui.",
+//       });
+//       setEditingUser(null);
+//       await fetchUsers();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memperbarui jabatan pengguna."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDeleteUser = async (u: UserItem) => {
+//     const label = getDisplayName(u);
+//     if (
+//       !window.confirm(
+//         `PERINGATAN: Yakin ingin menghapus permanen akun "${label}"?`
+//       )
+//     )
+//       return;
+
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(`/settings/users/${u.id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Akun pengguna berhasil dihapus.",
+//       });
+//       await fetchUsers();
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus akun pengguna."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 max-w-5xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200">
+//       {/* HEADER */}
+//       <div className="flex items-center gap-4">
+//         <Link
+//           to="/settings"
+//           className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+//         >
+//           <ArrowLeft className="w-6 h-6" />
+//         </Link>
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Users className="text-blue-600 dark:text-blue-400 w-7 h-7" /> Daftar
+//             Pengguna
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola akun staf yang terdaftar dan tentukan otoritas jabatannya.
+//           </p>
+//         </div>
+//       </div>
+
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm ${
+//             feedback.type === "success"
+//               ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/30"
+//               : "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/30"
+//           }`}
+//         >
+//           <div className="flex items-center gap-2">
+//             {feedback.type === "success" ? (
+//               <CheckCircle className="w-5 h-5 shrink-0" />
+//             ) : (
+//               <AlertCircle className="w-5 h-5 shrink-0" />
+//             )}
+//             <span>{feedback.msg}</span>
+//           </div>
+//           <button type="button" onClick={() => setFeedback(null)}>
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* TABEL PENGGUNA */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[680px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 font-semibold">Nama Pengguna</th>
+//                 <th className="p-4 font-semibold">Alamat Email (Login)</th>
+//                 <th className="p-4 font-semibold text-center">
+//                   Jabatan / Role Aktif
+//                 </th>
+//                 <th className="p-4 font-semibold text-center w-28">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="flex items-center gap-3">
+//                         <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700" />
+//                         <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+//                       </div>
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-48" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : users.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={4}
+//                     className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Belum ada pengguna terdaftar.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 users.map((u) => {
+//                   const displayName = getDisplayName(u);
+//                   const isSelf = currentUser?.id === u.id;
+//                   const isExecutive =
+//                     u.role === "Admin" || u.role === "Direktur";
+
+//                   return (
+//                     <tr
+//                       key={u.id}
+//                       className="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                     >
+//                       <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                         <div className="flex items-center gap-3">
+//                           <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 flex items-center justify-center font-bold text-xs shrink-0 uppercase">
+//                             {displayName.slice(0, 2)}
+//                           </div>
+//                           <span>{displayName}</span>
+//                           {isSelf && (
+//                             <span className="px-2 py-0.5 bg-slate-800 dark:bg-slate-600 text-white text-[10px] rounded-full font-bold">
+//                               ANDA
+//                             </span>
+//                           )}
+//                         </div>
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
+//                         {u.email}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <span
+//                           className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold ${
+//                             isExecutive
+//                               ? "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400"
+//                               : "bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300"
+//                           }`}
+//                         >
+//                           <Shield className="w-3 h-3" /> {u.role || "Staff"}
+//                         </span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-2">
+//                           <button
+//                             type="button"
+//                             onClick={() => openRoleModal(u)}
+//                             className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                             title="Ubah Jabatan (Role)"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+
+//                           {!isSelf ? (
+//                             <button
+//                               type="button"
+//                               onClick={() => handleDeleteUser(u)}
+//                               className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                               title="Hapus Akun"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           ) : (
+//                             <button
+//                               type="button"
+//                               disabled
+//                               className="text-slate-300 dark:text-slate-600 p-2 cursor-not-allowed"
+//                               title="Anda tidak dapat menghapus diri sendiri"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           )}
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   );
+//                 })
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL UBAH JABATAN (ROLE) */}
+//       {editingUser && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setEditingUser(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col border-t-4 border-blue-600"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 Ubah Jabatan (Role)
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setEditingUser(null)}
+//                 className="text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleUpdateRole} className="p-5 space-y-4">
+//               <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
+//                 Pilih jabatan baru untuk{" "}
+//                 <b className="text-slate-800 dark:text-white">
+//                   {getDisplayName(editingUser)}
+//                 </b>
+//                 :
+//               </p>
+
+//               <select
+//                 required
+//                 value={selectedRole}
+//                 onChange={(e) => setSelectedRole(e.target.value)}
+//                 className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+//               >
+//                 {roles.map((r) => (
+//                   <option key={r} value={r}>
+//                     {r}
+//                   </option>
+//                 ))}
+//               </select>
+
+//               <div className="pt-2 flex justify-end gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => setEditingUser(null)}
+//                   className="px-4 py-2 text-slate-600 dark:text-slate-300 font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg font-bold shadow-sm"
+//                 >
+//                   {submitting ? "Menyimpan..." : "Terapkan Jabatan"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/UsersManagementPage.tsx
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -804,22 +1165,44 @@ import {
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useAuth } from "../../contexts/AuthContext";
+import {
+  readSwrCache,
+  writeSwrCache,
+  clearSwrCacheByPrefix,
+} from "../lib/swrCache";
 
 type UserItem = {
   id: number;
   name?: string | null;
   full_name?: string | null;
   username?: string | null;
-  email: string;
+  email?: string | null;
   role: string;
 };
+
+type UsersManagementCache = {
+  users: UserItem[];
+  roles: string[];
+};
+
+const CACHE_KEY = "bmp_settings_users_v1";
 
 export default function UsersManagementPage() {
   const { user: currentUser } = useAuth();
 
-  const [users, setUsers] = useState<UserItem[]>([]);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCacheRef = useRef<UsersManagementCache | null>(
+    readSwrCache<UsersManagementCache>(CACHE_KEY)
+  );
+
+  const [users, setUsers] = useState<UserItem[]>(
+    () => initialCacheRef.current?.users ?? []
+  );
+  const [roles, setRoles] = useState<string[]>(
+    () => initialCacheRef.current?.roles ?? []
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCacheRef.current === null
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -830,13 +1213,19 @@ export default function UsersManagementPage() {
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
   const [selectedRole, setSelectedRole] = useState("");
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
+  const fetchUsers = useCallback(async (forceRefresh = false) => {
     try {
-      const res = await api.get("/settings/users");
+      const res = await api.get("/settings/users", {
+        params: forceRefresh ? { refresh: 1 } : undefined,
+      });
       const d = res.data?.data;
-      setUsers(d?.users ?? []);
-      setRoles(d?.roles ?? []);
+      const fresh: UsersManagementCache = {
+        users: d?.users ?? [],
+        roles: d?.roles ?? [],
+      };
+      setUsers(fresh.users);
+      setRoles(fresh.roles);
+      writeSwrCache(CACHE_KEY, fresh);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -848,7 +1237,11 @@ export default function UsersManagementPage() {
   }, []);
 
   useEffect(() => {
-    fetchUsers();
+    fetchUsers(false);
+
+    const handleUpdated = () => fetchUsers(true);
+    window.addEventListener("settings-updated", handleUpdated);
+    return () => window.removeEventListener("settings-updated", handleUpdated);
   }, [fetchUsers]);
 
   const getDisplayName = (u: UserItem) =>
@@ -859,23 +1252,41 @@ export default function UsersManagementPage() {
     setSelectedRole(u.role || roles[0] || "Admin");
   };
 
+  // Optimistic Update Role + otomatis rollback jika ditolak server (Anti-Lockout)
   const handleUpdateRole = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
 
+    const target = editingUser;
+    const prevUsers = users;
+    const nextUsers = users.map((u) =>
+      u.id === target.id ? { ...u, role: selectedRole } : u
+    );
+
     setSubmitting(true);
     setFeedback(null);
+    setUsers(nextUsers);
+    writeSwrCache<UsersManagementCache>(CACHE_KEY, { users: nextUsers, roles });
+
     try {
-      const res = await api.put(`/settings/users/${editingUser.id}`, {
+      const res = await api.put(`/settings/users/${target.id}`, {
         role: selectedRole,
       });
+
       setFeedback({
         type: "success",
         msg: res.data?.message || "Jabatan pengguna berhasil diperbarui.",
       });
       setEditingUser(null);
-      await fetchUsers();
+      clearSwrCacheByPrefix("bmp_settings_general_");
+      window.dispatchEvent(new CustomEvent("settings-updated"));
     } catch (err) {
+      // Rollback state & cache jika gagal
+      setUsers(prevUsers);
+      writeSwrCache<UsersManagementCache>(CACHE_KEY, {
+        users: prevUsers,
+        roles,
+      });
       setFeedback({
         type: "error",
         msg: extractApiError(err, "Gagal memperbarui jabatan pengguna."),
@@ -885,6 +1296,7 @@ export default function UsersManagementPage() {
     }
   };
 
+  // Optimistic Delete User + rollback otomatis jika gagal
   const handleDeleteUser = async (u: UserItem) => {
     const label = getDisplayName(u);
     if (
@@ -894,15 +1306,27 @@ export default function UsersManagementPage() {
     )
       return;
 
+    const prevUsers = users;
+    const nextUsers = users.filter((item) => item.id !== u.id);
+
     setFeedback(null);
+    setUsers(nextUsers);
+    writeSwrCache<UsersManagementCache>(CACHE_KEY, { users: nextUsers, roles });
+
     try {
       const res = await api.delete(`/settings/users/${u.id}`);
       setFeedback({
         type: "success",
         msg: res.data?.message || "Akun pengguna berhasil dihapus.",
       });
-      await fetchUsers();
+      clearSwrCacheByPrefix("bmp_settings_general_");
+      window.dispatchEvent(new CustomEvent("settings-updated"));
     } catch (err) {
+      setUsers(prevUsers);
+      writeSwrCache<UsersManagementCache>(CACHE_KEY, {
+        users: prevUsers,
+        roles,
+      });
       setFeedback({
         type: "error",
         msg: extractApiError(err, "Gagal menghapus akun pengguna."),
@@ -911,7 +1335,7 @@ export default function UsersManagementPage() {
   };
 
   return (
-    <div className="space-y-6 pb-10 max-w-5xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200">
+    <div className="space-y-6 pb-10 max-w-5xl mx-auto md:mx-0 text-slate-800 dark:text-slate-200 transition-colors">
       {/* HEADER */}
       <div className="flex items-center gap-4">
         <Link
@@ -934,7 +1358,7 @@ export default function UsersManagementPage() {
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm ${
+          className={`p-4 rounded-lg font-bold border flex items-center justify-between gap-2 text-sm transition-colors ${
             feedback.type === "success"
               ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/30"
               : "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/30"
@@ -948,14 +1372,18 @@ export default function UsersManagementPage() {
             )}
             <span>{feedback.msg}</span>
           </div>
-          <button type="button" onClick={() => setFeedback(null)}>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 hover:opacity-70"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* TABEL PENGGUNA */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[680px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
@@ -1027,7 +1455,7 @@ export default function UsersManagementPage() {
                         </div>
                       </td>
                       <td className="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
-                        {u.email}
+                        {u.email || "-"}
                       </td>
                       <td className="p-4 text-center">
                         <span
@@ -1088,7 +1516,7 @@ export default function UsersManagementPage() {
           onClick={() => setEditingUser(null)}
         >
           <div
-            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col border-t-4 border-blue-600"
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
@@ -1098,7 +1526,7 @@ export default function UsersManagementPage() {
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="text-slate-400 hover:text-red-500"
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1130,14 +1558,14 @@ export default function UsersManagementPage() {
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="px-4 py-2 text-slate-600 dark:text-slate-300 font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg"
+                  className="px-4 py-2 text-slate-600 dark:text-slate-300 font-bold bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg font-bold shadow-sm"
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg font-bold shadow-sm transition-colors"
                 >
                   {submitting ? "Menyimpan..." : "Terapkan Jabatan"}
                 </button>
