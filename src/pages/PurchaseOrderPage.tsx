@@ -2889,8 +2889,907 @@
 //   );
 // }
 
+// // src/pages/PurchaseOrderPage.tsx
+// import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+// import {
+//   ShoppingCart,
+//   Plus,
+//   Eye,
+//   ArrowRightCircle,
+//   CheckCircle,
+//   XCircle,
+//   Trash2,
+//   X,
+//   Check,
+//   Clock,
+//   FileText,
+//   CornerUpRight,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+
+// type ProductOption = {
+//   sku: string;
+//   name: string;
+//   unit?: string;
+//   buy_price: number;
+//   total_stock?: number;
+// };
+
+// type SupplierOption = { id: number; name: string };
+
+// type PurchaseItemRow = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   discount: number;
+//   tax_rate: number;
+//   sub_total?: number;
+//   product?: { name: string; unit?: string };
+// };
+
+// type PurchaseDoc = {
+//   id: number;
+//   date: string;
+//   due_date?: string | null;
+//   reference_no?: string | null;
+//   total: number;
+//   status: string;
+//   contact?: { name: string };
+//   items: PurchaseItemRow[];
+// };
+
+// type PurchaseOrderCache = {
+//   purchases: PurchaseDoc[];
+//   suppliers: SupplierOption[];
+//   products: ProductOption[];
+//   nextDocNumber: string;
+// };
+
+// const CACHE_KEY = "bmp_purchase_orders_v1";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function PurchaseOrderPage() {
+//   const initialCacheRef = useRef<PurchaseOrderCache | null>(
+//     readSwrCache<PurchaseOrderCache>(CACHE_KEY)
+//   );
+
+//   const [purchases, setPurchases] = useState<PurchaseDoc[]>(
+//     () => initialCacheRef.current?.purchases ?? []
+//   );
+//   const [suppliers, setSuppliers] = useState<SupplierOption[]>(
+//     () => initialCacheRef.current?.suppliers ?? []
+//   );
+//   const [products, setProducts] = useState<ProductOption[]>(
+//     () => initialCacheRef.current?.products ?? []
+//   );
+//   const [nextDocNumber, setNextDocNumber] = useState(
+//     () => initialCacheRef.current?.nextDocNumber ?? ""
+//   );
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   const [showCreateModal, setShowCreateModal] = useState(false);
+//   const [detailPo, setDetailPo] = useState<PurchaseDoc | null>(null);
+
+//   // Form State
+//   const [contactId, setContactId] = useState("");
+//   const [poDate, setPoDate] = useState(todayStr());
+//   const [dueDays, setDueDays] = useState(0);
+//   const [dueDate, setDueDate] = useState(todayStr());
+//   const [items, setItems] = useState<PurchaseItemRow[]>([
+//     { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//   ]);
+
+//   const fetchData = useCallback(async (forceRefresh = false) => {
+//     try {
+//       const res = await api.get("/purchases", {
+//         params: forceRefresh ? { refresh: 1 } : undefined,
+//       });
+//       const d = res.data?.data;
+//       const fresh: PurchaseOrderCache = {
+//         purchases: d?.purchases ?? [],
+//         suppliers: d?.suppliers ?? [],
+//         products: d?.products ?? [],
+//         nextDocNumber: d?.nextDocNumber ?? "",
+//       };
+//       setPurchases(fresh.purchases);
+//       setSuppliers(fresh.suppliers);
+//       setProducts(fresh.products);
+//       setNextDocNumber(fresh.nextDocNumber);
+//       writeSwrCache(CACHE_KEY, fresh);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat data pembelian."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData(false);
+//     const handleUpdated = () => fetchData(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchData]);
+
+//   // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
+//   const handleDateChange = (newDate: string) => {
+//     setPoDate(newDate);
+//     if (newDate) {
+//       const d = new Date(newDate);
+//       d.setDate(d.getDate() + dueDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDaysChange = (days: number) => {
+//     const safeDays = Math.max(0, Number.isNaN(days) ? 0 : days);
+//     setDueDays(safeDays);
+//     if (poDate) {
+//       const d = new Date(poDate);
+//       d.setDate(d.getDate() + safeDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDateChange = (newDue: string) => {
+//     setDueDate(newDue);
+//     if (poDate && newDue) {
+//       const diff = Math.round(
+//         (new Date(newDue).getTime() - new Date(poDate).getTime()) /
+//           (1000 * 60 * 60 * 24)
+//       );
+//       setDueDays(diff >= 0 ? diff : 0);
+//     }
+//   };
+
+//   const addRow = () =>
+//     setItems((prev) => [
+//       ...prev,
+//       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//     ]);
+
+//   const removeRow = (idx: number) =>
+//     setItems((prev) => prev.filter((_, i) => i !== idx));
+
+//   const updateRow = (
+//     idx: number,
+//     field: keyof PurchaseItemRow,
+//     value: string | number
+//   ) => {
+//     setItems((prev) =>
+//       prev.map((row, i) => {
+//         if (i !== idx) return row;
+//         if (field === "product_sku") {
+//           const found = products.find((p) => p.sku === value);
+//           return {
+//             ...row,
+//             product_sku: String(value),
+//             price: found ? Number(found.buy_price) : 0,
+//           };
+//         }
+//         return { ...row, [field]: Number(value) || 0 };
+//       })
+//     );
+//   };
+
+//   const calcRowSubtotal = (row: PurchaseItemRow) => {
+//     const bruto = row.quantity * row.price;
+//     const disc = Math.min(bruto, row.discount);
+//     const dpp = bruto - disc;
+//     return dpp + dpp * (row.tax_rate / 100);
+//   };
+
+//   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
+
+//   const handleSubmit = async (e: FormEvent, action: "po" | "quotation") => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post("/purchases", {
+//         contact_id: Number(contactId),
+//         date: poDate,
+//         due_date: dueDate,
+//         action,
+//         items,
+//       });
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Dokumen pembelian berhasil dibuat!",
+//       });
+//       setShowCreateModal(false);
+//       setContactId("");
+//       setItems([
+//         { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//       ]);
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan dokumen pembelian."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleQuickAction = async (endpoint: string, confirmText: string) => {
+//     if (!window.confirm(confirmText)) return;
+//     try {
+//       const res = await api.post(endpoint);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Aksi berhasil.",
+//       });
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memproses aksi."),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <ShoppingCart className="text-orange-500 dark:text-orange-400 w-7 h-7" />{" "}
+//             Pesanan Pembelian (PO)
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             Buat dokumen pemesanan barang ke Pemasok / Supplier
+//           </p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => setShowCreateModal(true)}
+//           className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
+//         >
+//           <Plus className="w-4 h-4" /> Buat PO Baru
+//         </button>
+//       </div>
+
+//       {/* TABEL PO */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[950px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4 font-semibold">Tanggal</th>
+//                 <th className="p-4 font-semibold">No. Referensi</th>
+//                 <th className="p-4 font-semibold">Supplier</th>
+//                 <th className="p-4 font-semibold">Produk</th>
+//                 <th className="p-4 font-semibold">Jatuh Tempo</th>
+//                 <th className="p-4 font-semibold text-right">
+//                   Total Transaksi
+//                 </th>
+//                 <th className="p-4 font-semibold text-center">Status</th>
+//                 <th className="p-4 font-semibold text-center">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-40 mb-1" />
+//                       <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-20 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : purchases.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={8}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     Belum ada pesanan pembelian.
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 purchases.map((po) => (
+//                   <tr
+//                     key={po.id}
+//                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-slate-700 dark:text-slate-300">
+//                       {formatDate(po.date)}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {po.reference_no || "-"}
+//                     </td>
+//                     <td className="p-4 text-sm font-medium text-blue-700 dark:text-blue-400">
+//                       {po.contact?.name || "-"}
+//                     </td>
+//                     <td className="p-4 text-xs max-w-[240px]">
+//                       {po.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+//                             {po.items[0].product?.name ||
+//                               po.items[0].product_sku}
+//                           </div>
+//                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
+//                             {po.items[0].quantity.toLocaleString("id-ID")}{" "}
+//                             {po.items[0].product?.unit || "Unit"}
+//                           </span>
+//                         </div>
+//                       ) : po.items.length > 1 ? (
+//                         <ul className="space-y-1">
+//                           {po.items.map((item, i) => (
+//                             <li
+//                               key={i}
+//                               className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-100 dark:border-slate-600/50"
+//                             >
+//                               <span className="truncate text-slate-700 dark:text-slate-200">
+//                                 • {item.product?.name || item.product_sku}
+//                               </span>
+//                               <span className="text-[10px] font-bold text-orange-600 dark:text-orange-400 shrink-0">
+//                                 {item.quantity.toLocaleString("id-ID")}{" "}
+//                                 {item.product?.unit || ""}
+//                               </span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       ) : (
+//                         <span className="text-slate-400">-</span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm">
+//                       {po.due_date ? (
+//                         <span className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
+//                           {formatDate(po.due_date)}
+//                         </span>
+//                       ) : (
+//                         <span className="text-slate-400 dark:text-slate-500">
+//                           -
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">
+//                       {formatRp(po.total)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {po.status === "Penawaran" && (
+//                         <span className="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <FileText className="w-3 h-3" /> Draf RFQ
+//                         </span>
+//                       )}
+//                       {po.status === "Menunggu Persetujuan" && (
+//                         <span className="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Clock className="w-3 h-3" /> Menunggu
+//                         </span>
+//                       )}
+//                       {po.status === "Pesanan" && (
+//                         <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Check className="w-3 h-3" /> Disetujui
+//                         </span>
+//                       )}
+//                       {po.status === "Ditolak" && (
+//                         <span className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-full text-xs font-bold line-through whitespace-nowrap">
+//                           Ditolak
+//                         </span>
+//                       )}
+//                       {po.status === "Diretur" && (
+//                         <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <CornerUpRight className="w-3 h-3" /> Diretur
+//                         </span>
+//                       )}
+//                       {![
+//                         "Penawaran",
+//                         "Menunggu Persetujuan",
+//                         "Pesanan",
+//                         "Ditolak",
+//                         "Diretur",
+//                       ].includes(po.status) && (
+//                         <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
+//                           {po.status}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex justify-center items-center gap-1.5">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailPo(po)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title="Lihat Detail"
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                         {po.status === "Penawaran" && (
+//                           <button
+//                             type="button"
+//                             onClick={() =>
+//                               handleQuickAction(
+//                                 `/purchases/${po.id}/convert`,
+//                                 "Konversi Draf RFQ ini menjadi PO resmi?"
+//                               )
+//                             }
+//                             className="text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/30 p-2 rounded-lg transition-colors"
+//                             title="Konversi ke PO"
+//                           >
+//                             <ArrowRightCircle className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {po.status === "Menunggu Persetujuan" && (
+//                           <>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/purchases/${po.id}/approve`,
+//                                   "Setujui PO ini?"
+//                                 )
+//                               }
+//                               className="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 p-2 rounded-lg transition-colors"
+//                               title="Setujui PO"
+//                             >
+//                               <CheckCircle className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/purchases/${po.id}/reject`,
+//                                   "Tolak PO ini secara permanen?"
+//                                 )
+//                               }
+//                               className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                               title="Tolak PO"
+//                             >
+//                               <XCircle className="w-4 h-4" />
+//                             </button>
+//                           </>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* MODAL DETAIL */}
+//       {detailPo && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailPo(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Rincian Dokumen: {detailPo.reference_no || `#${detailPo.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailPo(null)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6 max-h-[75vh] overflow-y-auto">
+//               <div className="grid grid-cols-2 gap-4 mb-6">
+//                 <div>
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     Supplier / Pemasok
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {detailPo.contact?.name}
+//                   </p>
+//                 </div>
+//                 <div className="text-right">
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     Tanggal Terbit
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {formatDate(detailPo.date)}
+//                   </p>
+//                 </div>
+//               </div>
+//               <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+//                 <table className="w-full text-left border-collapse">
+//                   <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-sm">
+//                     <tr>
+//                       <th className="p-3">Produk</th>
+//                       <th className="p-3 text-center">Qty</th>
+//                       <th className="p-3 text-right">Harga Beli</th>
+//                       <th className="p-3 text-right">Diskon</th>
+//                       <th className="p-3 text-right">Subtotal</th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {detailPo.items.map((item, idx) => (
+//                       <tr
+//                         key={idx}
+//                         className="border-t border-slate-100 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                       >
+//                         <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+//                           {item.product?.name || item.product_sku}
+//                         </td>
+//                         <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+//                           {item.quantity.toLocaleString("id-ID")}
+//                         </td>
+//                         <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+//                           {formatRp(item.price)}
+//                         </td>
+//                         <td className="p-3 text-right text-rose-600 dark:text-rose-400">
+//                           {item.discount > 0
+//                             ? `-${formatRp(item.discount)}`
+//                             : "-"}
+//                         </td>
+//                         <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+//                           {formatRp(item.sub_total ?? calcRowSubtotal(item))}
+//                         </td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                   <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+//                     <tr>
+//                       <th
+//                         colSpan={4}
+//                         className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+//                       >
+//                         Grand Total
+//                       </th>
+//                       <th className="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">
+//                         {formatRp(detailPo.total)}
+//                       </th>
+//                     </tr>
+//                   </tfoot>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BUAT PO BARU */}
+//       {showCreateModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowCreateModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col overflow-hidden border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Buat Pesanan Pembelian Baru
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowCreateModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form className="flex flex-col flex-1 overflow-hidden">
+//               <div className="p-6 overflow-y-auto space-y-6 flex-1">
+//                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+//                   <div className="lg:col-span-2">
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       Pilih Supplier
+//                     </label>
+//                     <select
+//                       required
+//                       value={contactId}
+//                       onChange={(e) => setContactId(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-orange-500"
+//                     >
+//                       <option value="" disabled>
+//                         -- Pilih Pemasok --
+//                       </option>
+//                       {suppliers.map((s) => (
+//                         <option key={s.id} value={s.id}>
+//                           {s.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       Tanggal PO
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={poDate}
+//                       onChange={(e) => handleDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       Tempo (Hari)
+//                     </label>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={dueDays}
+//                       onChange={(e) =>
+//                         handleDueDaysChange(Number(e.target.value))
+//                       }
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-bold text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-white"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       Jatuh Tempo
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={dueDate}
+//                       onChange={(e) => handleDueDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       No. Referensi
+//                     </label>
+//                     <input
+//                       type="text"
+//                       value={nextDocNumber}
+//                       disabled
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
+//                     />
+//                   </div>
+//                 </div>
+
+//                 <div>
+//                   <div className="flex justify-between items-center mb-3">
+//                     <h4 className="font-bold text-slate-800 dark:text-white">
+//                       Detail Pesanan Barang
+//                     </h4>
+//                     <button
+//                       type="button"
+//                       onClick={addRow}
+//                       className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
+//                     >
+//                       <Plus className="w-4 h-4" /> Tambah Baris
+//                     </button>
+//                   </div>
+//                   <div className="overflow-x-auto">
+//                     <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-600 min-w-[750px]">
+//                       <thead className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm">
+//                         <tr>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600">
+//                             Produk
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20">
+//                             Qty
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32">
+//                             Harga Satuan
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-28">
+//                             Diskon (Rp)
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20 text-center">
+//                             PPN
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32 text-right">
+//                             Subtotal
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-10" />
+//                         </tr>
+//                       </thead>
+//                       <tbody>
+//                         {items.map((row, idx) => (
+//                           <tr
+//                             key={idx}
+//                             className="hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                           >
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <select
+//                                 required
+//                                 value={row.product_sku}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "product_sku", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm bg-transparent dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none"
+//                               >
+//                                 <option value="" disabled>
+//                                   Pilih Produk...
+//                                 </option>
+//                                 {products.map((p) => (
+//                                   <option key={p.sku} value={p.sku}>
+//                                     [{p.sku}] {p.name} (Stok:{" "}
+//                                     {p.total_stock ?? 0})
+//                                   </option>
+//                                 ))}
+//                               </select>
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={1}
+//                                 value={row.quantity}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "quantity", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-center font-bold bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={0}
+//                                 value={row.price}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "price", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-right bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={0}
+//                                 value={row.discount}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "discount", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-right bg-transparent text-rose-600 dark:text-rose-400 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600 text-center">
+//                               <select
+//                                 value={row.tax_rate}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "tax_rate", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-xs font-bold text-orange-600 dark:text-orange-400 bg-transparent dark:bg-slate-800 text-center outline-none"
+//                               >
+//                                 <option value={0}>0%</option>
+//                                 <option value={11}>11%</option>
+//                                 <option value={12}>12%</option>
+//                               </select>
+//                             </td>
+//                             <td className="p-2 border border-slate-300 dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 text-slate-800 dark:text-white">
+//                               {formatRp(calcRowSubtotal(row))}
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
+//                               <button
+//                                 type="button"
+//                                 onClick={() => removeRow(idx)}
+//                                 disabled={items.length === 1}
+//                                 className="text-red-500 dark:text-red-400 disabled:opacity-30"
+//                               >
+//                                 <Trash2 className="w-4 h-4 mx-auto" />
+//                               </button>
+//                             </td>
+//                           </tr>
+//                         ))}
+//                       </tbody>
+//                     </table>
+//                   </div>
+//                   <div className="mt-4 text-right text-lg font-bold text-blue-700 dark:text-blue-400 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-900/30">
+//                     GRAND TOTAL: {formatRp(grandTotal)}
+//                   </div>
+//                 </div>
+//               </div>
+//               <div className="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowCreateModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSubmit(e, "quotation")}
+//                   className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+//                 >
+//                   Simpan Draf (RFQ)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSubmit(e, "po")}
+//                   className="bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                 >
+//                   <Check className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Pesanan (PO)"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/PurchaseOrderPage.tsx
-import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  type FormEvent,
+} from "react";
 import {
   ShoppingCart,
   Plus,
@@ -2904,6 +3803,8 @@ import {
   Clock,
   FileText,
   CornerUpRight,
+  Search,
+  RotateCcw,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import {
@@ -2911,6 +3812,16 @@ import {
   writeSwrCache,
   clearSwrCacheByPrefix,
 } from "../lib/swrCache";
+import {
+  useTableColumnControls,
+  TextColumnHeader,
+  NumericColumnHeader,
+  ColumnFilterPopover,
+  matchesTextColumnFilter,
+  collectFirstLetters,
+  compareStringsId,
+  compareDateStrings,
+} from "../components/TableColumnTools";
 
 type ProductOption = {
   sku: string;
@@ -2950,6 +3861,26 @@ type PurchaseOrderCache = {
   nextDocNumber: string;
 };
 
+type PoTextCol = "reference_no" | "supplier" | "product" | "status";
+type PoSortCol = PoTextCol | "date" | "due_date" | "total";
+
+const PO_TEXT_COLS: readonly PoTextCol[] = [
+  "reference_no",
+  "supplier",
+  "product",
+  "status",
+];
+
+const PO_COL_LABELS: Record<PoSortCol, string> = {
+  date: "Tanggal",
+  reference_no: "No. Referensi",
+  supplier: "Supplier",
+  product: "Produk",
+  due_date: "Jatuh Tempo",
+  total: "Total Transaksi",
+  status: "Status",
+};
+
 const CACHE_KEY = "bmp_purchase_orders_v1";
 
 const formatRp = (val: number) =>
@@ -2957,6 +3888,21 @@ const formatRp = (val: number) =>
 const formatDate = (s?: string | null) =>
   s ? new Date(s).toLocaleDateString("id-ID") : "-";
 const todayStr = () => new Date().toISOString().split("T")[0];
+
+const getPoStatusLabel = (status: string) => {
+  if (status === "Penawaran") return "Draf RFQ";
+  if (status === "Menunggu Persetujuan") return "Menunggu";
+  if (status === "Pesanan") return "Disetujui";
+  return status || "-";
+};
+
+const getItemsSummary = (items: PurchaseItemRow[]) =>
+  items
+    .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
+    .join(", ");
+
+const getFirstProductName = (items: PurchaseItemRow[]) =>
+  items[0]?.product?.name || items[0]?.product_sku || "";
 
 export default function PurchaseOrderPage() {
   const initialCacheRef = useRef<PurchaseOrderCache | null>(
@@ -2983,6 +3929,23 @@ export default function PurchaseOrderPage() {
     type: "success" | "error";
     msg: string;
   } | null>(null);
+
+  // Real-time 0ms Search & Per-Column Filter/Sort
+  const [search, setSearch] = useState("");
+  const {
+    columnFilters,
+    sortConfig,
+    setSortConfig,
+    openFilterCol,
+    setOpenFilterCol,
+    toggleSort,
+    setExplicitSort,
+    openPopover,
+    updateColumnFilter,
+    resetColumnFilter,
+    resetAllColumnControls,
+    hasActiveColumnFilters,
+  } = useTableColumnControls<PoTextCol, PoSortCol>(PO_TEXT_COLS);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [detailPo, setDetailPo] = useState<PurchaseDoc | null>(null);
@@ -3029,6 +3992,104 @@ export default function PurchaseOrderPage() {
     window.addEventListener("finance-updated", handleUpdated);
     return () => window.removeEventListener("finance-updated", handleUpdated);
   }, [fetchData]);
+
+  const extractTextCol = useCallback(
+    (po: PurchaseDoc, col: PoTextCol): string => {
+      switch (col) {
+        case "reference_no":
+          return po.reference_no || "";
+        case "supplier":
+          return po.contact?.name || "";
+        case "product":
+          return getFirstProductName(po.items);
+        case "status":
+          return getPoStatusLabel(po.status);
+      }
+    },
+    []
+  );
+
+  const availableLetters = useMemo(
+    () => collectFirstLetters(purchases, PO_TEXT_COLS, extractTextCol),
+    [purchases, extractTextCol]
+  );
+
+  const displayedPurchases = useMemo(() => {
+    const q = search.trim().toLowerCase();
+
+    const filtered = purchases.filter((po) => {
+      const statusLabel = getPoStatusLabel(po.status);
+
+      if (q !== "") {
+        const haystack = [
+          po.reference_no || "",
+          po.contact?.name || "",
+          po.status || "",
+          statusLabel,
+          formatDate(po.date),
+          formatDate(po.due_date),
+          getItemsSummary(po.items),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      if (!matchesTextColumnFilter(po.reference_no, columnFilters.reference_no))
+        return false;
+      if (!matchesTextColumnFilter(po.contact?.name, columnFilters.supplier))
+        return false;
+      if (!matchesTextColumnFilter(statusLabel, columnFilters.status))
+        return false;
+
+      const prodFilter = columnFilters.product;
+      if (prodFilter.text.trim() || prodFilter.firstLetter) {
+        const allNames = getItemsSummary(po.items).toLowerCase();
+        if (
+          prodFilter.text.trim() &&
+          !allNames.includes(prodFilter.text.trim().toLowerCase())
+        ) {
+          return false;
+        }
+        if (
+          prodFilter.firstLetter &&
+          !matchesTextColumnFilter(getFirstProductName(po.items), {
+            text: "",
+            firstLetter: prodFilter.firstLetter,
+          })
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    if (!sortConfig) return filtered;
+    const { key, direction } = sortConfig;
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (key === "total") {
+        cmp = Number(a.total ?? 0) - Number(b.total ?? 0);
+      } else if (key === "date") {
+        cmp = compareDateStrings(a.date, b.date);
+      } else if (key === "due_date") {
+        cmp = compareDateStrings(a.due_date, b.due_date);
+      } else {
+        cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+      }
+      return direction === "asc" ? cmp : -cmp;
+    });
+  }, [purchases, search, columnFilters, sortConfig, extractTextCol]);
+
+  const hasAnyFilterOrSort =
+    search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+  const resetAllFilters = () => {
+    setSearch("");
+    resetAllColumnControls();
+  };
 
   // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
   const handleDateChange = (newDate: string) => {
@@ -3194,21 +4255,175 @@ export default function PurchaseOrderPage() {
         </button>
       </div>
 
+      {/* LIVE SEARCH 0ms + CHIP FILTER */}
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+        <div className="flex flex-col sm:flex-row items-center gap-3">
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari no. referensi PO, supplier, produk, atau status (real-time)..."
+              className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 font-medium text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {hasAnyFilterOrSort && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+            </button>
+          )}
+        </div>
+
+        {!loading && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Menampilkan{" "}
+              <b className="text-slate-800 dark:text-white">
+                {displayedPurchases.length}
+              </b>{" "}
+              dari{" "}
+              <b className="text-slate-800 dark:text-white">
+                {purchases.length}
+              </b>{" "}
+              dokumen
+            </span>
+
+            {hasAnyFilterOrSort && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PO_TEXT_COLS.map((col) => {
+                  const f = columnFilters[col];
+                  if (!f.text.trim() && !f.firstLetter) return null;
+                  return (
+                    <span
+                      key={col}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 font-semibold"
+                    >
+                      {PO_COL_LABELS[col]}:
+                      {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                      {f.firstLetter && f.text.trim() && " +"}
+                      {f.text.trim() && ` "${f.text.trim()}"`}
+                      <button
+                        type="button"
+                        onClick={() => resetColumnFilter(col)}
+                        className="hover:text-red-500"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+                {sortConfig && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+                    Urut: {PO_COL_LABELS[sortConfig.key]} (
+                    {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+                    <button
+                      type="button"
+                      onClick={() => setSortConfig(null)}
+                      className="hover:text-red-500"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* TABEL PO */}
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[950px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="p-4 font-semibold">Tanggal</th>
-                <th className="p-4 font-semibold">No. Referensi</th>
-                <th className="p-4 font-semibold">Supplier</th>
-                <th className="p-4 font-semibold">Produk</th>
-                <th className="p-4 font-semibold">Jatuh Tempo</th>
-                <th className="p-4 font-semibold text-right">
-                  Total Transaksi
+                <th className="p-4">
+                  <NumericColumnHeader
+                    label="Tanggal"
+                    colKey="date"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="left"
+                  />
                 </th>
-                <th className="p-4 font-semibold text-center">Status</th>
+                <th className="p-4">
+                  <TextColumnHeader
+                    label="No. Referensi"
+                    colKey="reference_no"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.reference_no}
+                    isOpen={openFilterCol?.key === "reference_no"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                  />
+                </th>
+                <th className="p-4">
+                  <TextColumnHeader
+                    label="Supplier"
+                    colKey="supplier"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.supplier}
+                    isOpen={openFilterCol?.key === "supplier"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                  />
+                </th>
+                <th className="p-4">
+                  <TextColumnHeader
+                    label="Produk"
+                    colKey="product"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.product}
+                    isOpen={openFilterCol?.key === "product"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                  />
+                </th>
+                <th className="p-4">
+                  <NumericColumnHeader
+                    label="Jatuh Tempo"
+                    colKey="due_date"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="left"
+                  />
+                </th>
+                <th className="p-4 text-right">
+                  <NumericColumnHeader
+                    label="Total Transaksi"
+                    colKey="total"
+                    sortConfig={sortConfig}
+                    onToggleSort={toggleSort}
+                    align="right"
+                  />
+                </th>
+                <th className="p-4 text-center">
+                  <TextColumnHeader
+                    label="Status"
+                    colKey="status"
+                    sortConfig={sortConfig}
+                    filter={columnFilters.status}
+                    isOpen={openFilterCol?.key === "status"}
+                    onToggleSort={toggleSort}
+                    onOpenPopover={openPopover}
+                    align="center"
+                  />
+                </th>
                 <th className="p-4 font-semibold text-center">Aksi</th>
               </tr>
             </thead>
@@ -3246,17 +4461,19 @@ export default function PurchaseOrderPage() {
                     </td>
                   </tr>
                 ))
-              ) : purchases.length === 0 ? (
+              ) : displayedPurchases.length === 0 ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="p-10 text-center text-slate-500 dark:text-slate-400"
                   >
-                    Belum ada pesanan pembelian.
+                    {hasAnyFilterOrSort
+                      ? "Tidak ada dokumen pembelian yang cocok dengan pencarian atau filter."
+                      : "Belum ada pesanan pembelian."}
                   </td>
                 </tr>
               ) : (
-                purchases.map((po) => (
+                displayedPurchases.map((po) => (
                   <tr
                     key={po.id}
                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
@@ -3419,6 +4636,19 @@ export default function PurchaseOrderPage() {
           </table>
         </div>
       </div>
+
+      {/* POPOVER FILTER KOLOM */}
+      <ColumnFilterPopover
+        openFilterCol={openFilterCol}
+        columnLabels={PO_COL_LABELS}
+        columnFilters={columnFilters}
+        availableLetters={availableLetters}
+        sortConfig={sortConfig}
+        onClose={() => setOpenFilterCol(null)}
+        onExplicitSort={setExplicitSort}
+        onUpdateFilter={updateColumnFilter}
+        onResetColumn={resetColumnFilter}
+      />
 
       {/* MODAL DETAIL */}
       {detailPo && (
