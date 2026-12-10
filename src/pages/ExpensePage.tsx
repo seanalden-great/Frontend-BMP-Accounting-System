@@ -8025,6 +8025,1446 @@
 // }
 
 // src/pages/ExpensePage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   FileText,
+//   Printer,
+//   Plus,
+//   Filter,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   ChevronDown,
+//   Search,
+//   RotateCcw,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type ExpenseRow = {
+//   id: number;
+//   date: string;
+//   kbd_no?: string | null;
+//   reference_no?: string | null;
+//   contact_id?: number | null;
+//   account_code: string;
+//   payment_code: string;
+//   amount: number;
+//   ppn_amount?: number;
+//   pph_amount?: number;
+//   description: string;
+//   account?: AccountOption;
+//   payment_account?: AccountOption;
+// };
+
+// type KbdPrintData = {
+//   expenses: ExpenseRow[];
+//   kbdNo: string;
+//   total: number;
+//   dateStr: string;
+//   creatorName: string;
+//   reportTitle: string;
+// };
+
+// type ExpenseCache = {
+//   expenses: ExpenseRow[];
+//   expenseAccounts: AccountOption[];
+//   paymentAccounts: AccountOption[];
+// };
+
+// type ExpTextCol = "kbd_no" | "description";
+// type ExpSortCol = ExpTextCol | "date" | "amount";
+
+// const EXP_TEXT_COLS: readonly ExpTextCol[] = ["kbd_no", "description"];
+
+// const EXP_COL_LABELS: Record<ExpSortCol, string> = {
+//   date: "Tanggal",
+//   kbd_no: "No. KBD",
+//   description: "Deskripsi",
+//   amount: "Nominal (Rp)",
+// };
+
+// const CACHE_PREFIX = "bmp_expenses_v1_";
+// const buildCacheKey = (sDate: string, eDate: string) =>
+//   `${CACHE_PREFIX}${sDate || "all"}_${eDate || "all"}`;
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// export default function ExpensesPage() {
+//   const initialCacheRef = useRef<ExpenseCache | null>(
+//     readSwrCache<ExpenseCache>(buildCacheKey("", ""))
+//   );
+
+//   const [expenses, setExpenses] = useState<ExpenseRow[]>(
+//     () => initialCacheRef.current?.expenses ?? []
+//   );
+//   const [expenseAccounts, setExpenseAccounts] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.expenseAccounts ?? []
+//   );
+//   const [paymentAccounts, setPaymentAccounts] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.paymentAccounts ?? []
+//   );
+//   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+//   // Filter Periode Backend
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<ExpTextCol, ExpSortCol>(EXP_TEXT_COLS);
+
+//   // UI state
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit Expense
+//   const [showExpModal, setShowExpModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [formDate, setFormDate] = useState(todayStr());
+//   const [formRefNo, setFormRefNo] = useState("");
+//   const [formAccountCode, setFormAccountCode] = useState("");
+//   const [formPaymentCode, setFormPaymentCode] = useState("");
+//   const [formAmount, setFormAmount] = useState<number>(0);
+//   const [formPpn, setFormPpn] = useState<number>(0);
+//   const [formPph, setFormPph] = useState<number>(0);
+//   const [formDescription, setFormDescription] = useState("");
+
+//   // Modal Quick Account CoA
+//   const [showAccModal, setShowAccModal] = useState(false);
+//   const [accCode, setAccCode] = useState("");
+//   const [accName, setAccName] = useState("");
+//   const [accIsHeader, setAccIsHeader] = useState(false);
+//   const [accNormalBalance, setAccNormalBalance] = useState("D");
+//   const [accLevel, setAccLevel] = useState(1);
+//   const [savingAcc, setSavingAcc] = useState(false);
+
+//   // Modal Print Preview KBD (A4)
+//   const [kbdPrintData, setKbdPrintData] = useState<KbdPrintData | null>(null);
+
+//   const fetchExpenses = useCallback(
+//     async (sDate = "", eDate = "", forceRefresh = false) => {
+//       const key = buildCacheKey(sDate, eDate);
+//       const cached = !forceRefresh ? readSwrCache<ExpenseCache>(key) : null;
+
+//       if (cached) {
+//         setExpenses(cached.expenses);
+//         setExpenseAccounts(cached.expenseAccounts);
+//         setPaymentAccounts(cached.paymentAccounts);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       try {
+//         const params: Record<string, string | number> = {};
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+//         if (forceRefresh) params.refresh = 1;
+
+//         const res = await api.get("/expenses", { params });
+//         const d = res.data?.data;
+//         const fresh: ExpenseCache = {
+//           expenses: d?.expenses ?? [],
+//           expenseAccounts: d?.expenseAccounts ?? [],
+//           paymentAccounts: d?.paymentAccounts ?? [],
+//         };
+
+//         setExpenses(fresh.expenses);
+//         setExpenseAccounts(fresh.expenseAccounts);
+//         setPaymentAccounts(fresh.paymentAccounts);
+//         setSelectedIds((prev) =>
+//           prev.filter((id) => fresh.expenses.some((e) => e.id === id))
+//         );
+//         writeSwrCache(key, fresh);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat data pengeluaran biaya."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     []
+//   );
+
+//   useEffect(() => {
+//     fetchExpenses("", "", false);
+//   }, [fetchExpenses]);
+
+//   useEffect(() => {
+//     const handleUpdated = () => fetchExpenses(startDate, endDate, true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchExpenses, startDate, endDate]);
+
+//   const extractTextCol = useCallback(
+//     (exp: ExpenseRow, col: ExpTextCol): string => {
+//       switch (col) {
+//         case "kbd_no":
+//           return exp.kbd_no || "";
+//         case "description":
+//           return exp.description || "";
+//       }
+//     },
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(expenses, EXP_TEXT_COLS, extractTextCol),
+//     [expenses, extractTextCol]
+//   );
+
+//   // Real-time 0ms Client-Side Filtering & Sorting
+//   const displayedExpenses = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = expenses.filter((exp) => {
+//       if (q !== "") {
+//         const haystack = [
+//           exp.kbd_no || "",
+//           exp.description || "",
+//           exp.reference_no || "",
+//           exp.account_code || "",
+//           exp.account?.name || "",
+//           exp.payment_code || "",
+//           exp.payment_account?.name || "",
+//           formatDate(exp.date),
+//           String(exp.amount ?? ""),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(exp.kbd_no, columnFilters.kbd_no)) {
+//         return false;
+//       }
+
+//       // Kolom Deskripsi: teks mencocokkan deskripsi + no. referensi bon; huruf pertama berdasarkan deskripsi
+//       const descFilter = columnFilters.description;
+//       if (descFilter.text.trim() || descFilter.firstLetter) {
+//         const combinedDesc = `${exp.description || ""} ${
+//           exp.reference_no || ""
+//         }`.toLowerCase();
+//         if (
+//           descFilter.text.trim() &&
+//           !combinedDesc.includes(descFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           descFilter.firstLetter &&
+//           !matchesTextColumnFilter(exp.description, {
+//             text: "",
+//             firstLetter: descFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "date") {
+//         cmp = compareDateStrings(a.date, b.date);
+//       } else if (key === "amount") {
+//         cmp = Number(a.amount ?? 0) - Number(b.amount ?? 0);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [expenses, search, columnFilters, sortConfig, extractTextCol]);
+
+//   const hasAnyTableFilterOrSort =
+//     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const resetTableFilters = () => {
+//     setSearch("");
+//     resetAllColumnControls();
+//   };
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     setSelectedIds([]);
+//     fetchExpenses(startDate, endDate, false);
+//   };
+
+//   const handleResetFilter = () => {
+//     setStartDate("");
+//     setEndDate("");
+//     setSelectedIds([]);
+//     fetchExpenses("", "", false);
+//   };
+
+//   // Checkbox selection (mengikuti baris yang sedang tampil)
+//   const isAllChecked =
+//     displayedExpenses.length > 0 &&
+//     displayedExpenses.every((e) => selectedIds.includes(e.id));
+
+//   const toggleAll = (checked: boolean) => {
+//     if (checked) {
+//       const visibleIds = displayedExpenses.map((e) => e.id);
+//       setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+//     } else {
+//       const visibleSet = new Set(displayedExpenses.map((e) => e.id));
+//       setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+//     }
+//   };
+
+//   const toggleOne = (id: number) => {
+//     setSelectedIds((prev) =>
+//       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+//     );
+//   };
+
+//   // Export KBD (CSV or Print Preview)
+//   const handleExportKbd = async (
+//     format: "csv" | "print",
+//     type: "internal" | "pajak"
+//   ) => {
+//     if (selectedIds.length === 0) {
+//       setFeedback({
+//         type: "error",
+//         msg: "Silakan centang minimal 1 catatan biaya terlebih dahulu sebelum mengekspor KBD.",
+//       });
+//       return;
+//     }
+
+//     setFeedback(null);
+//     const idsParam = selectedIds.join(",");
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "csv", type },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `KBD_${type}_${todayStr()}.csv`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//         clearSwrCacheByPrefix(CACHE_PREFIX);
+//         await fetchExpenses(startDate, endDate, true);
+//       } else {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "json", type },
+//         });
+//         const d = res.data?.data;
+//         if (d) {
+//           setKbdPrintData(d);
+//           clearSwrCacheByPrefix(CACHE_PREFIX);
+//           await fetchExpenses(startDate, endDate, true);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor dokumen KBD."),
+//       });
+//     }
+//   };
+
+//   // Open Create / Edit Modal
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setFormDate(todayStr());
+//     setFormRefNo("");
+//     setFormAccountCode("");
+//     setFormPaymentCode("");
+//     setFormAmount(0);
+//     setFormPpn(0);
+//     setFormPph(0);
+//     setFormDescription("");
+//     setShowExpModal(true);
+//   };
+
+//   const openEditModal = (exp: ExpenseRow) => {
+//     setEditingId(exp.id);
+//     setFormDate(exp.date.split("T")[0]);
+//     setFormRefNo(exp.reference_no || "");
+//     setFormAccountCode(exp.account_code);
+//     setFormPaymentCode(exp.payment_code);
+//     setFormAmount(Math.floor(Number(exp.amount) || 0));
+//     setFormPpn(Math.floor(Number(exp.ppn_amount) || 0));
+//     setFormPph(Math.floor(Number(exp.pph_amount) || 0));
+//     setFormDescription(exp.description);
+//     setShowExpModal(true);
+//   };
+
+//   const handleSaveExpense = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload = {
+//       date: formDate,
+//       reference_no: formRefNo.trim() || null,
+//       account_code: formAccountCode,
+//       payment_code: formPaymentCode,
+//       amount: formAmount,
+//       ppn_amount: formPpn || 0,
+//       pph_amount: formPph || 0,
+//       description: formDescription.trim(),
+//     };
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/expenses/${editingId}`, payload)
+//         : await api.post("/expenses", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Catatan biaya berhasil disimpan.",
+//       });
+//       setShowExpModal(false);
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       await fetchExpenses(startDate, endDate, true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan catatan biaya."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   // Optimistic Delete
+//   const handleDeleteExpense = async (id: number) => {
+//     if (
+//       !window.confirm(
+//         "Yakin ingin menghapus catatan biaya ini secara permanen?"
+//       )
+//     )
+//       return;
+
+//     const prevExpenses = expenses;
+//     const nextExpenses = expenses.filter((e) => e.id !== id);
+//     const currentKey = buildCacheKey(startDate, endDate);
+
+//     setExpenses(nextExpenses);
+//     setSelectedIds((prev) => prev.filter((item) => item !== id));
+//     writeSwrCache(currentKey, {
+//       expenses: nextExpenses,
+//       expenseAccounts,
+//       paymentAccounts,
+//     });
+
+//     try {
+//       const res = await api.delete(`/expenses/${id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Catatan biaya berhasil dihapus.",
+//       });
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       writeSwrCache(currentKey, {
+//         expenses: nextExpenses,
+//         expenseAccounts,
+//         paymentAccounts,
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setExpenses(prevExpenses);
+//       writeSwrCache(currentKey, {
+//         expenses: prevExpenses,
+//         expenseAccounts,
+//         paymentAccounts,
+//       });
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus catatan biaya."),
+//       });
+//     }
+//   };
+
+//   // Quick Add Account CoA
+//   const handleSaveQuickAccount = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSavingAcc(true);
+//     try {
+//       const res = await api.post("/accounts", {
+//         code: accCode.trim(),
+//         name: accName.trim(),
+//         is_header: accIsHeader ? 1 : 0,
+//         normal_balance: accNormalBalance,
+//         level: accLevel,
+//       });
+
+//       const created: AccountOption | undefined =
+//         res.data?.account ?? res.data?.data;
+
+//       if (created?.code) {
+//         if (["6", "7", "8", "9"].includes(created.code.charAt(0))) {
+//           setExpenseAccounts((prev) => [...prev, created]);
+//           setFormAccountCode(created.code);
+//         } else {
+//           setPaymentAccounts((prev) => [...prev, created]);
+//           setFormPaymentCode(created.code);
+//         }
+//       }
+
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       setShowAccModal(false);
+//       setAccCode("");
+//       setAccName("");
+//       setAccIsHeader(false);
+//       setFeedback({
+//         type: "success",
+//         msg: "Akun CoA baru berhasil ditambahkan.",
+//       });
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menambahkan akun CoA."),
+//       });
+//     } finally {
+//       setSavingAcc(false);
+//     }
+//   };
+
+//   const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
+//       {/* FEEDBACK BANNER */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <FileText className="text-orange-600 dark:text-orange-400 w-7 h-7" />{" "}
+//             Pengeluaran Biaya
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             Catat biaya operasional dan cetak Anggaran Dana (KBD)
+//           </p>
+//         </div>
+
+//         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR KBD */}
+//           <div className="relative group z-20 flex-1 sm:flex-none">
+//             <button
+//               type="button"
+//               className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" /> Ekspor KBD Terpilih
+//               {selectedIds.length > 0 && (
+//                 <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 dark:bg-emerald-500 text-white">
+//                   {selectedIds.length}
+//                 </span>
+//               )}
+//               <ChevronDown className="w-4 h-4" />
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExportKbd("csv", "internal")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+//                 >
+//                   Unduh Excel (CSV)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExportKbd("print", "internal")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 transition-colors"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExportKbd("csv", "pajak")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+//                 >
+//                   Unduh Excel (CSV)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => handleExportKbd("print", "pajak")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="flex-1 sm:flex-none bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+//           >
+//             <Plus className="w-4 h-4" /> Catat Biaya
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* FILTER TANGGAL + LIVE SEARCH 0ms + CHIP FILTER */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden space-y-3 transition-colors">
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 dark:text-slate-300 text-sm">
+//               Periode KBD:
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
+//             />
+//             <span className="text-slate-400 dark:text-slate-500 font-bold">
+//               -
+//             </span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
+//             />
+//           </div>
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               className="bg-orange-100 dark:bg-orange-900/30 hover:bg-orange-200 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-400 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center flex-1 sm:flex-none transition-colors"
+//             >
+//               <Filter className="w-4 h-4" /> Filter
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={handleResetFilter}
+//                 className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2 rounded-lg font-bold text-sm transition-colors"
+//                 title="Hapus Filter Periode"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+
+//         {/* Search Bar Real-Time 0ms */}
+//         <div className="pt-3 border-t border-slate-100 dark:border-slate-700 space-y-2.5">
+//           <div className="flex flex-col sm:flex-row items-center gap-3">
+//             <div className="relative flex-1 w-full">
+//               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+//               <input
+//                 type="text"
+//                 value={search}
+//                 onChange={(e) => setSearch(e.target.value)}
+//                 placeholder="Cari no. KBD, deskripsi biaya, no. referensi bon, atau akun (real-time)..."
+//                 className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+//               />
+//               {search && (
+//                 <button
+//                   type="button"
+//                   onClick={() => setSearch("")}
+//                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               )}
+//             </div>
+
+//             {hasAnyTableFilterOrSort && (
+//               <button
+//                 type="button"
+//                 onClick={resetTableFilters}
+//                 className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//               >
+//                 <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+//               </button>
+//             )}
+//           </div>
+
+//           {!loading && (
+//             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//               <span>
+//                 Menampilkan{" "}
+//                 <b className="text-slate-800 dark:text-white">
+//                   {displayedExpenses.length}
+//                 </b>{" "}
+//                 dari{" "}
+//                 <b className="text-slate-800 dark:text-white">
+//                   {expenses.length}
+//                 </b>{" "}
+//                 catatan biaya
+//               </span>
+
+//               {hasAnyTableFilterOrSort && (
+//                 <div className="flex flex-wrap items-center gap-1.5">
+//                   {EXP_TEXT_COLS.map((col) => {
+//                     const f = columnFilters[col];
+//                     if (!f.text.trim() && !f.firstLetter) return null;
+//                     return (
+//                       <span
+//                         key={col}
+//                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 font-semibold"
+//                       >
+//                         {EXP_COL_LABELS[col]}:
+//                         {f.firstLetter && ` Awal "${f.firstLetter}"`}
+//                         {f.firstLetter && f.text.trim() && " +"}
+//                         {f.text.trim() && ` "${f.text.trim()}"`}
+//                         <button
+//                           type="button"
+//                           onClick={() => resetColumnFilter(col)}
+//                           className="hover:text-red-500"
+//                         >
+//                           <X className="w-3 h-3" />
+//                         </button>
+//                       </span>
+//                     );
+//                   })}
+//                   {sortConfig && (
+//                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                       Urut: {EXP_COL_LABELS[sortConfig.key]} (
+//                       {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                       <button
+//                         type="button"
+//                         onClick={() => setSortConfig(null)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   )}
+//                 </div>
+//               )}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL DAFTAR BIAYA */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[900px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 transition-colors">
+//               <tr>
+//                 <th className="p-4 w-12 text-center">
+//                   <input
+//                     type="checkbox"
+//                     checked={isAllChecked}
+//                     onChange={(e) => toggleAll(e.target.checked)}
+//                     disabled={loading || displayedExpenses.length === 0}
+//                     className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer disabled:opacity-50"
+//                   />
+//                 </th>
+//                 <th className="p-4 w-36">
+//                   <NumericColumnHeader
+//                     label="Tanggal"
+//                     colKey="date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 w-48">
+//                   <TextColumnHeader
+//                     label="No. KBD"
+//                     colKey="kbd_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.kbd_no}
+//                     isOpen={openFilterCol?.key === "kbd_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Deskripsi"
+//                     colKey="description"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.description}
+//                     isOpen={openFilterCol?.key === "description"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right w-44">
+//                   <NumericColumnHeader
+//                     label="Nominal (Rp)"
+//                     colKey="amount"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold text-center w-28">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4 text-center">
+//                       <div className="h-4 w-4 bg-slate-200 dark:bg-slate-700 rounded mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-64" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : displayedExpenses.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={6}
+//                     className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     {hasAnyTableFilterOrSort
+//                       ? "Tidak ada catatan biaya yang cocok dengan pencarian atau filter."
+//                       : "Belum ada catatan biaya pada rentang waktu ini."}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedExpenses.map((exp) => {
+//                   const ppn = Number(exp.ppn_amount ?? 0);
+//                   const pph = Number(exp.pph_amount ?? 0);
+//                   const net = Number(exp.amount) + ppn - pph;
+//                   const isSelected = selectedIds.includes(exp.id);
+
+//                   return (
+//                     <tr
+//                       key={exp.id}
+//                       className={`border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors ${
+//                         isSelected
+//                           ? "bg-orange-50/40 dark:bg-orange-900/15"
+//                           : ""
+//                       }`}
+//                     >
+//                       <td className="p-4 text-center">
+//                         <input
+//                           type="checkbox"
+//                           checked={isSelected}
+//                           onChange={() => toggleOne(exp.id)}
+//                           className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                         />
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-700 dark:text-slate-300">
+//                         {formatDate(exp.date)}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-orange-700 dark:text-orange-400">
+//                         {exp.kbd_no || "-"}
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
+//                         <div>{exp.description}</div>
+//                         {exp.reference_no && (
+//                           <span className="text-xs text-slate-400 dark:text-slate-500 block">
+//                             {exp.reference_no}
+//                           </span>
+//                         )}
+//                         {(ppn > 0 || pph > 0) && (
+//                           <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
+//                             {ppn > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-semibold">
+//                                 +PPN: {formatRp(ppn)}
+//                               </span>
+//                             )}
+//                             {pph > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40 font-semibold">
+//                                 -PPh: {formatRp(pph)}
+//                               </span>
+//                             )}
+//                           </div>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">
+//                         <div>{formatRp(exp.amount)}</div>
+//                         {(ppn > 0 || pph > 0) && (
+//                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+//                             Netto: {formatRp(net)}
+//                           </span>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-1">
+//                           <button
+//                             type="button"
+//                             onClick={() => openEditModal(exp)}
+//                             className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded transition-colors"
+//                             title="Edit Biaya"
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDeleteExpense(exp.id)}
+//                             className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 p-2 rounded transition-colors"
+//                             title="Hapus Biaya"
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   );
+//                 })
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={EXP_COL_LABELS}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL FORM CATAT / EDIT BIAYA */}
+//       {showExpModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+//           onClick={() => setShowExpModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {editingId ? "Edit Data Pengeluaran" : "Catat Pengeluaran Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowExpModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSaveExpense} className="p-6 space-y-4">
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Tanggal
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={formDate}
+//                     onChange={(e) => setFormDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark] transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Nomor Referensi Bon (Opsional)
+//                   </label>
+//                   <input
+//                     type="text"
+//                     value={formRefNo}
+//                     onChange={(e) => setFormRefNo(e.target.value)}
+//                     placeholder="Cth: INV-PLN-12"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
+//                 <div className="flex justify-between items-center mb-2">
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+//                     Jurnal Akuntansi
+//                   </label>
+//                   <button
+//                     type="button"
+//                     onClick={() => setShowAccModal(true)}
+//                     className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded transition-colors"
+//                   >
+//                     <Plus className="w-3 h-3" /> Tambah Akun CoA Baru
+//                   </button>
+//                 </div>
+
+//                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-orange-50 dark:bg-orange-900/20 p-4 rounded-lg border border-orange-100 dark:border-orange-900/30 transition-colors">
+//                   <div>
+//                     <label className="block text-sm font-bold text-orange-900 dark:text-orange-400 mb-1">
+//                       Akun Biaya (Debit)
+//                     </label>
+//                     <select
+//                       required
+//                       value={formAccountCode}
+//                       onChange={(e) => setFormAccountCode(e.target.value)}
+//                       className="w-full border border-orange-200 dark:border-orange-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
+//                     >
+//                       <option value="" disabled>
+//                         -- Pilih Beban --
+//                       </option>
+//                       {expenseAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                       Bayar Dari Akun (Kredit)
+//                     </label>
+//                     <select
+//                       required
+//                       value={formPaymentCode}
+//                       onChange={(e) => setFormPaymentCode(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
+//                     >
+//                       <option value="" disabled>
+//                         -- Pilih Kas/Bank --
+//                       </option>
+//                       {paymentAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Total Nominal (DPP)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={formAmount || ""}
+//                     onChange={(e) => setFormAmount(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+//                     + PPN (Masukan)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPpn || ""}
+//                     onChange={(e) => setFormPpn(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-rose-700 dark:text-rose-400 mb-1">
+//                     - PPh (Potongan)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPph || ""}
+//                     onChange={(e) => setFormPph(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm transition-colors">
+//                 <span className="font-semibold text-slate-600 dark:text-slate-300">
+//                   Total Netto Keluar Kas/Bank:
+//                 </span>
+//                 <span className="font-black text-orange-700 dark:text-orange-400 text-base">
+//                   {formatRp(netKeluarBank)}
+//                 </span>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Deskripsi / Keterangan KBD
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={2}
+//                   value={formDescription}
+//                   onChange={(e) => setFormDescription(e.target.value)}
+//                   placeholder="Cth: XL (0817770299) atau BPJS Kesehatan..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none transition-colors"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowExpModal(false)}
+//                   className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors"
+//                 >
+//                   {submitting ? "Menyimpan..." : "Simpan & Buat Jurnal"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
+//       {showAccModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden"
+//           onClick={() => setShowAccModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="font-bold text-slate-800 dark:text-white">
+//                 Tambah Akun CoA Baru
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowAccModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleSaveQuickAccount} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Kode Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accCode}
+//                   onChange={(e) => setAccCode(e.target.value)}
+//                   placeholder="Misal: 706 atau 115"
+//                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Nama Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accName}
+//                   onChange={(e) => setAccName(e.target.value)}
+//                   placeholder="Misal: Biaya Langganan Server"
+//                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-medium bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={accIsHeader}
+//                   onChange={(e) => setAccIsHeader(e.target.checked)}
+//                   className="w-4 h-4 text-blue-600 bg-white dark:bg-slate-700 border-slate-300 dark:border-slate-600 rounded"
+//                 />
+//                 Jadikan Akun Induk (Header)
+//               </label>
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Pos Saldo
+//                   </label>
+//                   <select
+//                     value={accNormalBalance}
+//                     onChange={(e) => setAccNormalBalance(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="-">- (Netral)</option>
+//                     <option value="D">D (Debit)</option>
+//                     <option value="K">K (Kredit)</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Level Indentasi
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={accLevel}
+//                     onChange={(e) => setAccLevel(Number(e.target.value))}
+//                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                 </div>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowAccModal(false)}
+//                   className="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold text-sm hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingAcc}
+//                   className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {savingAcc ? "Menyimpan..." : "Simpan Akun"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL / OVERLAY CETAK KBD A4 */}
+//       {kbdPrintData && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
+//           onClick={() => setKbdPrintData(null)}
+//         >
+//           <div
+//             className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             {/* Toolbar Non-Print */}
+//             <div className="flex justify-between items-center px-6 py-4 bg-slate-800 dark:bg-slate-900 text-white print:hidden">
+//               <span className="font-bold text-sm">
+//                 Pratinjau Cetak KBD — {kbdPrintData.kbdNo}
+//               </span>
+//               <div className="flex items-center gap-2">
+//                 <button
+//                   type="button"
+//                   onClick={() => window.print()}
+//                   className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
+//                 >
+//                   <Printer className="w-4 h-4" /> Cetak / Simpan PDF
+//                 </button>
+//                 <button
+//                   type="button"
+//                   onClick={() => setKbdPrintData(null)}
+//                   className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               </div>
+//             </div>
+
+//             {/* Kertas Dokumen KBD */}
+//             <div className="p-8 sm:p-12 text-black font-sans text-sm">
+//               <div className="text-base font-bold mb-7">
+//                 PT. BERLIAN MANDIRI PERKASA
+//               </div>
+
+//               <div className="text-center font-bold mb-5">
+//                 <div className="text-[15px]">{kbdPrintData.reportTitle}</div>
+//                 <div className="text-sm mt-1">No. {kbdPrintData.kbdNo}</div>
+//               </div>
+
+//               <div className="border-t-[1.5px] border-black mb-3" />
+
+//               <div className="font-bold mb-2">Keperluan :</div>
+
+//               <table className="w-full border-collapse mb-4">
+//                 <tbody>
+//                   {kbdPrintData.expenses.map((exp, idx) => {
+//                     const ppn = Number(exp.ppn_amount ?? 0);
+//                     const pph = Number(exp.pph_amount ?? 0);
+//                     const netPaid = Number(exp.amount) + ppn - pph;
+
+//                     return (
+//                       <tr key={exp.id} className="align-top">
+//                         <td className="w-8 text-center py-1">{idx + 1}</td>
+//                         <td className="w-[62%] py-1">
+//                           <div>{exp.description}</div>
+//                           {(ppn > 0 || pph > 0) && (
+//                             <div className="text-[11px] text-slate-600 mt-0.5">
+//                               (DPP: {formatRp(Number(exp.amount))}
+//                               {ppn > 0 && (
+//                                 <span className="text-emerald-700">
+//                                   {" "}
+//                                   | + PPN: {formatRp(ppn)}
+//                                 </span>
+//                               )}
+//                               {pph > 0 && (
+//                                 <span className="text-rose-700">
+//                                   {" "}
+//                                   | - PPh: {formatRp(pph)}
+//                                 </span>
+//                               )}
+//                               )
+//                             </div>
+//                           )}
+//                         </td>
+//                         <td className="w-8 text-left py-1">Rp</td>
+//                         <td className="w-32 text-right py-1">
+//                           {Math.round(netPaid).toLocaleString("id-ID")}
+//                         </td>
+//                       </tr>
+//                     );
+//                   })}
+
+//                   <tr>
+//                     <td colSpan={4} className="h-4" />
+//                   </tr>
+
+//                   <tr className="font-bold">
+//                     <td colSpan={2} />
+//                     <td className="border-y-[1.5px] border-black py-1 text-left">
+//                       Rp
+//                     </td>
+//                     <td className="border-y-[1.5px] border-black py-1 text-right">
+//                       {Math.round(kbdPrintData.total).toLocaleString("id-ID")}
+//                     </td>
+//                   </tr>
+//                 </tbody>
+//               </table>
+
+//               <div className="mt-6 mb-5">
+//                 Surabaya, {kbdPrintData.dateStr}
+//               </div>
+
+//               <table className="w-full text-center mt-6">
+//                 <tbody>
+//                   <tr>
+//                     <td className="text-left font-normal w-1/3">Dibuat Oleh</td>
+//                     <td className="text-center font-normal w-1/3">
+//                       Mengetahui,
+//                     </td>
+//                     <td className="text-right font-normal w-1/3">
+//                       Menyetujui,
+//                     </td>
+//                   </tr>
+//                   <tr>
+//                     <td className="text-left font-bold pt-16">
+//                       {kbdPrintData.creatorName}
+//                     </td>
+//                     <td className="text-center font-bold pt-16">Melisa</td>
+//                     <td className="text-right font-bold pt-16">HARIJANTO</td>
+//                   </tr>
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
+// src/pages/ExpensePage.tsx
 import {
   useEffect,
   useState,
@@ -8123,6 +9563,177 @@ const formatDate = (s?: string | null) =>
 
 const todayStr = () => new Date().toISOString().split("T")[0];
 
+const escapeHtml = (str?: string | null): string =>
+  String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+
+const buildKbdHtml = (data: KbdPrintData): string => {
+  const rowsHtml = data.expenses
+    .map((exp, idx) => {
+      const amount = Number(exp.amount ?? 0);
+      const ppn = Number(exp.ppn_amount ?? 0);
+      const pph = Number(exp.pph_amount ?? 0);
+      const netPaid = amount + ppn - pph;
+
+      let taxDetailHtml = "";
+      if (ppn > 0 || pph > 0) {
+        const parts: string[] = [`DPP: ${formatRp(amount)}`];
+        if (ppn > 0) {
+          parts.push(
+            `<span style="color:#047857;">+ PPN: ${formatRp(ppn)}</span>`
+          );
+        }
+        if (pph > 0) {
+          parts.push(
+            `<span style="color:#be123c;">- PPh: ${formatRp(pph)}</span>`
+          );
+        }
+        taxDetailHtml = `<div class="tax-sub">(${parts.join(" | ")})</div>`;
+      }
+
+      return `
+        <tr>
+          <td class="col-no">${idx + 1}</td>
+          <td class="col-desc">
+            <div>${escapeHtml(exp.description)}</div>
+            ${taxDetailHtml}
+          </td>
+          <td class="col-rp">Rp</td>
+          <td class="col-amt">${Math.round(netPaid).toLocaleString("id-ID")}</td>
+        </tr>`;
+    })
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>KBD - ${escapeHtml(data.kbdNo)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 16mm 18mm; }
+    body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 13px; color: #000; margin: 0; padding: 0; line-height: 1.45; }
+    .company-name { font-size: 15px; font-weight: bold; margin-bottom: 24px; }
+    .title-block { text-align: center; font-weight: bold; margin-bottom: 18px; }
+    .report-title { font-size: 15px; }
+    .kbd-no { font-size: 13px; margin-top: 4px; }
+    .divider { border-top: 1.5px solid #000; margin-bottom: 12px; }
+    .section-label { font-weight: bold; margin-bottom: 8px; }
+    table.items { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    table.items td { vertical-align: top; padding: 4px 2px; }
+    .col-no { width: 32px; text-align: center; }
+    .col-desc { width: 64%; }
+    .col-rp { width: 32px; text-align: left; }
+    .col-amt { width: 130px; text-align: right; }
+    .tax-sub { font-size: 11px; color: #475569; margin-top: 2px; }
+    .spacer-row td { height: 14px; }
+    .total-row td { font-weight: bold; }
+    .total-cell { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px !important; }
+    .date-line { margin-top: 22px; margin-bottom: 18px; }
+    table.signatures { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    table.signatures td { width: 33.33%; }
+    .sig-left { text-align: left; }
+    .sig-center { text-align: center; }
+    .sig-right { text-align: right; }
+    .sig-name { font-weight: bold; padding-top: 64px; }
+  </style>
+</head>
+<body>
+  <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+
+  <div class="title-block">
+    <div class="report-title">${escapeHtml(data.reportTitle)}</div>
+    <div class="kbd-no">No. ${escapeHtml(data.kbdNo)}</div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="section-label">Keperluan :</div>
+
+  <table class="items">
+    <tbody>
+      ${rowsHtml}
+      <tr class="spacer-row">
+        <td colspan="4"></td>
+      </tr>
+      <tr class="total-row">
+        <td colspan="2"></td>
+        <td class="col-rp total-cell">Rp</td>
+        <td class="col-amt total-cell">${Math.round(
+          Number(data.total ?? 0)
+        ).toLocaleString("id-ID")}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="date-line">Surabaya, ${escapeHtml(data.dateStr)}</div>
+
+  <table class="signatures">
+    <tbody>
+      <tr>
+        <td class="sig-left">Dibuat Oleh</td>
+        <td class="sig-center">Mengetahui,</td>
+        <td class="sig-right">Menyetujui,</td>
+      </tr>
+      <tr>
+        <td class="sig-left sig-name">${escapeHtml(data.creatorName)}</td>
+        <td class="sig-center sig-name">Melisa</td>
+        <td class="sig-right sig-name">HARIJANTO</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>`;
+};
+
+const printKbdDirect = (data: KbdPrintData) => {
+  const html = buildKbdHtml(data);
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.setAttribute("aria-hidden", "true");
+  document.body.appendChild(iframe);
+
+  const iframeDoc = iframe.contentWindow?.document;
+  if (!iframeDoc || !iframe.contentWindow) {
+    document.body.removeChild(iframe);
+    return;
+  }
+
+  const prevTitle = document.title;
+  document.title = `KBD - ${data.kbdNo}`;
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.title = prevTitle;
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
+    }
+  };
+
+  iframeDoc.open();
+  iframeDoc.write(html);
+  iframeDoc.close();
+
+  const win = iframe.contentWindow;
+  win.addEventListener("afterprint", cleanup);
+
+  setTimeout(() => {
+    win.focus();
+    win.print();
+    setTimeout(cleanup, 60000);
+  }, 150);
+};
+
 export default function ExpensesPage() {
   const initialCacheRef = useRef<ExpenseCache | null>(
     readSwrCache<ExpenseCache>(buildCacheKey("", ""))
@@ -8165,6 +9776,7 @@ export default function ExpensesPage() {
     () => initialCacheRef.current === null
   );
   const [submitting, setSubmitting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     msg: string;
@@ -8190,9 +9802,6 @@ export default function ExpensesPage() {
   const [accNormalBalance, setAccNormalBalance] = useState("D");
   const [accLevel, setAccLevel] = useState(1);
   const [savingAcc, setSavingAcc] = useState(false);
-
-  // Modal Print Preview KBD (A4)
-  const [kbdPrintData, setKbdPrintData] = useState<KbdPrintData | null>(null);
 
   const fetchExpenses = useCallback(
     async (sDate = "", eDate = "", forceRefresh = false) => {
@@ -8378,11 +9987,12 @@ export default function ExpensesPage() {
     );
   };
 
-  // Export KBD (CSV or Print Preview)
+  // Export KBD (CSV atau Print PDF langsung via hidden iframe)
   const handleExportKbd = async (
     format: "csv" | "print",
     type: "internal" | "pajak"
   ) => {
+    if (exporting) return;
     if (selectedIds.length === 0) {
       setFeedback({
         type: "error",
@@ -8391,6 +10001,7 @@ export default function ExpensesPage() {
       return;
     }
 
+    setExporting(true);
     setFeedback(null);
     const idsParam = selectedIds.join(",");
 
@@ -8412,11 +10023,11 @@ export default function ExpensesPage() {
         const res = await api.get("/expenses/export-kbd", {
           params: { ids: idsParam, format: "json", type },
         });
-        const d = res.data?.data;
+        const d: KbdPrintData | undefined = res.data?.data;
         if (d) {
-          setKbdPrintData(d);
+          printKbdDirect(d);
           clearSwrCacheByPrefix(CACHE_PREFIX);
-          await fetchExpenses(startDate, endDate, true);
+          void fetchExpenses(startDate, endDate, true);
         }
       }
     } catch (err) {
@@ -8424,6 +10035,8 @@ export default function ExpensesPage() {
         type: "error",
         msg: extractApiError(err, "Gagal mengekspor dokumen KBD."),
       });
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -8593,7 +10206,7 @@ export default function ExpensesPage() {
       {/* FEEDBACK BANNER */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center print:hidden transition-colors ${
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
             feedback.type === "success"
               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
@@ -8611,7 +10224,7 @@ export default function ExpensesPage() {
       )}
 
       {/* HEADER */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
             <FileText className="text-orange-600 dark:text-orange-400 w-7 h-7" />{" "}
@@ -8627,9 +10240,11 @@ export default function ExpensesPage() {
           <div className="relative group z-20 flex-1 sm:flex-none">
             <button
               type="button"
-              className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+              disabled={exporting}
+              className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
             >
-              <Printer className="w-4 h-4" /> Ekspor KBD Terpilih
+              <Printer className="w-4 h-4" />{" "}
+              {exporting ? "Menyiapkan..." : "Ekspor KBD Terpilih"}
               {selectedIds.length > 0 && (
                 <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 dark:bg-emerald-500 text-white">
                   {selectedIds.length}
@@ -8644,15 +10259,17 @@ export default function ExpensesPage() {
                 </div>
                 <button
                   type="button"
+                  disabled={exporting}
                   onClick={() => handleExportKbd("csv", "internal")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   Unduh Excel (CSV)
                 </button>
                 <button
                   type="button"
+                  disabled={exporting}
                   onClick={() => handleExportKbd("print", "internal")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 transition-colors"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 transition-colors"
                 >
                   Cetak PDF / Layar
                 </button>
@@ -8662,15 +10279,17 @@ export default function ExpensesPage() {
                 </div>
                 <button
                   type="button"
+                  disabled={exporting}
                   onClick={() => handleExportKbd("csv", "pajak")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   Unduh Excel (CSV)
                 </button>
                 <button
                   type="button"
+                  disabled={exporting}
                   onClick={() => handleExportKbd("print", "pajak")}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                  className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   Cetak PDF / Layar
                 </button>
@@ -8689,7 +10308,7 @@ export default function ExpensesPage() {
       </div>
 
       {/* FILTER TANGGAL + LIVE SEARCH 0ms + CHIP FILTER */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 print:hidden space-y-3 transition-colors">
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
         <form
           onSubmit={handleFilterSubmit}
           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
@@ -8827,7 +10446,7 @@ export default function ExpensesPage() {
       </div>
 
       {/* TABEL DAFTAR BIAYA */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden print:hidden transition-colors">
+      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 transition-colors">
@@ -9027,7 +10646,7 @@ export default function ExpensesPage() {
       {/* MODAL FORM CATAT / EDIT BIAYA */}
       {showExpModal && (
         <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm print:hidden"
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
           onClick={() => setShowExpModal(false)}
         >
           <div
@@ -9223,7 +10842,7 @@ export default function ExpensesPage() {
       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
       {showAccModal && (
         <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm print:hidden"
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm"
           onClick={() => setShowAccModal(false)}
         >
           <div
@@ -9325,138 +10944,6 @@ export default function ExpensesPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL / OVERLAY CETAK KBD A4 */}
-      {kbdPrintData && (
-        <div
-          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 overflow-y-auto print:static print:bg-white print:p-0"
-          onClick={() => setKbdPrintData(null)}
-        >
-          <div
-            className="bg-white w-full max-w-3xl rounded-xl shadow-2xl overflow-hidden print:shadow-none print:max-w-none print:rounded-none"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Toolbar Non-Print */}
-            <div className="flex justify-between items-center px-6 py-4 bg-slate-800 dark:bg-slate-900 text-white print:hidden">
-              <span className="font-bold text-sm">
-                Pratinjau Cetak KBD — {kbdPrintData.kbdNo}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="bg-emerald-600 hover:bg-emerald-700 px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5"
-                >
-                  <Printer className="w-4 h-4" /> Cetak / Simpan PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setKbdPrintData(null)}
-                  className="bg-slate-700 hover:bg-slate-600 p-1.5 rounded-lg"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Kertas Dokumen KBD */}
-            <div className="p-8 sm:p-12 text-black font-sans text-sm">
-              <div className="text-base font-bold mb-7">
-                PT. BERLIAN MANDIRI PERKASA
-              </div>
-
-              <div className="text-center font-bold mb-5">
-                <div className="text-[15px]">{kbdPrintData.reportTitle}</div>
-                <div className="text-sm mt-1">No. {kbdPrintData.kbdNo}</div>
-              </div>
-
-              <div className="border-t-[1.5px] border-black mb-3" />
-
-              <div className="font-bold mb-2">Keperluan :</div>
-
-              <table className="w-full border-collapse mb-4">
-                <tbody>
-                  {kbdPrintData.expenses.map((exp, idx) => {
-                    const ppn = Number(exp.ppn_amount ?? 0);
-                    const pph = Number(exp.pph_amount ?? 0);
-                    const netPaid = Number(exp.amount) + ppn - pph;
-
-                    return (
-                      <tr key={exp.id} className="align-top">
-                        <td className="w-8 text-center py-1">{idx + 1}</td>
-                        <td className="w-[62%] py-1">
-                          <div>{exp.description}</div>
-                          {(ppn > 0 || pph > 0) && (
-                            <div className="text-[11px] text-slate-600 mt-0.5">
-                              (DPP: {formatRp(Number(exp.amount))}
-                              {ppn > 0 && (
-                                <span className="text-emerald-700">
-                                  {" "}
-                                  | + PPN: {formatRp(ppn)}
-                                </span>
-                              )}
-                              {pph > 0 && (
-                                <span className="text-rose-700">
-                                  {" "}
-                                  | - PPh: {formatRp(pph)}
-                                </span>
-                              )}
-                              )
-                            </div>
-                          )}
-                        </td>
-                        <td className="w-8 text-left py-1">Rp</td>
-                        <td className="w-32 text-right py-1">
-                          {Math.round(netPaid).toLocaleString("id-ID")}
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  <tr>
-                    <td colSpan={4} className="h-4" />
-                  </tr>
-
-                  <tr className="font-bold">
-                    <td colSpan={2} />
-                    <td className="border-y-[1.5px] border-black py-1 text-left">
-                      Rp
-                    </td>
-                    <td className="border-y-[1.5px] border-black py-1 text-right">
-                      {Math.round(kbdPrintData.total).toLocaleString("id-ID")}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div className="mt-6 mb-5">
-                Surabaya, {kbdPrintData.dateStr}
-              </div>
-
-              <table className="w-full text-center mt-6">
-                <tbody>
-                  <tr>
-                    <td className="text-left font-normal w-1/3">Dibuat Oleh</td>
-                    <td className="text-center font-normal w-1/3">
-                      Mengetahui,
-                    </td>
-                    <td className="text-right font-normal w-1/3">
-                      Menyetujui,
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="text-left font-bold pt-16">
-                      {kbdPrintData.creatorName}
-                    </td>
-                    <td className="text-center font-bold pt-16">Melisa</td>
-                    <td className="text-right font-bold pt-16">HARIJANTO</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </div>
         </div>
       )}
