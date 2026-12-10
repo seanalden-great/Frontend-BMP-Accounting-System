@@ -3262,6 +3262,1194 @@
 //   );
 // }
 
+// // src/pages/PurchaseBillPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   FileText,
+//   PlusCircle,
+//   DollarSign,
+//   Eye,
+//   X,
+//   CheckCircle,
+//   Search,
+//   RotateCcw,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type BankAccount = { code: string; name: string };
+// type PurchaseItem = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   discount?: number;
+//   sub_total: number;
+//   product?: { name: string; unit?: string };
+// };
+// type PurchasePayment = {
+//   id: number;
+//   date: string;
+//   payment_type: string;
+//   payment_account_code: string;
+//   amount: number;
+//   reference_no?: string;
+//   payment_account?: { name: string };
+// };
+// type PurchaseDoc = {
+//   id: number;
+//   reference_no?: string | null;
+//   due_date?: string | null;
+//   total: number;
+//   paid_amount?: number;
+//   status: string;
+//   contact?: { name: string };
+//   payment_account?: { name: string };
+//   items: PurchaseItem[];
+//   payments?: PurchasePayment[];
+// };
+
+// type UnifiedBillRow = PurchaseDoc & {
+//   isPaid: boolean;
+//   paidCalc: number;
+//   remainingCalc: number;
+//   displayStatus: string;
+// };
+
+// type BillCache = {
+//   readyDeliveries: PurchaseDoc[];
+//   bills: PurchaseDoc[];
+//   banks: BankAccount[];
+// };
+
+// type BillTextCol = "reference_no" | "supplier" | "product" | "status";
+// type BillSortCol =
+//   | BillTextCol
+//   | "due_date"
+//   | "total"
+//   | "paid_amount"
+//   | "remaining_amount";
+
+// const BILL_TEXT_COLS: readonly BillTextCol[] = [
+//   "reference_no",
+//   "supplier",
+//   "product",
+//   "status",
+// ];
+
+// const BILL_COL_LABELS: Record<BillSortCol, string> = {
+//   reference_no: "No. Referensi",
+//   supplier: "Supplier",
+//   product: "Produk",
+//   due_date: "Tgl Lunas / Tempo",
+//   total: "Total Tagihan",
+//   paid_amount: "Sudah Dibayar",
+//   remaining_amount: "Sisa Hutang",
+//   status: "Status",
+// };
+
+// const CACHE_KEY = "bmp_purchase_bills_v1";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// const getItemsSummary = (items: PurchaseItem[]) =>
+//   items
+//     .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
+//     .join(", ");
+
+// const getFirstProductName = (items: PurchaseItem[]) =>
+//   items[0]?.product?.name || items[0]?.product_sku || "";
+
+// export default function PurchaseBillPage() {
+//   const initialCacheRef = useRef<BillCache | null>(
+//     readSwrCache<BillCache>(CACHE_KEY)
+//   );
+
+//   const [readyDeliveries, setReadyDeliveries] = useState<PurchaseDoc[]>(
+//     () => initialCacheRef.current?.readyDeliveries ?? []
+//   );
+//   const [bills, setBills] = useState<PurchaseDoc[]>(
+//     () => initialCacheRef.current?.bills ?? []
+//   );
+//   const [banks, setBanks] = useState<BankAccount[]>(
+//     () => initialCacheRef.current?.banks ?? []
+//   );
+//   const [filter, setFilter] = useState<"all" | "unpaid" | "paid">("all");
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<BillTextCol, BillSortCol>(BILL_TEXT_COLS);
+
+//   const [detailDoc, setDetailDoc] = useState<PurchaseDoc | null>(null);
+//   const [showPayModal, setShowPayModal] = useState(false);
+
+//   // Form Payment
+//   const [selectedPoId, setSelectedPoId] = useState("");
+//   const [paymentType, setPaymentType] = useState<
+//     "DP" | "Cicilan" | "Pelunasan"
+//   >("Pelunasan");
+//   const [amount, setAmount] = useState<number>(0);
+//   const [remainingHint, setRemainingHint] = useState<number>(0);
+//   const [paymentAccount, setPaymentAccount] = useState("");
+//   const [paymentDate, setPaymentDate] = useState(todayStr());
+//   const [paymentNotes, setPaymentNotes] = useState("");
+
+//   const fetchData = useCallback(async (forceRefresh = false) => {
+//     try {
+//       const res = await api.get("/purchases/bills", {
+//         params: forceRefresh ? { refresh: 1 } : undefined,
+//       });
+//       const d = res.data?.data;
+//       const fresh: BillCache = {
+//         readyDeliveries: d?.readyDeliveries ?? [],
+//         bills: d?.bills ?? [],
+//         banks: d?.banks ?? [],
+//       };
+//       setReadyDeliveries(fresh.readyDeliveries);
+//       setBills(fresh.bills);
+//       setBanks(fresh.banks);
+//       writeSwrCache(CACHE_KEY, fresh);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat data tagihan pembelian."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchData(false);
+//     const handleUpdated = () => fetchData(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchData]);
+
+//   // Gabungkan data sesuai tab filter aktif untuk pencarian & sortir 0ms
+//   const unifiedRows = useMemo<UnifiedBillRow[]>(() => {
+//     const out: UnifiedBillRow[] = [];
+
+//     if (filter === "all" || filter === "unpaid") {
+//       for (const po of readyDeliveries) {
+//         const paid = Number(po.paid_amount ?? 0);
+//         const rem = Math.max(0, Number(po.total) - paid);
+//         out.push({
+//           ...po,
+//           isPaid: false,
+//           paidCalc: paid,
+//           remainingCalc: rem,
+//           displayStatus: paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar",
+//         });
+//       }
+//     }
+
+//     if (filter === "all" || filter === "paid") {
+//       for (const bill of bills) {
+//         const totalNum = Number(bill.total);
+//         out.push({
+//           ...bill,
+//           isPaid: true,
+//           paidCalc: totalNum,
+//           remainingCalc: 0,
+//           displayStatus: "Lunas",
+//         });
+//       }
+//     }
+
+//     return out;
+//   }, [filter, readyDeliveries, bills]);
+
+//   const extractTextCol = useCallback(
+//     (row: UnifiedBillRow, col: BillTextCol): string => {
+//       switch (col) {
+//         case "reference_no":
+//           return row.reference_no || `PO #${row.id}`;
+//         case "supplier":
+//           return row.contact?.name || "";
+//         case "product":
+//           return getFirstProductName(row.items);
+//         case "status":
+//           return row.displayStatus;
+//       }
+//     },
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(unifiedRows, BILL_TEXT_COLS, extractTextCol),
+//     [unifiedRows, extractTextCol]
+//   );
+
+//   const displayedRows = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = unifiedRows.filter((row) => {
+//       const refLabel = row.reference_no || `PO #${row.id}`;
+
+//       if (q !== "") {
+//         const haystack = [
+//           refLabel,
+//           row.contact?.name || "",
+//           row.displayStatus,
+//           formatDate(row.due_date),
+//           getItemsSummary(row.items),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(refLabel, columnFilters.reference_no))
+//         return false;
+//       if (!matchesTextColumnFilter(row.contact?.name, columnFilters.supplier))
+//         return false;
+//       if (!matchesTextColumnFilter(row.displayStatus, columnFilters.status))
+//         return false;
+
+//       const prodFilter = columnFilters.product;
+//       if (prodFilter.text.trim() || prodFilter.firstLetter) {
+//         const allNames = getItemsSummary(row.items).toLowerCase();
+//         if (
+//           prodFilter.text.trim() &&
+//           !allNames.includes(prodFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           prodFilter.firstLetter &&
+//           !matchesTextColumnFilter(getFirstProductName(row.items), {
+//             text: "",
+//             firstLetter: prodFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "due_date") {
+//         cmp = compareDateStrings(a.due_date, b.due_date);
+//       } else if (key === "total") {
+//         cmp = Number(a.total ?? 0) - Number(b.total ?? 0);
+//       } else if (key === "paid_amount") {
+//         cmp = a.paidCalc - b.paidCalc;
+//       } else if (key === "remaining_amount") {
+//         cmp = a.remainingCalc - b.remainingCalc;
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [unifiedRows, search, columnFilters, sortConfig, extractTextCol]);
+
+//   const hasAnyFilterOrSort =
+//     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const resetAllFilters = () => {
+//     setSearch("");
+//     resetAllColumnControls();
+//   };
+
+//   const handleSelectPo = (idStr: string) => {
+//     setSelectedPoId(idStr);
+//     const found = readyDeliveries.find((p) => String(p.id) === idStr);
+//     if (found) {
+//       const rem = Math.max(
+//         0,
+//         Number(found.total) - Number(found.paid_amount ?? 0)
+//       );
+//       setRemainingHint(rem);
+//       setAmount(Math.round(rem));
+//     } else {
+//       setRemainingHint(0);
+//       setAmount(0);
+//     }
+//   };
+
+//   const openPayModal = (poId?: number) => {
+//     if (poId) handleSelectPo(String(poId));
+//     else {
+//       setSelectedPoId("");
+//       setRemainingHint(0);
+//       setAmount(0);
+//     }
+//     setPaymentDate(todayStr());
+//     setPaymentNotes("");
+//     setShowPayModal(true);
+//   };
+
+//   const handlePaySubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!selectedPoId) return;
+//     if (
+//       !window.confirm(
+//         `Bayar ${paymentType} sebesar ${formatRp(amount)} ke Supplier?`
+//       )
+//     )
+//       return;
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(`/purchases/${selectedPoId}/bill`, {
+//         due_date: paymentDate,
+//         payment_account: paymentAccount,
+//         amount,
+//         payment_type: paymentType,
+//         payment_notes: paymentNotes,
+//       });
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Pembayaran hutang berhasil dicatat.",
+//       });
+//       setShowPayModal(false);
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memproses pembayaran hutang."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const renderProducts = (items: PurchaseItem[], bgClass: string) => {
+//     if (items.length === 1) {
+//       const first = items[0];
+//       return (
+//         <div>
+//           <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+//             {first.product?.name || first.product_sku}
+//           </div>
+//           <span className="text-[11px] text-slate-500 dark:text-slate-400">
+//             {first.quantity.toLocaleString("id-ID")}{" "}
+//             {first.product?.unit || "Unit"}
+//           </span>
+//         </div>
+//       );
+//     }
+//     if (items.length > 1) {
+//       return (
+//         <ul className="space-y-1">
+//           {items.map((item, i) => (
+//             <li
+//               key={i}
+//               className={`flex justify-between gap-2 px-2 py-1 rounded border border-slate-200/70 dark:border-slate-600/50 ${bgClass}`}
+//             >
+//               <span className="truncate text-slate-700 dark:text-slate-200">
+//                 • {item.product?.name || item.product_sku}
+//               </span>
+//               <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0">
+//                 {item.quantity.toLocaleString("id-ID")}{" "}
+//                 {item.product?.unit || ""}
+//               </span>
+//             </li>
+//           ))}
+//         </ul>
+//       );
+//     }
+//     return <span className="text-slate-400">-</span>;
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <FileText className="text-blue-600 dark:text-blue-400 w-7 h-7" />{" "}
+//             Tagihan &amp; Pembayaran (Bill)
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             Kelola DP, cicilan multi-bank, dan pelunasan hutang ke Pemasok
+//           </p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => openPayModal()}
+//           className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+//         >
+//           <PlusCircle className="w-4 h-4" /> Proses Pembayaran / DP
+//         </button>
+//       </div>
+
+//       {/* FILTER TAB */}
+//       <div className="flex flex-wrap items-center gap-2">
+//         <button
+//           type="button"
+//           onClick={() => setFilter("all")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+//             filter === "all"
+//               ? "bg-blue-600 text-white shadow-sm"
+//               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+//           }`}
+//         >
+//           Semua{" "}
+//           <span className="px-2 py-0.5 text-xs rounded-full bg-black/15 dark:bg-white/15">
+//             {loading ? "..." : readyDeliveries.length + bills.length}
+//           </span>
+//         </button>
+//         <button
+//           type="button"
+//           onClick={() => setFilter("unpaid")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+//             filter === "unpaid"
+//               ? "bg-blue-600 text-white shadow-sm"
+//               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+//           }`}
+//         >
+//           Belum Lunas / DP{" "}
+//           <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400">
+//             {loading ? "..." : readyDeliveries.length}
+//           </span>
+//         </button>
+//         <button
+//           type="button"
+//           onClick={() => setFilter("paid")}
+//           className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
+//             filter === "paid"
+//               ? "bg-blue-600 text-white shadow-sm"
+//               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+//           }`}
+//         >
+//           Lunas{" "}
+//           <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400">
+//             {loading ? "..." : bills.length}
+//           </span>
+//         </button>
+//       </div>
+
+//       {/* LIVE SEARCH 0ms + CHIP FILTER */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+//         <div className="flex flex-col sm:flex-row items-center gap-3">
+//           <div className="relative flex-1 w-full">
+//             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={search}
+//               onChange={(e) => setSearch(e.target.value)}
+//               placeholder="Cari no. referensi, supplier, produk, atau status pembayaran (real-time)..."
+//               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-medium text-sm"
+//             />
+//             {search && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearch("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           {hasAnyFilterOrSort && (
+//             <button
+//               type="button"
+//               onClick={resetAllFilters}
+//               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//             >
+//               <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+//             </button>
+//           )}
+//         </div>
+
+//         {!loading && (
+//           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//             <span>
+//               Menampilkan{" "}
+//               <b className="text-slate-800 dark:text-white">
+//                 {displayedRows.length}
+//               </b>{" "}
+//               dari{" "}
+//               <b className="text-slate-800 dark:text-white">
+//                 {unifiedRows.length}
+//               </b>{" "}
+//               tagihan
+//             </span>
+
+//             {hasAnyFilterOrSort && (
+//               <div className="flex flex-wrap items-center gap-1.5">
+//                 {BILL_TEXT_COLS.map((col) => {
+//                   const f = columnFilters[col];
+//                   if (!f.text.trim() && !f.firstLetter) return null;
+//                   return (
+//                     <span
+//                       key={col}
+//                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+//                     >
+//                       {BILL_COL_LABELS[col]}:
+//                       {f.firstLetter && ` Awal "${f.firstLetter}"`}
+//                       {f.firstLetter && f.text.trim() && " +"}
+//                       {f.text.trim() && ` "${f.text.trim()}"`}
+//                       <button
+//                         type="button"
+//                         onClick={() => resetColumnFilter(col)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   );
+//                 })}
+//                 {sortConfig && (
+//                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                     Urut: {BILL_COL_LABELS[sortConfig.key]} (
+//                     {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                     <button
+//                       type="button"
+//                       onClick={() => setSortConfig(null)}
+//                       className="hover:text-red-500"
+//                     >
+//                       <X className="w-3 h-3" />
+//                     </button>
+//                   </span>
+//                 )}
+//               </div>
+//             )}
+//           </div>
+//         )}
+//       </div>
+
+//       {/* TABEL */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[980px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="No. Referensi"
+//                     colKey="reference_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.reference_no}
+//                     isOpen={openFilterCol?.key === "reference_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Supplier"
+//                     colKey="supplier"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.supplier}
+//                     isOpen={openFilterCol?.key === "supplier"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Produk"
+//                     colKey="product"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.product}
+//                     isOpen={openFilterCol?.key === "product"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label="Tgl Lunas / Tempo"
+//                     colKey="due_date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label="Total Tagihan"
+//                     colKey="total"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label="Sudah Dibayar"
+//                     colKey="paid_amount"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label="Sisa Hutang"
+//                     colKey="remaining_amount"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-center">
+//                   <TextColumnHeader
+//                     label="Status"
+//                     colKey="status"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.status}
+//                     isOpen={openFilterCol?.key === "status"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold text-center">Aksi</th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-24 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : displayedRows.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={9}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     {hasAnyFilterOrSort
+//                       ? "Tidak ada data tagihan yang cocok dengan pencarian atau filter."
+//                       : "Tidak ada data tagihan untuk filter ini."}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedRows.map((row) =>
+//                   !row.isPaid ? (
+//                     <tr
+//                       key={`u-${row.id}`}
+//                       className="border-b border-slate-100 dark:border-slate-700 bg-amber-50/40 dark:bg-amber-900/10 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+//                     >
+//                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+//                         {row.reference_no || `PO #${row.id}`}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-blue-700 dark:text-blue-400">
+//                         {row.contact?.name || "-"}
+//                       </td>
+//                       <td className="p-4 text-xs max-w-[230px]">
+//                         {renderProducts(
+//                           row.items,
+//                           "bg-white/70 dark:bg-slate-700/50"
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-sm italic text-slate-400 dark:text-slate-500">
+//                         {row.due_date
+//                           ? `Tempo: ${formatDate(row.due_date)}`
+//                           : "-"}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
+//                         {formatRp(row.total)}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-emerald-600 dark:text-emerald-400 text-right">
+//                         {formatRp(row.paidCalc)}
+//                       </td>
+//                       <td className="p-4 font-black text-sm text-amber-700 dark:text-amber-400 text-right">
+//                         {formatRp(row.remainingCalc)}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <span
+//                           className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
+//                             row.paidCalc > 0
+//                               ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40"
+//                               : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40"
+//                           }`}
+//                         >
+//                           {row.displayStatus}
+//                         </span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-1.5">
+//                           <button
+//                             type="button"
+//                             onClick={() => openPayModal(row.id)}
+//                             className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors"
+//                           >
+//                             <DollarSign className="w-3.5 h-3.5" />{" "}
+//                             {row.paidCalc > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
+//                           </button>
+//                           <button
+//                             type="button"
+//                             onClick={() => setDetailDoc(row)}
+//                             className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           >
+//                             <Eye className="w-4 h-4" />
+//                           </button>
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     <tr
+//                       key={`p-${row.id}`}
+//                       className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                     >
+//                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+//                         {row.reference_no || `PO #${row.id}`}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-blue-700 dark:text-blue-400">
+//                         {row.contact?.name || "-"}
+//                       </td>
+//                       <td className="p-4 text-xs max-w-[230px]">
+//                         {renderProducts(
+//                           row.items,
+//                           "bg-slate-50 dark:bg-slate-700/50"
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
+//                         {formatDate(row.due_date)}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
+//                         {formatRp(row.total)}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-emerald-600 dark:text-emerald-400 text-right">
+//                         {formatRp(row.paidCalc)}
+//                       </td>
+//                       <td className="p-4 font-bold text-sm text-slate-400 dark:text-slate-500 text-right">
+//                         Rp 0
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800/40 rounded-full text-xs font-bold">
+//                           Lunas
+//                         </span>
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailDoc(row)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                       </td>
+//                     </tr>
+//                   )
+//                 )
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={BILL_COL_LABELS}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL DETAIL & RIWAYAT MULTI-BANK */}
+//       {detailDoc && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailDoc(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailDoc(null)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6 overflow-y-auto space-y-6">
+//               <div>
+//                 <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
+//                   Rincian Barang
+//                 </h4>
+//                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+//                   <table className="w-full text-left border-collapse text-sm">
+//                     <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+//                       <tr>
+//                         <th className="p-3">Produk</th>
+//                         <th className="p-3 text-center">Qty</th>
+//                         <th className="p-3 text-right">Harga Beli</th>
+//                         <th className="p-3 text-right">Diskon</th>
+//                         <th className="p-3 text-right">Subtotal</th>
+//                       </tr>
+//                     </thead>
+//                     <tbody>
+//                       {detailDoc.items.map((item, i) => (
+//                         <tr
+//                           key={i}
+//                           className="border-t border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                         >
+//                           <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+//                             {item.product?.name || item.product_sku}
+//                           </td>
+//                           <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+//                             {item.quantity.toLocaleString("id-ID")}
+//                           </td>
+//                           <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+//                             {formatRp(item.price)}
+//                           </td>
+//                           <td className="p-3 text-right text-rose-600 dark:text-rose-400">
+//                             {(item.discount ?? 0) > 0
+//                               ? `-${formatRp(item.discount!)}`
+//                               : "-"}
+//                           </td>
+//                           <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+//                             {formatRp(item.sub_total)}
+//                           </td>
+//                         </tr>
+//                       ))}
+//                     </tbody>
+//                     <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+//                       <tr>
+//                         <th
+//                           colSpan={4}
+//                           className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+//                         >
+//                           Grand Total
+//                         </th>
+//                         <th className="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">
+//                           {formatRp(detailDoc.total)}
+//                         </th>
+//                       </tr>
+//                     </tfoot>
+//                   </table>
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
+//                   Riwayat Pembayaran ke Supplier (Multi-Bank)
+//                 </h4>
+//                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+//                   <table className="w-full text-left border-collapse text-sm">
+//                     <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-xs">
+//                       <tr>
+//                         <th className="p-3">Tanggal</th>
+//                         <th className="p-3">Tipe</th>
+//                         <th className="p-3">Rekening Pembayar</th>
+//                         <th className="p-3">No. Ref</th>
+//                         <th className="p-3 text-right">Nominal Keluar</th>
+//                       </tr>
+//                     </thead>
+//                     <tbody>
+//                       {detailDoc.payments && detailDoc.payments.length > 0 ? (
+//                         detailDoc.payments.map((pay) => (
+//                           <tr
+//                             key={pay.id}
+//                             className="border-t border-slate-100 dark:border-slate-700"
+//                           >
+//                             <td className="p-3 text-slate-700 dark:text-slate-300">
+//                               {formatDate(pay.date)}
+//                             </td>
+//                             <td className="p-3">
+//                               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+//                                 {pay.payment_type}
+//                               </span>
+//                             </td>
+//                             <td className="p-3 font-semibold text-slate-800 dark:text-white">
+//                               {pay.payment_account?.name ||
+//                                 pay.payment_account_code}
+//                             </td>
+//                             <td className="p-3 font-mono text-xs text-slate-500 dark:text-slate-400">
+//                               {pay.reference_no || "-"}
+//                             </td>
+//                             <td className="p-3 text-right font-bold text-rose-600 dark:text-rose-400">
+//                               {formatRp(pay.amount)}
+//                             </td>
+//                           </tr>
+//                         ))
+//                       ) : (
+//                         <tr>
+//                           <td
+//                             colSpan={5}
+//                             className="p-4 text-center text-xs text-slate-400 dark:text-slate-500"
+//                           >
+//                             Belum ada riwayat pembayaran multi-bank.
+//                           </td>
+//                         </tr>
+//                       )}
+//                     </tbody>
+//                   </table>
+//                 </div>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BAYAR TAGIHAN */}
+//       {showPayModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowPayModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-2xl overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 shadow-2xl transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 Proses Pembayaran / DP Tagihan
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowPayModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handlePaySubmit} className="p-6 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                   Pilih Penerimaan Barang (Hutang Belum Lunas)
+//                 </label>
+//                 <select
+//                   required
+//                   value={selectedPoId}
+//                   onChange={(e) => handleSelectPo(e.target.value)}
+//                   className="w-full border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-semibold outline-none focus:ring-2 focus:ring-blue-500"
+//                 >
+//                   <option value="" disabled>
+//                     -- Pilih Dokumen Pengiriman --
+//                   </option>
+//                   {readyDeliveries.map((po) => {
+//                     const rem = Math.max(
+//                       0,
+//                       Number(po.total) - Number(po.paid_amount ?? 0)
+//                     );
+//                     return (
+//                       <option key={po.id} value={po.id}>
+//                         [{po.reference_no || `PO #${po.id}`}] {po.contact?.name}{" "}
+//                         - Sisa: {formatRp(rem)}
+//                       </option>
+//                     );
+//                   })}
+//                 </select>
+//               </div>
+//               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Tipe Pembayaran
+//                   </label>
+//                   <select
+//                     value={paymentType}
+//                     onChange={(e) =>
+//                       setPaymentType(
+//                         e.target.value as "DP" | "Cicilan" | "Pelunasan"
+//                       )
+//                     }
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="DP">DP / Uang Muka</option>
+//                     <option value="Cicilan">Cicilan / Termin</option>
+//                     <option value="Pelunasan">Pelunasan</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Nominal Dibayar (Rp)
+//                   </label>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={amount}
+//                     onChange={(e) => setAmount(Number(e.target.value))}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-black text-right outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 text-right">
+//                     Sisa hutang: {formatRp(remainingHint)}
+//                   </p>
+//                 </div>
+//               </div>
+//               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Bayar Dari Rekening (Kas/Bank)
+//                   </label>
+//                   <select
+//                     required
+//                     value={paymentAccount}
+//                     onChange={(e) => setPaymentAccount(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-bold bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="" disabled>
+//                       -- Pilih Sumber Dana --
+//                     </option>
+//                     {banks.map((b) => (
+//                       <option key={b.code} value={b.code}>
+//                         [{b.code}] {b.name}
+//                       </option>
+//                     ))}
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                     Tanggal Pembayaran
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={paymentDate}
+//                     onChange={(e) => setPaymentDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                 </div>
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                   Catatan (Opsional)
+//                 </label>
+//                 <input
+//                   type="text"
+//                   value={paymentNotes}
+//                   onChange={(e) => setPaymentNotes(e.target.value)}
+//                   placeholder="Cth: Transfer DP tahap 1 via Mandiri..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowPayModal(false)}
+//                   className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                 >
+//                   <CheckCircle className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Bayar & Catat Jurnal"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/PurchaseBillPage.tsx
 import {
   useEffect,
@@ -3282,6 +4470,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import { useLanguage } from "../../contexts/LanguageContext";
 import {
   readSwrCache,
   writeSwrCache,
@@ -3357,23 +4546,10 @@ const BILL_TEXT_COLS: readonly BillTextCol[] = [
   "status",
 ];
 
-const BILL_COL_LABELS: Record<BillSortCol, string> = {
-  reference_no: "No. Referensi",
-  supplier: "Supplier",
-  product: "Produk",
-  due_date: "Tgl Lunas / Tempo",
-  total: "Total Tagihan",
-  paid_amount: "Sudah Dibayar",
-  remaining_amount: "Sisa Hutang",
-  status: "Status",
-};
-
 const CACHE_KEY = "bmp_purchase_bills_v1";
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
-const formatDate = (s?: string | null) =>
-  s ? new Date(s).toLocaleDateString("id-ID") : "-";
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 const getItemsSummary = (items: PurchaseItem[]) =>
@@ -3385,6 +4561,29 @@ const getFirstProductName = (items: PurchaseItem[]) =>
   items[0]?.product?.name || items[0]?.product_sku || "";
 
 export default function PurchaseBillPage() {
+  const { t, locale } = useLanguage();
+  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+  const formatDate = useCallback(
+    (s?: string | null) =>
+      s ? new Date(s).toLocaleDateString(dateLocale) : "-",
+    [dateLocale]
+  );
+
+  const colLabels = useMemo<Record<BillSortCol, string>>(
+    () => ({
+      reference_no: t("purchaseBill.colRefNo"),
+      supplier: t("purchaseBill.colSupplier"),
+      product: t("purchaseOrder.colProduct"),
+      due_date: t("purchaseBill.colPaidDueDate"),
+      total: t("purchaseBill.colTotalBill"),
+      paid_amount: t("purchaseBill.colPaidAmount"),
+      remaining_amount: t("purchaseBill.colRemaining"),
+      status: t("purchaseBill.colStatus"),
+    }),
+    [t]
+  );
+
   const initialCacheRef = useRef<BillCache | null>(
     readSwrCache<BillCache>(CACHE_KEY)
   );
@@ -3439,30 +4638,33 @@ export default function PurchaseBillPage() {
   const [paymentDate, setPaymentDate] = useState(todayStr());
   const [paymentNotes, setPaymentNotes] = useState("");
 
-  const fetchData = useCallback(async (forceRefresh = false) => {
-    try {
-      const res = await api.get("/purchases/bills", {
-        params: forceRefresh ? { refresh: 1 } : undefined,
-      });
-      const d = res.data?.data;
-      const fresh: BillCache = {
-        readyDeliveries: d?.readyDeliveries ?? [],
-        bills: d?.bills ?? [],
-        banks: d?.banks ?? [],
-      };
-      setReadyDeliveries(fresh.readyDeliveries);
-      setBills(fresh.bills);
-      setBanks(fresh.banks);
-      writeSwrCache(CACHE_KEY, fresh);
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        msg: extractApiError(err, "Gagal memuat data tagihan pembelian."),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchData = useCallback(
+    async (forceRefresh = false) => {
+      try {
+        const res = await api.get("/purchases/bills", {
+          params: forceRefresh ? { refresh: 1 } : undefined,
+        });
+        const d = res.data?.data;
+        const fresh: BillCache = {
+          readyDeliveries: d?.readyDeliveries ?? [],
+          bills: d?.bills ?? [],
+          banks: d?.banks ?? [],
+        };
+        setReadyDeliveries(fresh.readyDeliveries);
+        setBills(fresh.bills);
+        setBanks(fresh.banks);
+        writeSwrCache(CACHE_KEY, fresh);
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          msg: extractApiError(err, t("purchaseBill.errLoad")),
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
     fetchData(false);
@@ -3484,7 +4686,10 @@ export default function PurchaseBillPage() {
           isPaid: false,
           paidCalc: paid,
           remainingCalc: rem,
-          displayStatus: paid > 0 ? "Dibayar Sebagian" : "Belum Dibayar",
+          displayStatus:
+            paid > 0
+              ? t("purchaseBill.statusPartial")
+              : t("purchaseBill.statusUnpaid"),
         });
       }
     }
@@ -3497,13 +4702,13 @@ export default function PurchaseBillPage() {
           isPaid: true,
           paidCalc: totalNum,
           remainingCalc: 0,
-          displayStatus: "Lunas",
+          displayStatus: t("purchaseBill.statusPaid"),
         });
       }
     }
 
     return out;
-  }, [filter, readyDeliveries, bills]);
+  }, [filter, readyDeliveries, bills, t]);
 
   const extractTextCol = useCallback(
     (row: UnifiedBillRow, col: BillTextCol): string => {
@@ -3593,7 +4798,14 @@ export default function PurchaseBillPage() {
       }
       return direction === "asc" ? cmp : -cmp;
     });
-  }, [unifiedRows, search, columnFilters, sortConfig, extractTextCol]);
+  }, [
+    unifiedRows,
+    search,
+    columnFilters,
+    sortConfig,
+    extractTextCol,
+    formatDate,
+  ]);
 
   const hasAnyFilterOrSort =
     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
@@ -3631,12 +4843,22 @@ export default function PurchaseBillPage() {
     setShowPayModal(true);
   };
 
+  const getPaymentTypeLabel = (type: string) => {
+    if (type === "DP") return t("purchaseBill.payTypeDp");
+    if (type === "Cicilan") return t("purchaseBill.payTypeInstallment");
+    if (type === "Pelunasan") return t("purchaseBill.payTypeFull");
+    return type;
+  };
+
   const handlePaySubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedPoId) return;
     if (
       !window.confirm(
-        `Bayar ${paymentType} sebesar ${formatRp(amount)} ke Supplier?`
+        t("purchaseBill.confirmPayType", {
+          type: getPaymentTypeLabel(paymentType),
+          amount: formatRp(amount),
+        })
       )
     )
       return;
@@ -3653,7 +4875,7 @@ export default function PurchaseBillPage() {
       });
       setFeedback({
         type: "success",
-        msg: res.data?.message || "Pembayaran hutang berhasil dicatat.",
+        msg: res.data?.message || t("purchaseBill.paySuccess"),
       });
       setShowPayModal(false);
       clearSwrCacheByPrefix("bmp_purchase_");
@@ -3662,7 +4884,7 @@ export default function PurchaseBillPage() {
     } catch (err) {
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal memproses pembayaran hutang."),
+        msg: extractApiError(err, t("purchaseBill.errPayment")),
       });
     } finally {
       setSubmitting(false);
@@ -3733,10 +4955,10 @@ export default function PurchaseBillPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
             <FileText className="text-blue-600 dark:text-blue-400 w-7 h-7" />{" "}
-            Tagihan &amp; Pembayaran (Bill)
+            {t("purchaseBill.title")}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
-            Kelola DP, cicilan multi-bank, dan pelunasan hutang ke Pemasok
+            {t("purchaseBill.subtitle")}
           </p>
         </div>
         <button
@@ -3744,7 +4966,7 @@ export default function PurchaseBillPage() {
           onClick={() => openPayModal()}
           className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
         >
-          <PlusCircle className="w-4 h-4" /> Proses Pembayaran / DP
+          <PlusCircle className="w-4 h-4" /> {t("purchaseBill.processDpBtn")}
         </button>
       </div>
 
@@ -3759,7 +4981,7 @@ export default function PurchaseBillPage() {
               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Semua{" "}
+          {t("purchaseBill.filterAll")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-black/15 dark:bg-white/15">
             {loading ? "..." : readyDeliveries.length + bills.length}
           </span>
@@ -3773,7 +4995,7 @@ export default function PurchaseBillPage() {
               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Belum Lunas / DP{" "}
+          {t("purchaseBill.filterUnpaidDp")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400">
             {loading ? "..." : readyDeliveries.length}
           </span>
@@ -3787,7 +5009,7 @@ export default function PurchaseBillPage() {
               : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
           }`}
         >
-          Lunas{" "}
+          {t("purchaseBill.filterPaid")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400">
             {loading ? "..." : bills.length}
           </span>
@@ -3803,7 +5025,7 @@ export default function PurchaseBillPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari no. referensi, supplier, produk, atau status pembayaran (real-time)..."
+              placeholder={t("purchaseBill.searchPlaceholder")}
               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-medium text-sm"
             />
             {search && (
@@ -3823,7 +5045,7 @@ export default function PurchaseBillPage() {
               onClick={resetAllFilters}
               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
             </button>
           )}
         </div>
@@ -3831,15 +5053,11 @@ export default function PurchaseBillPage() {
         {!loading && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
-              Menampilkan{" "}
-              <b className="text-slate-800 dark:text-white">
-                {displayedRows.length}
-              </b>{" "}
-              dari{" "}
-              <b className="text-slate-800 dark:text-white">
-                {unifiedRows.length}
-              </b>{" "}
-              tagihan
+              {t("table.showingOf", {
+                shown: displayedRows.length,
+                total: unifiedRows.length,
+              })}{" "}
+              {t("purchaseBill.docUnit")}
             </span>
 
             {hasAnyFilterOrSort && (
@@ -3852,8 +5070,9 @@ export default function PurchaseBillPage() {
                       key={col}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
                     >
-                      {BILL_COL_LABELS[col]}:
-                      {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                      {colLabels[col]}:
+                      {f.firstLetter &&
+                        ` ${t("table.startsWith")} "${f.firstLetter}"`}
                       {f.firstLetter && f.text.trim() && " +"}
                       {f.text.trim() && ` "${f.text.trim()}"`}
                       <button
@@ -3868,7 +5087,7 @@ export default function PurchaseBillPage() {
                 })}
                 {sortConfig && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
-                    Urut: {BILL_COL_LABELS[sortConfig.key]} (
+                    {t("table.sortPrefix")} {colLabels[sortConfig.key]} (
                     {sortConfig.direction === "asc" ? "Asc" : "Desc"})
                     <button
                       type="button"
@@ -3893,7 +5112,7 @@ export default function PurchaseBillPage() {
               <tr>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="No. Referensi"
+                    label={colLabels.reference_no}
                     colKey="reference_no"
                     sortConfig={sortConfig}
                     filter={columnFilters.reference_no}
@@ -3904,7 +5123,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="Supplier"
+                    label={colLabels.supplier}
                     colKey="supplier"
                     sortConfig={sortConfig}
                     filter={columnFilters.supplier}
@@ -3915,7 +5134,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="Produk"
+                    label={colLabels.product}
                     colKey="product"
                     sortConfig={sortConfig}
                     filter={columnFilters.product}
@@ -3926,7 +5145,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4">
                   <NumericColumnHeader
-                    label="Tgl Lunas / Tempo"
+                    label={colLabels.due_date}
                     colKey="due_date"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -3935,7 +5154,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4 text-right">
                   <NumericColumnHeader
-                    label="Total Tagihan"
+                    label={colLabels.total}
                     colKey="total"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -3944,7 +5163,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4 text-right">
                   <NumericColumnHeader
-                    label="Sudah Dibayar"
+                    label={colLabels.paid_amount}
                     colKey="paid_amount"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -3953,7 +5172,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4 text-right">
                   <NumericColumnHeader
-                    label="Sisa Hutang"
+                    label={colLabels.remaining_amount}
                     colKey="remaining_amount"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -3962,7 +5181,7 @@ export default function PurchaseBillPage() {
                 </th>
                 <th className="p-4 text-center">
                   <TextColumnHeader
-                    label="Status"
+                    label={colLabels.status}
                     colKey="status"
                     sortConfig={sortConfig}
                     filter={columnFilters.status}
@@ -3972,7 +5191,9 @@ export default function PurchaseBillPage() {
                     align="center"
                   />
                 </th>
-                <th className="p-4 font-semibold text-center">Aksi</th>
+                <th className="p-4 font-semibold text-center">
+                  {t("purchaseBill.colAction")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -4018,8 +5239,8 @@ export default function PurchaseBillPage() {
                     className="p-10 text-center text-slate-500 dark:text-slate-400"
                   >
                     {hasAnyFilterOrSort
-                      ? "Tidak ada data tagihan yang cocok dengan pencarian atau filter."
-                      : "Tidak ada data tagihan untuk filter ini."}
+                      ? t("purchaseBill.emptyFiltered")
+                      : t("purchaseBill.empty")}
                   </td>
                 </tr>
               ) : (
@@ -4043,7 +5264,9 @@ export default function PurchaseBillPage() {
                       </td>
                       <td className="p-4 text-sm italic text-slate-400 dark:text-slate-500">
                         {row.due_date
-                          ? `Tempo: ${formatDate(row.due_date)}`
+                          ? `${t("purchaseBill.duePrefix")} ${formatDate(
+                              row.due_date
+                            )}`
                           : "-"}
                       </td>
                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
@@ -4074,7 +5297,9 @@ export default function PurchaseBillPage() {
                             className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors"
                           >
                             <DollarSign className="w-3.5 h-3.5" />{" "}
-                            {row.paidCalc > 0 ? "Cicil / Lunasi" : "Bayar / DP"}
+                            {row.paidCalc > 0
+                              ? t("purchaseBill.payPartialBtn")
+                              : t("purchaseBill.payDpBtn")}
                           </button>
                           <button
                             type="button"
@@ -4117,7 +5342,7 @@ export default function PurchaseBillPage() {
                       </td>
                       <td className="p-4 text-center">
                         <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800/40 rounded-full text-xs font-bold">
-                          Lunas
+                          {t("purchaseBill.statusPaid")}
                         </span>
                       </td>
                       <td className="p-4 text-center">
@@ -4141,7 +5366,7 @@ export default function PurchaseBillPage() {
       {/* POPOVER FILTER KOLOM */}
       <ColumnFilterPopover
         openFilterCol={openFilterCol}
-        columnLabels={BILL_COL_LABELS}
+        columnLabels={colLabels}
         columnFilters={columnFilters}
         availableLetters={availableLetters}
         sortConfig={sortConfig}
@@ -4163,7 +5388,8 @@ export default function PurchaseBillPage() {
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-                Rincian Tagihan: {detailDoc.reference_no || `#${detailDoc.id}`}
+                {t("purchaseBill.modalDetailTitle")}{" "}
+                {detailDoc.reference_no || `#${detailDoc.id}`}
               </h3>
               <button
                 type="button"
@@ -4176,17 +5402,25 @@ export default function PurchaseBillPage() {
             <div className="p-6 overflow-y-auto space-y-6">
               <div>
                 <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
-                  Rincian Barang
+                  {t("purchaseBill.itemsSection")}
                 </h4>
                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
                       <tr>
-                        <th className="p-3">Produk</th>
-                        <th className="p-3 text-center">Qty</th>
-                        <th className="p-3 text-right">Harga Beli</th>
-                        <th className="p-3 text-right">Diskon</th>
-                        <th className="p-3 text-right">Subtotal</th>
+                        <th className="p-3">{t("purchaseOrder.colProduct")}</th>
+                        <th className="p-3 text-center">
+                          {t("purchaseOrder.colQty")}
+                        </th>
+                        <th className="p-3 text-right">
+                          {t("purchaseOrder.colBuyPrice")}
+                        </th>
+                        <th className="p-3 text-right">
+                          {t("purchaseOrder.discountShort")}
+                        </th>
+                        <th className="p-3 text-right">
+                          {t("purchaseOrder.colSubtotal")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -4221,7 +5455,7 @@ export default function PurchaseBillPage() {
                           colSpan={4}
                           className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
                         >
-                          Grand Total
+                          {t("purchaseOrder.grandTotalAll")}
                         </th>
                         <th className="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">
                           {formatRp(detailDoc.total)}
@@ -4234,17 +5468,19 @@ export default function PurchaseBillPage() {
 
               <div>
                 <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">
-                  Riwayat Pembayaran ke Supplier (Multi-Bank)
+                  {t("purchaseBill.paymentHistoryTitle")}
                 </h4>
                 <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
                   <table className="w-full text-left border-collapse text-sm">
                     <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-xs">
                       <tr>
-                        <th className="p-3">Tanggal</th>
-                        <th className="p-3">Tipe</th>
-                        <th className="p-3">Rekening Pembayar</th>
-                        <th className="p-3">No. Ref</th>
-                        <th className="p-3 text-right">Nominal Keluar</th>
+                        <th className="p-3">{t("purchaseOrder.colDate")}</th>
+                        <th className="p-3">{t("purchaseBill.colPayType")}</th>
+                        <th className="p-3">{t("purchaseBill.colPayBank")}</th>
+                        <th className="p-3">{t("purchaseBill.colPayRef")}</th>
+                        <th className="p-3 text-right">
+                          {t("purchaseBill.colAmountOut")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -4259,7 +5495,7 @@ export default function PurchaseBillPage() {
                             </td>
                             <td className="p-3">
                               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
-                                {pay.payment_type}
+                                {getPaymentTypeLabel(pay.payment_type)}
                               </span>
                             </td>
                             <td className="p-3 font-semibold text-slate-800 dark:text-white">
@@ -4280,7 +5516,7 @@ export default function PurchaseBillPage() {
                             colSpan={5}
                             className="p-4 text-center text-xs text-slate-400 dark:text-slate-500"
                           >
-                            Belum ada riwayat pembayaran multi-bank.
+                            {t("purchaseBill.emptyPayments")}
                           </td>
                         </tr>
                       )}
@@ -4305,7 +5541,7 @@ export default function PurchaseBillPage() {
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-                Proses Pembayaran / DP Tagihan
+                {t("purchaseBill.modalPayDpTitle")}
               </h3>
               <button
                 type="button"
@@ -4318,7 +5554,7 @@ export default function PurchaseBillPage() {
             <form onSubmit={handlePaySubmit} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Pilih Penerimaan Barang (Hutang Belum Lunas)
+                  {t("purchaseBill.selectReceiptLabel")}
                 </label>
                 <select
                   required
@@ -4327,7 +5563,7 @@ export default function PurchaseBillPage() {
                   className="w-full border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-semibold outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="" disabled>
-                    -- Pilih Dokumen Pengiriman --
+                    {t("purchaseBill.selectReceiptPlaceholder")}
                   </option>
                   {readyDeliveries.map((po) => {
                     const rem = Math.max(
@@ -4337,7 +5573,7 @@ export default function PurchaseBillPage() {
                     return (
                       <option key={po.id} value={po.id}>
                         [{po.reference_no || `PO #${po.id}`}] {po.contact?.name}{" "}
-                        - Sisa: {formatRp(rem)}
+                        - {t("purchaseBill.remainingHint")} {formatRp(rem)}
                       </option>
                     );
                   })}
@@ -4346,7 +5582,7 @@ export default function PurchaseBillPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Tipe Pembayaran
+                    {t("purchaseBill.payTypeLabel")}
                   </label>
                   <select
                     value={paymentType}
@@ -4357,14 +5593,18 @@ export default function PurchaseBillPage() {
                     }
                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="DP">DP / Uang Muka</option>
-                    <option value="Cicilan">Cicilan / Termin</option>
-                    <option value="Pelunasan">Pelunasan</option>
+                    <option value="DP">{t("purchaseBill.payTypeDp")}</option>
+                    <option value="Cicilan">
+                      {t("purchaseBill.payTypeInstallment")}
+                    </option>
+                    <option value="Pelunasan">
+                      {t("purchaseBill.payTypeFull")}
+                    </option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Nominal Dibayar (Rp)
+                    {t("purchaseBill.amountPaidLabel")}
                   </label>
                   <input
                     type="number"
@@ -4375,14 +5615,14 @@ export default function PurchaseBillPage() {
                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-black text-right outline-none focus:ring-2 focus:ring-blue-500"
                   />
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 text-right">
-                    Sisa hutang: {formatRp(remainingHint)}
+                    {t("purchaseBill.remainingHint")} {formatRp(remainingHint)}
                   </p>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Bayar Dari Rekening (Kas/Bank)
+                    {t("purchaseBill.payFromLabel")}
                   </label>
                   <select
                     required
@@ -4391,7 +5631,7 @@ export default function PurchaseBillPage() {
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-bold bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
                   >
                     <option value="" disabled>
-                      -- Pilih Sumber Dana --
+                      {t("purchaseBill.payFromPlaceholder")}
                     </option>
                     {banks.map((b) => (
                       <option key={b.code} value={b.code}>
@@ -4402,7 +5642,7 @@ export default function PurchaseBillPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Tanggal Pembayaran
+                    {t("purchaseBill.payDateLabel")}
                   </label>
                   <input
                     type="date"
@@ -4415,13 +5655,13 @@ export default function PurchaseBillPage() {
               </div>
               <div>
                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Catatan (Opsional)
+                  {t("purchaseBill.notesOptional")}
                 </label>
                 <input
                   type="text"
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
-                  placeholder="Cth: Transfer DP tahap 1 via Mandiri..."
+                  placeholder={t("purchaseBill.notesPlaceholder")}
                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -4431,7 +5671,7 @@ export default function PurchaseBillPage() {
                   onClick={() => setShowPayModal(false)}
                   className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
                 >
-                  Batal
+                  {t("purchaseOrder.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -4439,7 +5679,9 @@ export default function PurchaseBillPage() {
                   className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
                 >
                   <CheckCircle className="w-4 h-4" />{" "}
-                  {submitting ? "Menyimpan..." : "Bayar & Catat Jurnal"}
+                  {submitting
+                    ? t("purchaseOrder.saving")
+                    : t("purchaseBill.payJournalBtn")}
                 </button>
               </div>
             </form>
