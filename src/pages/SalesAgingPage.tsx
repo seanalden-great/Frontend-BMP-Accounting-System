@@ -1224,10 +1224,676 @@
 //   );
 // }
 
+// // src/pages/SalesAgingPage.tsx
+// import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+// import { PieChart, Printer, Search, X, RotateCcw } from "lucide-react";
+// import api from "../lib/api";
+// import { readSwrCache, writeSwrCache } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type AgingData = {
+//   belum_jatuh_tempo: number;
+//   "1_30_hari": number;
+//   "31_60_hari": number;
+//   "61_90_hari": number;
+//   lebih_90_hari: number;
+// };
+
+// type AgingRow = {
+//   id: number;
+//   reference_no: string;
+//   customer: string;
+//   phone?: string;
+//   due_date: string;
+//   total: number;
+//   category: string;
+//   days_overdue: number;
+//   items?: {
+//     product_sku: string;
+//     quantity: number;
+//     product?: { name: string; unit?: string };
+//   }[];
+// };
+
+// type AgingCache = {
+//   agingData: AgingData;
+//   details: AgingRow[];
+//   totalPiutang: number;
+// };
+
+// type AgingTextCol =
+//   | "customer"
+//   | "phone"
+//   | "reference_no"
+//   | "product"
+//   | "status";
+// type AgingSortCol = AgingTextCol | "due_date" | "total";
+
+// const AGING_TEXT_COLS: readonly AgingTextCol[] = [
+//   "customer",
+//   "phone",
+//   "reference_no",
+//   "product",
+//   "status",
+// ];
+
+// const AGING_COL_LABELS: Record<AgingSortCol, string> = {
+//   customer: "Pelanggan",
+//   phone: "Telepon",
+//   reference_no: "No. Referensi (SO)",
+//   product: "Produk",
+//   due_date: "Jatuh Tempo",
+//   status: "Status",
+//   total: "Sisa Tagihan (Rp)",
+// };
+
+// const CACHE_KEY = "bmp_sales_aging_v1";
+
+// const EMPTY_AGING: AgingData = {
+//   belum_jatuh_tempo: 0,
+//   "1_30_hari": 0,
+//   "31_60_hari": 0,
+//   "61_90_hari": 0,
+//   lebih_90_hari: 0,
+// };
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const getAgingStatusText = (row: AgingRow) =>
+//   row.category === "belum_jatuh_tempo"
+//     ? "Aman"
+//     : `Telat ${row.days_overdue} Hari`;
+
+// const getItemsSummary = (items?: AgingRow["items"]) =>
+//   (items ?? [])
+//     .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
+//     .join(", ");
+
+// const getFirstProductName = (items?: AgingRow["items"]) =>
+//   items?.[0]?.product?.name || items?.[0]?.product_sku || "";
+
+// export default function SalesAgingPage() {
+//   const initialCacheRef = useRef<AgingCache | null>(
+//     readSwrCache<AgingCache>(CACHE_KEY)
+//   );
+
+//   const [agingData, setAgingData] = useState<AgingData>(
+//     () => initialCacheRef.current?.agingData ?? EMPTY_AGING
+//   );
+//   const [details, setDetails] = useState<AgingRow[]>(
+//     () => initialCacheRef.current?.details ?? []
+//   );
+//   const [totalPiutang, setTotalPiutang] = useState<number>(
+//     () => initialCacheRef.current?.totalPiutang ?? 0
+//   );
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<AgingTextCol, AgingSortCol>(AGING_TEXT_COLS);
+
+//   const fetchAging = useCallback(async (forceRefresh = false) => {
+//     try {
+//       const res = await api.get("/sales/aging", {
+//         params: forceRefresh ? { refresh: 1 } : undefined,
+//       });
+//       const d = res.data?.data;
+//       const fresh: AgingCache = {
+//         agingData: d?.agingData ?? EMPTY_AGING,
+//         details: d?.details ?? [],
+//         totalPiutang: Number(d?.totalPiutang ?? 0),
+//       };
+//       setAgingData(fresh.agingData);
+//       setDetails(fresh.details);
+//       setTotalPiutang(fresh.totalPiutang);
+//       writeSwrCache(CACHE_KEY, fresh);
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchAging(false);
+//     const handleUpdated = () => fetchAging(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchAging]);
+
+//   const extractTextCol = useCallback(
+//     (row: AgingRow, col: AgingTextCol): string => {
+//       switch (col) {
+//         case "customer":
+//           return row.customer || "";
+//         case "phone":
+//           return row.phone || "";
+//         case "reference_no":
+//           return row.reference_no || "";
+//         case "product":
+//           return getFirstProductName(row.items);
+//         case "status":
+//           return getAgingStatusText(row);
+//       }
+//     },
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(details, AGING_TEXT_COLS, extractTextCol),
+//     [details, extractTextCol]
+//   );
+
+//   const displayedDetails = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = details.filter((row) => {
+//       const statusText = getAgingStatusText(row);
+
+//       if (q !== "") {
+//         const haystack = [
+//           row.customer,
+//           row.phone || "",
+//           row.reference_no,
+//           statusText,
+//           new Date(row.due_date).toLocaleDateString("id-ID"),
+//           getItemsSummary(row.items),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(row.customer, columnFilters.customer))
+//         return false;
+//       if (!matchesTextColumnFilter(row.phone, columnFilters.phone))
+//         return false;
+//       if (
+//         !matchesTextColumnFilter(row.reference_no, columnFilters.reference_no)
+//       )
+//         return false;
+//       if (!matchesTextColumnFilter(statusText, columnFilters.status))
+//         return false;
+
+//       const prodFilter = columnFilters.product;
+//       if (prodFilter.text.trim() || prodFilter.firstLetter) {
+//         const allNames = getItemsSummary(row.items).toLowerCase();
+//         if (
+//           prodFilter.text.trim() &&
+//           !allNames.includes(prodFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           prodFilter.firstLetter &&
+//           !matchesTextColumnFilter(getFirstProductName(row.items), {
+//             text: "",
+//             firstLetter: prodFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "total") {
+//         cmp = Number(a.total ?? 0) - Number(b.total ?? 0);
+//       } else if (key === "due_date") {
+//         cmp = compareDateStrings(a.due_date, b.due_date);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [details, search, columnFilters, sortConfig, extractTextCol]);
+
+//   const hasAnyFilterOrSort =
+//     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const pct = (val: number) =>
+//     totalPiutang > 0 ? (val / totalPiutang) * 100 : 0;
+
+//   if (loading) {
+//     return (
+//       <div className="space-y-6 pb-10 animate-pulse">
+//         <div className="flex justify-between items-center">
+//           <div className="space-y-2">
+//             <div className="h-9 bg-slate-200 dark:bg-slate-700 rounded-lg w-64" />
+//             <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-80" />
+//           </div>
+//           <div className="h-10 bg-slate-200 dark:bg-slate-700 rounded-lg w-48" />
+//         </div>
+//         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+//           {Array.from({ length: 5 }).map((_, i) => (
+//             <div
+//               key={i}
+//               className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl"
+//             />
+//           ))}
+//         </div>
+//         <div className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//         <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//       </div>
+//     );
+//   }
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <PieChart className="text-indigo-600 dark:text-indigo-400 w-7 h-7" />{" "}
+//             Laporan Umur Piutang
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             Account Receivable (AR) Aging - Ringkasan Tagihan Pelanggan
+//           </p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={() => window.print()}
+//           className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden transition-colors"
+//         >
+//           <Printer className="w-4 h-4" /> Cetak Laporan Penagihan
+//         </button>
+//       </div>
+
+//       {/* 5 KOTAK METRIK */}
+//       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+//         <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 p-4 rounded-xl text-center transition-colors">
+//           <h4 className="text-emerald-800 dark:text-emerald-400 font-bold text-xs uppercase mb-1">
+//             Belum Jatuh Tempo
+//           </h4>
+//           <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+//             {formatRp(agingData.belum_jatuh_tempo)}
+//           </p>
+//         </div>
+//         <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 p-4 rounded-xl text-center transition-colors">
+//           <h4 className="text-amber-800 dark:text-amber-400 font-bold text-xs uppercase mb-1">
+//             Menunggak 1-30 Hari
+//           </h4>
+//           <p className="text-lg font-black text-amber-600 dark:text-amber-400">
+//             {formatRp(agingData["1_30_hari"])}
+//           </p>
+//         </div>
+//         <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-900/40 p-4 rounded-xl text-center transition-colors">
+//           <h4 className="text-orange-800 dark:text-orange-400 font-bold text-xs uppercase mb-1">
+//             Menunggak 31-60 Hari
+//           </h4>
+//           <p className="text-lg font-black text-orange-600 dark:text-orange-400">
+//             {formatRp(agingData["31_60_hari"])}
+//           </p>
+//         </div>
+//         <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-900/40 p-4 rounded-xl text-center transition-colors">
+//           <h4 className="text-rose-800 dark:text-rose-400 font-bold text-xs uppercase mb-1">
+//             Menunggak 61-90 Hari
+//           </h4>
+//           <p className="text-lg font-black text-rose-600 dark:text-rose-400">
+//             {formatRp(agingData["61_90_hari"])}
+//           </p>
+//         </div>
+//         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 p-4 rounded-xl text-center transition-colors">
+//           <h4 className="text-red-900 dark:text-red-400 font-bold text-xs uppercase mb-1">
+//             Macet &gt; 90 Hari
+//           </h4>
+//           <p className="text-lg font-black text-red-700 dark:text-red-400">
+//             {formatRp(agingData.lebih_90_hari)}
+//           </p>
+//         </div>
+//       </div>
+
+//       {/* PROGRESS BAR */}
+//       <div className="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm print:hidden transition-colors">
+//         <div className="flex justify-between items-center mb-3">
+//           <h3 className="font-bold text-slate-700 dark:text-slate-200">
+//             Rasio Kesehatan Piutang Usaha (AR Health)
+//           </h3>
+//           <span className="font-black text-indigo-700 dark:text-indigo-400 text-lg">
+//             Total: {formatRp(totalPiutang)}
+//           </span>
+//         </div>
+//         <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200 dark:border-slate-700">
+//           {totalPiutang > 0 ? (
+//             <>
+//               <div
+//                 style={{ width: `${pct(agingData.belum_jatuh_tempo)}%` }}
+//                 className="bg-emerald-500 h-full"
+//               />
+//               <div
+//                 style={{ width: `${pct(agingData["1_30_hari"])}%` }}
+//                 className="bg-amber-400 h-full"
+//               />
+//               <div
+//                 style={{ width: `${pct(agingData["31_60_hari"])}%` }}
+//                 className="bg-orange-500 h-full"
+//               />
+//               <div
+//                 style={{ width: `${pct(agingData["61_90_hari"])}%` }}
+//                 className="bg-rose-500 h-full"
+//               />
+//               <div
+//                 style={{ width: `${pct(agingData.lebih_90_hari)}%` }}
+//                 className="bg-red-700 h-full"
+//               />
+//             </>
+//           ) : (
+//             <div className="w-full bg-slate-100 dark:bg-slate-700 h-full flex items-center justify-center text-xs font-bold text-slate-400">
+//               SELURUH PIUTANG TELAH LUNAS
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* LIVE SEARCH 0ms + CHIP FILTER */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 print:hidden transition-colors">
+//         <div className="flex flex-col sm:flex-row items-center gap-3">
+//           <div className="relative flex-1 w-full">
+//             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={search}
+//               onChange={(e) => setSearch(e.target.value)}
+//               placeholder="Cari pelanggan, telepon, no. SO, produk, atau status tunggakan (real-time)..."
+//               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-sm"
+//             />
+//             {search && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearch("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           {hasAnyFilterOrSort && (
+//             <button
+//               type="button"
+//               onClick={() => {
+//                 setSearch("");
+//                 resetAllColumnControls();
+//               }}
+//               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//             >
+//               <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+//             </button>
+//           )}
+//         </div>
+
+//         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//           <span>
+//             Menampilkan{" "}
+//             <b className="text-slate-800 dark:text-white">
+//               {displayedDetails.length}
+//             </b>{" "}
+//             dari{" "}
+//             <b className="text-slate-800 dark:text-white">{details.length}</b>{" "}
+//             tagihan piutang
+//           </span>
+
+//           {hasAnyFilterOrSort && (
+//             <div className="flex flex-wrap items-center gap-1.5">
+//               {AGING_TEXT_COLS.map((col) => {
+//                 const f = columnFilters[col];
+//                 if (!f.text.trim() && !f.firstLetter) return null;
+//                 return (
+//                   <span
+//                     key={col}
+//                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold"
+//                   >
+//                     {AGING_COL_LABELS[col]}:
+//                     {f.firstLetter && ` Awal "${f.firstLetter}"`}
+//                     {f.firstLetter && f.text.trim() && " +"}
+//                     {f.text.trim() && ` "${f.text.trim()}"`}
+//                     <button
+//                       type="button"
+//                       onClick={() => resetColumnFilter(col)}
+//                       className="hover:text-red-500"
+//                     >
+//                       <X className="w-3 h-3" />
+//                     </button>
+//                   </span>
+//                 );
+//               })}
+//               {sortConfig && (
+//                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
+//                   Urut: {AGING_COL_LABELS[sortConfig.key]} (
+//                   {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                   <button
+//                     type="button"
+//                     onClick={() => setSortConfig(null)}
+//                     className="hover:text-red-500"
+//                   >
+//                     <X className="w-3 h-3" />
+//                   </button>
+//                 </span>
+//               )}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL RINCIAN */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white">
+//           Daftar Tagihan Belum Lunas (Prioritas Penagihan)
+//         </div>
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse">
+//             <thead className="bg-slate-100 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Pelanggan"
+//                     colKey="customer"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.customer}
+//                     isOpen={openFilterCol?.key === "customer"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Telepon"
+//                     colKey="phone"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.phone}
+//                     isOpen={openFilterCol?.key === "phone"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="No. Referensi (SO)"
+//                     colKey="reference_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.reference_no}
+//                     isOpen={openFilterCol?.key === "reference_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label="Produk"
+//                     colKey="product"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.product}
+//                     isOpen={openFilterCol?.key === "product"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label="Jatuh Tempo"
+//                     colKey="due_date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-center">
+//                   <TextColumnHeader
+//                     label="Status"
+//                     colKey="status"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.status}
+//                     isOpen={openFilterCol?.key === "status"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label="Sisa Tagihan (Rp)"
+//                     colKey="total"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {displayedDetails.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={7}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400 font-bold"
+//                   >
+//                     {hasAnyFilterOrSort
+//                       ? "Tidak ada data piutang yang cocok dengan pencarian atau filter."
+//                       : "Tidak ada piutang yang belum tertagih saat ini."}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedDetails.map((row) => (
+//                   <tr
+//                     key={row.id}
+//                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 text-sm transition-colors"
+//                   >
+//                     <td className="p-4 font-bold text-slate-800 dark:text-slate-200">
+//                       {row.customer}
+//                     </td>
+//                     <td className="p-4 text-slate-600 dark:text-slate-400">
+//                       {row.phone || "Tidak ada nomor"}
+//                     </td>
+//                     <td className="p-4 font-bold text-indigo-700 dark:text-indigo-400">
+//                       {row.reference_no}
+//                     </td>
+//                     <td className="p-4 text-xs max-w-[220px]">
+//                       {row.items && row.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+//                             {row.items[0].product?.name ||
+//                               row.items[0].product_sku}
+//                           </div>
+//                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
+//                             {row.items[0].quantity}{" "}
+//                             {row.items[0].product?.unit || "Unit"}
+//                           </span>
+//                         </div>
+//                       ) : row.items && row.items.length > 1 ? (
+//                         <ul className="space-y-1">
+//                           {row.items.map((it, i) => (
+//                             <li
+//                               key={i}
+//                               className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-0.5 rounded border border-slate-100 dark:border-slate-600/50"
+//                             >
+//                               <span className="truncate text-slate-700 dark:text-slate-200">
+//                                 • {it.product?.name || it.product_sku}
+//                               </span>
+//                               <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+//                                 {it.quantity}
+//                               </span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       ) : (
+//                         <span className="text-slate-400">-</span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-slate-600 dark:text-slate-400">
+//                       {new Date(row.due_date).toLocaleDateString("id-ID")}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {row.category === "belum_jatuh_tempo" ? (
+//                         <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold">
+//                           Aman
+//                         </span>
+//                       ) : (
+//                         <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 rounded-full text-xs font-bold">
+//                           Telat {row.days_overdue} Hari
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 font-black text-slate-800 dark:text-white text-right">
+//                       {row.total.toLocaleString("id-ID")}
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={AGING_COL_LABELS}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+//     </div>
+//   );
+// }
+
 // src/pages/SalesAgingPage.tsx
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { PieChart, Printer, Search, X, RotateCcw } from "lucide-react";
 import api from "../lib/api";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { readSwrCache, writeSwrCache } from "../lib/swrCache";
 import {
   useTableColumnControls,
@@ -1286,16 +1952,6 @@ const AGING_TEXT_COLS: readonly AgingTextCol[] = [
   "status",
 ];
 
-const AGING_COL_LABELS: Record<AgingSortCol, string> = {
-  customer: "Pelanggan",
-  phone: "Telepon",
-  reference_no: "No. Referensi (SO)",
-  product: "Produk",
-  due_date: "Jatuh Tempo",
-  status: "Status",
-  total: "Sisa Tagihan (Rp)",
-};
-
 const CACHE_KEY = "bmp_sales_aging_v1";
 
 const EMPTY_AGING: AgingData = {
@@ -1309,11 +1965,6 @@ const EMPTY_AGING: AgingData = {
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
-const getAgingStatusText = (row: AgingRow) =>
-  row.category === "belum_jatuh_tempo"
-    ? "Aman"
-    : `Telat ${row.days_overdue} Hari`;
-
 const getItemsSummary = (items?: AgingRow["items"]) =>
   (items ?? [])
     .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
@@ -1323,6 +1974,30 @@ const getFirstProductName = (items?: AgingRow["items"]) =>
   items?.[0]?.product?.name || items?.[0]?.product_sku || "";
 
 export default function SalesAgingPage() {
+  const { t, locale } = useLanguage();
+  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+  const getAgingStatusText = useCallback(
+    (row: AgingRow) =>
+      row.category === "belum_jatuh_tempo"
+        ? t("salesAging.statusSafeShort")
+        : t("salesAging.statusLate", { days: row.days_overdue }),
+    [t]
+  );
+
+  const colLabels = useMemo<Record<AgingSortCol, string>>(
+    () => ({
+      customer: t("salesAging.colCustomer"),
+      phone: t("salesAging.colPhone"),
+      reference_no: t("salesAging.colRefNo"),
+      product: t("salesAging.colProduct"),
+      due_date: t("salesAging.colDueDate"),
+      status: t("salesAging.colStatusOverdue"),
+      total: t("salesAging.colRemaining"),
+    }),
+    [t]
+  );
+
   const initialCacheRef = useRef<AgingCache | null>(
     readSwrCache<AgingCache>(CACHE_KEY)
   );
@@ -1399,7 +2074,7 @@ export default function SalesAgingPage() {
           return getAgingStatusText(row);
       }
     },
-    []
+    [getAgingStatusText]
   );
 
   const availableLetters = useMemo(
@@ -1419,7 +2094,7 @@ export default function SalesAgingPage() {
           row.phone || "",
           row.reference_no,
           statusText,
-          new Date(row.due_date).toLocaleDateString("id-ID"),
+          new Date(row.due_date).toLocaleDateString(dateLocale),
           getItemsSummary(row.items),
         ]
           .join(" ")
@@ -1475,7 +2150,15 @@ export default function SalesAgingPage() {
       }
       return direction === "asc" ? cmp : -cmp;
     });
-  }, [details, search, columnFilters, sortConfig, extractTextCol]);
+  }, [
+    details,
+    search,
+    columnFilters,
+    sortConfig,
+    extractTextCol,
+    getAgingStatusText,
+    dateLocale,
+  ]);
 
   const hasAnyFilterOrSort =
     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
@@ -1513,10 +2196,10 @@ export default function SalesAgingPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
             <PieChart className="text-indigo-600 dark:text-indigo-400 w-7 h-7" />{" "}
-            Laporan Umur Piutang
+            {t("salesAging.title")}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
-            Account Receivable (AR) Aging - Ringkasan Tagihan Pelanggan
+            {t("salesAging.subtitle")}
           </p>
         </div>
         <button
@@ -1524,7 +2207,7 @@ export default function SalesAgingPage() {
           onClick={() => window.print()}
           className="bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 print:hidden transition-colors"
         >
-          <Printer className="w-4 h-4" /> Cetak Laporan Penagihan
+          <Printer className="w-4 h-4" /> {t("salesAging.printBtn")}
         </button>
       </div>
 
@@ -1532,7 +2215,7 @@ export default function SalesAgingPage() {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 p-4 rounded-xl text-center transition-colors">
           <h4 className="text-emerald-800 dark:text-emerald-400 font-bold text-xs uppercase mb-1">
-            Belum Jatuh Tempo
+            {t("salesAging.notDue")}
           </h4>
           <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">
             {formatRp(agingData.belum_jatuh_tempo)}
@@ -1540,7 +2223,7 @@ export default function SalesAgingPage() {
         </div>
         <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/40 p-4 rounded-xl text-center transition-colors">
           <h4 className="text-amber-800 dark:text-amber-400 font-bold text-xs uppercase mb-1">
-            Menunggak 1-30 Hari
+            {t("salesAging.overdue1_30")}
           </h4>
           <p className="text-lg font-black text-amber-600 dark:text-amber-400">
             {formatRp(agingData["1_30_hari"])}
@@ -1548,7 +2231,7 @@ export default function SalesAgingPage() {
         </div>
         <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-900/40 p-4 rounded-xl text-center transition-colors">
           <h4 className="text-orange-800 dark:text-orange-400 font-bold text-xs uppercase mb-1">
-            Menunggak 31-60 Hari
+            {t("salesAging.overdue31_60")}
           </h4>
           <p className="text-lg font-black text-orange-600 dark:text-orange-400">
             {formatRp(agingData["31_60_hari"])}
@@ -1556,7 +2239,7 @@ export default function SalesAgingPage() {
         </div>
         <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-900/40 p-4 rounded-xl text-center transition-colors">
           <h4 className="text-rose-800 dark:text-rose-400 font-bold text-xs uppercase mb-1">
-            Menunggak 61-90 Hari
+            {t("salesAging.overdue61_90")}
           </h4>
           <p className="text-lg font-black text-rose-600 dark:text-rose-400">
             {formatRp(agingData["61_90_hari"])}
@@ -1564,7 +2247,7 @@ export default function SalesAgingPage() {
         </div>
         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 p-4 rounded-xl text-center transition-colors">
           <h4 className="text-red-900 dark:text-red-400 font-bold text-xs uppercase mb-1">
-            Macet &gt; 90 Hari
+            {t("salesAging.overdue90Plus")}
           </h4>
           <p className="text-lg font-black text-red-700 dark:text-red-400">
             {formatRp(agingData.lebih_90_hari)}
@@ -1576,10 +2259,10 @@ export default function SalesAgingPage() {
       <div className="bg-white dark:bg-slate-800 p-5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm print:hidden transition-colors">
         <div className="flex justify-between items-center mb-3">
           <h3 className="font-bold text-slate-700 dark:text-slate-200">
-            Rasio Kesehatan Piutang Usaha (AR Health)
+            {t("salesAging.healthTitle")}
           </h3>
           <span className="font-black text-indigo-700 dark:text-indigo-400 text-lg">
-            Total: {formatRp(totalPiutang)}
+            {t("salesAging.totalLabel")} {formatRp(totalPiutang)}
           </span>
         </div>
         <div className="w-full h-8 flex rounded-full overflow-hidden border border-slate-200 dark:border-slate-700">
@@ -1608,7 +2291,7 @@ export default function SalesAgingPage() {
             </>
           ) : (
             <div className="w-full bg-slate-100 dark:bg-slate-700 h-full flex items-center justify-center text-xs font-bold text-slate-400">
-              SELURUH PIUTANG TELAH LUNAS
+              {t("salesAging.allPaid")}
             </div>
           )}
         </div>
@@ -1623,7 +2306,7 @@ export default function SalesAgingPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari pelanggan, telepon, no. SO, produk, atau status tunggakan (real-time)..."
+              placeholder={t("salesAging.searchPlaceholder")}
               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-sm"
             />
             {search && (
@@ -1646,20 +2329,18 @@ export default function SalesAgingPage() {
               }}
               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset Filter
+              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span>
-            Menampilkan{" "}
-            <b className="text-slate-800 dark:text-white">
-              {displayedDetails.length}
-            </b>{" "}
-            dari{" "}
-            <b className="text-slate-800 dark:text-white">{details.length}</b>{" "}
-            tagihan piutang
+            {t("table.showingOf", {
+              shown: displayedDetails.length,
+              total: details.length,
+            })}{" "}
+            {t("salesAging.docUnit")}
           </span>
 
           {hasAnyFilterOrSort && (
@@ -1672,8 +2353,9 @@ export default function SalesAgingPage() {
                     key={col}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold"
                   >
-                    {AGING_COL_LABELS[col]}:
-                    {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                    {colLabels[col]}:
+                    {f.firstLetter &&
+                      ` ${t("table.startsWith")} "${f.firstLetter}"`}
                     {f.firstLetter && f.text.trim() && " +"}
                     {f.text.trim() && ` "${f.text.trim()}"`}
                     <button
@@ -1688,7 +2370,7 @@ export default function SalesAgingPage() {
               })}
               {sortConfig && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
-                  Urut: {AGING_COL_LABELS[sortConfig.key]} (
+                  {t("table.sortPrefix")} {colLabels[sortConfig.key]} (
                   {sortConfig.direction === "asc" ? "Asc" : "Desc"})
                   <button
                     type="button"
@@ -1707,7 +2389,7 @@ export default function SalesAgingPage() {
       {/* TABEL RINCIAN */}
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 font-bold text-slate-800 dark:text-white">
-          Daftar Tagihan Belum Lunas (Prioritas Penagihan)
+          {t("salesAging.tableTitle")}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -1715,7 +2397,7 @@ export default function SalesAgingPage() {
               <tr>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="Pelanggan"
+                    label={colLabels.customer}
                     colKey="customer"
                     sortConfig={sortConfig}
                     filter={columnFilters.customer}
@@ -1726,7 +2408,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="Telepon"
+                    label={colLabels.phone}
                     colKey="phone"
                     sortConfig={sortConfig}
                     filter={columnFilters.phone}
@@ -1737,7 +2419,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="No. Referensi (SO)"
+                    label={colLabels.reference_no}
                     colKey="reference_no"
                     sortConfig={sortConfig}
                     filter={columnFilters.reference_no}
@@ -1748,7 +2430,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4">
                   <TextColumnHeader
-                    label="Produk"
+                    label={colLabels.product}
                     colKey="product"
                     sortConfig={sortConfig}
                     filter={columnFilters.product}
@@ -1759,7 +2441,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4">
                   <NumericColumnHeader
-                    label="Jatuh Tempo"
+                    label={colLabels.due_date}
                     colKey="due_date"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -1768,7 +2450,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4 text-center">
                   <TextColumnHeader
-                    label="Status"
+                    label={colLabels.status}
                     colKey="status"
                     sortConfig={sortConfig}
                     filter={columnFilters.status}
@@ -1780,7 +2462,7 @@ export default function SalesAgingPage() {
                 </th>
                 <th className="p-4 text-right">
                   <NumericColumnHeader
-                    label="Sisa Tagihan (Rp)"
+                    label={colLabels.total}
                     colKey="total"
                     sortConfig={sortConfig}
                     onToggleSort={toggleSort}
@@ -1797,8 +2479,8 @@ export default function SalesAgingPage() {
                     className="p-10 text-center text-slate-500 dark:text-slate-400 font-bold"
                   >
                     {hasAnyFilterOrSort
-                      ? "Tidak ada data piutang yang cocok dengan pencarian atau filter."
-                      : "Tidak ada piutang yang belum tertagih saat ini."}
+                      ? t("salesAging.emptyFiltered")
+                      : t("salesAging.empty")}
                   </td>
                 </tr>
               ) : (
@@ -1811,7 +2493,7 @@ export default function SalesAgingPage() {
                       {row.customer}
                     </td>
                     <td className="p-4 text-slate-600 dark:text-slate-400">
-                      {row.phone || "Tidak ada nomor"}
+                      {row.phone || t("salesAging.noPhone")}
                     </td>
                     <td className="p-4 font-bold text-indigo-700 dark:text-indigo-400">
                       {row.reference_no}
@@ -1849,16 +2531,18 @@ export default function SalesAgingPage() {
                       )}
                     </td>
                     <td className="p-4 text-slate-600 dark:text-slate-400">
-                      {new Date(row.due_date).toLocaleDateString("id-ID")}
+                      {new Date(row.due_date).toLocaleDateString(dateLocale)}
                     </td>
                     <td className="p-4 text-center">
                       {row.category === "belum_jatuh_tempo" ? (
                         <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold">
-                          Aman
+                          {t("salesAging.statusSafeShort")}
                         </span>
                       ) : (
                         <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 rounded-full text-xs font-bold">
-                          Telat {row.days_overdue} Hari
+                          {t("salesAging.statusLate", {
+                            days: row.days_overdue,
+                          })}
                         </span>
                       )}
                     </td>
@@ -1876,7 +2560,7 @@ export default function SalesAgingPage() {
       {/* POPOVER FILTER KOLOM */}
       <ColumnFilterPopover
         openFilterCol={openFilterCol}
-        columnLabels={AGING_COL_LABELS}
+        columnLabels={colLabels}
         columnFilters={columnFilters}
         availableLetters={availableLetters}
         sortConfig={sortConfig}
