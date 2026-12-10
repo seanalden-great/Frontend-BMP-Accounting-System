@@ -1490,6 +1490,494 @@
 //   );
 // }
 
+// // src/pages/FAQPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   HelpCircle,
+//   Plus,
+//   Search,
+//   ChevronDown,
+//   Edit,
+//   Trash2,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useAuth } from "../../contexts/AuthContext";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+
+// type FaqItem = {
+//   id: number;
+//   category: string;
+//   question: string;
+//   answer: string;
+//   raw_category?: string;
+//   raw_question?: string;
+//   raw_answer?: string;
+// };
+
+// type FaqCache = {
+//   faqs: FaqItem[];
+//   canManage: boolean;
+// };
+
+// const CACHE_PREFIX = "bmp_faqs_v1_";
+// const CACHE_TTL_MS = 10 * 60 * 1000; // 10 menit (tetap revalidate di background)
+// const buildCacheKey = (loc: string) => `${CACHE_PREFIX}${loc || "id"}`;
+
+// const FAQ_CATEGORIES = [
+//   { value: "Umum", label: "Umum" },
+//   { value: "Akuntansi", label: "Akuntansi & Keuangan" },
+//   { value: "Inventori", label: "Inventori Gudang" },
+//   { value: "Teknis Sistem", label: "Teknis Sistem" },
+// ];
+
+// export default function FAQPage() {
+//   const { user } = useAuth();
+//   const { locale } = useLanguage();
+
+//   const initialCacheRef = useRef<FaqCache | null>(
+//     readSwrCache<FaqCache>(buildCacheKey(locale), CACHE_TTL_MS)
+//   );
+
+//   const [faqs, setFaqs] = useState<FaqItem[]>(
+//     () => initialCacheRef.current?.faqs ?? []
+//   );
+//   const [canManage, setCanManage] = useState<boolean>(
+//     () =>
+//       initialCacheRef.current?.canManage ??
+//       ["Admin", "Direktur", "Developer"].includes(user?.role || "")
+//   );
+//   const [searchQuery, setSearchQuery] = useState("");
+//   const [openIds, setOpenIds] = useState<number[]>([]);
+
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit FAQ
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [formCategory, setFormCategory] = useState("Umum");
+//   const [formQuestion, setFormQuestion] = useState("");
+//   const [formAnswer, setFormAnswer] = useState("");
+
+//   const fetchFaqs = useCallback(
+//     async (targetLocale: string, forceRefresh = false) => {
+//       const key = buildCacheKey(targetLocale);
+//       const cached = !forceRefresh
+//         ? readSwrCache<FaqCache>(key, CACHE_TTL_MS)
+//         : null;
+
+//       if (cached) {
+//         setFaqs(cached.faqs);
+//         setCanManage(cached.canManage);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       try {
+//         const params: Record<string, string | number> = {
+//           locale: targetLocale,
+//         };
+//         if (forceRefresh) params.refresh = 1;
+
+//         const res = await api.get("/faqs", { params });
+//         const d = res.data?.data;
+//         const freshFaqs: FaqItem[] = d?.faqs ?? [];
+//         const freshCanManage =
+//           typeof d?.permissions?.can_manage === "boolean"
+//             ? d.permissions.can_manage
+//             : ["Admin", "Direktur", "Developer"].includes(user?.role || "");
+
+//         setFaqs(freshFaqs);
+//         setCanManage(freshCanManage);
+//         writeSwrCache<FaqCache>(key, {
+//           faqs: freshFaqs,
+//           canManage: freshCanManage,
+//         });
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, "Gagal memuat daftar FAQ."),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [user?.role]
+//   );
+
+//   useEffect(() => {
+//     fetchFaqs(locale, false);
+//   }, [locale, fetchFaqs]);
+
+//   const toggleFaq = (id: number) => {
+//     setOpenIds((prev) =>
+//       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+//     );
+//   };
+
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setFormCategory("Umum");
+//     setFormQuestion("");
+//     setFormAnswer("");
+//     setShowModal(true);
+//   };
+
+//   const openEditModal = (faq: FaqItem) => {
+//     setEditingId(faq.id);
+//     setFormCategory(faq.raw_category || faq.category || "Umum");
+//     setFormQuestion(faq.raw_question || faq.question);
+//     setFormAnswer(faq.raw_answer || faq.answer);
+//     setShowModal(true);
+//   };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload = {
+//       category: formCategory,
+//       question: formQuestion.trim(),
+//       answer: formAnswer.trim(),
+//     };
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/faqs/${editingId}`, payload)
+//         : await api.post("/faqs", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "FAQ berhasil disimpan!",
+//       });
+//       setShowModal(false);
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       await fetchFaqs(locale, true);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan FAQ."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   // Optimistic Delete (otomatis rollback jika gagal di server)
+//   const handleDelete = async (id: number) => {
+//     if (!window.confirm("Hapus pertanyaan ini dari pusat bantuan?")) return;
+
+//     const prevFaqs = faqs;
+//     const nextFaqs = faqs.filter((item) => item.id !== id);
+//     const currentKey = buildCacheKey(locale);
+
+//     setFeedback(null);
+//     setFaqs(nextFaqs);
+//     setOpenIds((prev) => prev.filter((item) => item !== id));
+//     writeSwrCache<FaqCache>(currentKey, { faqs: nextFaqs, canManage });
+
+//     try {
+//       const res = await api.delete(`/faqs/${id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "FAQ berhasil dihapus!",
+//       });
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       writeSwrCache<FaqCache>(currentKey, { faqs: nextFaqs, canManage });
+//     } catch (err) {
+//       setFaqs(prevFaqs);
+//       writeSwrCache<FaqCache>(currentKey, { faqs: prevFaqs, canManage });
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus FAQ."),
+//       });
+//     }
+//   };
+
+//   const filteredFaqs = useMemo(() => {
+//     const q = searchQuery.trim().toLowerCase();
+//     if (!q) return faqs;
+//     return faqs.filter(
+//       (faq) =>
+//         faq.question.toLowerCase().includes(q) ||
+//         faq.answer.toLowerCase().includes(q) ||
+//         faq.category.toLowerCase().includes(q)
+//     );
+//   }, [faqs, searchQuery]);
+
+//   return (
+//     <div className="space-y-6 pb-10 max-w-4xl mx-auto text-slate-800 dark:text-slate-200 transition-colors">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <HelpCircle className="w-7 h-7 text-indigo-500 dark:text-indigo-400" />{" "}
+//             Pusat Bantuan (FAQ)
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Cari jawaban cepat untuk kendala sistem dan operasional
+//           </p>
+//         </div>
+
+//         {canManage && (
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm transition-colors"
+//           >
+//             <Plus className="w-4 h-4" /> Tambah FAQ
+//           </button>
+//         )}
+//       </div>
+
+//       {/* KONTEN FAQ */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         {/* SEARCH BAR */}
+//         <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//           <div className="relative w-full">
+//             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={searchQuery}
+//               onChange={(e) => setSearchQuery(e.target.value)}
+//               placeholder="Ketik kata kunci pertanyaan atau jawaban..."
+//               className="w-full pl-9 pr-9 py-3 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+//             />
+//             {searchQuery && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearchQuery("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </div>
+
+//         {/* DAFTAR FAQ */}
+//         <div className="p-6">
+//           {loading ? (
+//             <div className="space-y-3 animate-pulse">
+//               {Array.from({ length: 5 }).map((_, i) => (
+//                 <div
+//                   key={i}
+//                   className="h-14 bg-slate-200 dark:bg-slate-700 rounded-lg"
+//                 />
+//               ))}
+//             </div>
+//           ) : faqs.length === 0 ? (
+//             <div className="text-center text-slate-500 dark:text-slate-400 py-10">
+//               Tidak ada FAQ yang tersedia.
+//             </div>
+//           ) : filteredFaqs.length === 0 ? (
+//             <div className="text-center text-slate-500 dark:text-slate-400 py-10">
+//               Tidak ditemukan FAQ untuk kata kunci &quot;{searchQuery}&quot;.
+//             </div>
+//           ) : (
+//             <div className="space-y-3">
+//               {filteredFaqs.map((faq) => {
+//                 const isOpen = openIds.includes(faq.id);
+//                 return (
+//                   <div
+//                     key={faq.id}
+//                     className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-800 transition-colors"
+//                   >
+//                     <button
+//                       type="button"
+//                       onClick={() => toggleFaq(faq.id)}
+//                       className="w-full flex items-center justify-between p-4 text-left focus:outline-none hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors gap-3"
+//                     >
+//                       <div className="flex flex-wrap items-center gap-2">
+//                         <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900/30 px-2 py-0.5 rounded">
+//                           {faq.category}
+//                         </span>
+//                         <span className="font-semibold text-slate-800 dark:text-slate-200">
+//                           {faq.question}
+//                         </span>
+//                       </div>
+//                       <ChevronDown
+//                         className={`w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 transition-transform duration-200 ${
+//                           isOpen ? "rotate-180" : ""
+//                         }`}
+//                       />
+//                     </button>
+
+//                     {isOpen && (
+//                       <div className="p-4 pt-0 text-slate-600 dark:text-slate-300 text-sm border-t border-indigo-100 dark:border-slate-700 relative">
+//                         <div className="pt-3 whitespace-pre-wrap pr-16 leading-relaxed">
+//                           {faq.answer}
+//                         </div>
+
+//                         {canManage && (
+//                           <div className="absolute right-3 top-3 flex items-center gap-1">
+//                             <button
+//                               type="button"
+//                               onClick={() => openEditModal(faq)}
+//                               className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 p-1.5 rounded transition-colors"
+//                               title="Edit FAQ"
+//                             >
+//                               <Edit className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() => handleDelete(faq.id)}
+//                               className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded transition-colors"
+//                               title="Hapus FAQ"
+//                             >
+//                               <Trash2 className="w-4 h-4" />
+//                             </button>
+//                           </div>
+//                         )}
+//                       </div>
+//                     )}
+//                   </div>
+//                 );
+//               })}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* MODAL TAMBAH / EDIT FAQ */}
+//       {showModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-indigo-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {editingId ? "Edit FAQ" : "Buat FAQ Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSave} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Kategori
+//                 </label>
+//                 <select
+//                   required
+//                   value={formCategory}
+//                   onChange={(e) => setFormCategory(e.target.value)}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
+//                 >
+//                   {FAQ_CATEGORIES.map((c) => (
+//                     <option key={c.value} value={c.value}>
+//                       {c.label}
+//                     </option>
+//                   ))}
+//                 </select>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Pertanyaan
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={formQuestion}
+//                   onChange={(e) => setFormQuestion(e.target.value)}
+//                   placeholder="Cth: Bagaimana cara mencatat barang retur?"
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Jawaban Lengkap
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={5}
+//                   value={formAnswer}
+//                   onChange={(e) => setFormAnswer(e.target.value)}
+//                   placeholder="Tuliskan solusi atau langkah-langkah secara detail..."
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm leading-relaxed"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors"
+//                 >
+//                   {submitting
+//                     ? "Menyimpan..."
+//                     : editingId
+//                     ? "Simpan Perubahan"
+//                     : "Publikasikan FAQ"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/FAQPage.tsx
 import {
   useEffect,
@@ -1536,16 +2024,51 @@ const CACHE_PREFIX = "bmp_faqs_v1_";
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 menit (tetap revalidate di background)
 const buildCacheKey = (loc: string) => `${CACHE_PREFIX}${loc || "id"}`;
 
-const FAQ_CATEGORIES = [
-  { value: "Umum", label: "Umum" },
-  { value: "Akuntansi", label: "Akuntansi & Keuangan" },
-  { value: "Inventori", label: "Inventori Gudang" },
-  { value: "Teknis Sistem", label: "Teknis Sistem" },
-];
-
 export default function FAQPage() {
   const { user } = useAuth();
-  const { locale } = useLanguage();
+  const { t, locale } = useLanguage();
+
+  const faqCategories = useMemo(
+    () => [
+      { value: "Umum", label: t("faq.catGeneral") },
+      { value: "Akuntansi", label: t("faq.catAccounting") },
+      { value: "Inventori", label: t("faq.catInventory") },
+      { value: "Teknis Sistem", label: t("faq.catTechnical") },
+    ],
+    [t]
+  );
+
+  const getCategoryLabel = useCallback(
+    (category: string, rawCategory?: string) => {
+      const key = (rawCategory || category || "").trim().toLowerCase();
+      if (key === "umum" || key === "general") return t("faq.catGeneral");
+      if (
+        key === "akuntansi" ||
+        key === "akuntansi & keuangan" ||
+        key === "accounting" ||
+        key === "accounting & finance"
+      ) {
+        return t("faq.catAccounting");
+      }
+      if (
+        key === "inventori" ||
+        key === "inventori gudang" ||
+        key === "inventory" ||
+        key === "warehouse inventory"
+      ) {
+        return t("faq.catInventory");
+      }
+      if (
+        key === "teknis sistem" ||
+        key === "system technical" ||
+        key === "technical"
+      ) {
+        return t("faq.catTechnical");
+      }
+      return category;
+    },
+    [t]
+  );
 
   const initialCacheRef = useRef<FaqCache | null>(
     readSwrCache<FaqCache>(buildCacheKey(locale), CACHE_TTL_MS)
@@ -1616,13 +2139,13 @@ export default function FAQPage() {
       } catch (err) {
         setFeedback({
           type: "error",
-          msg: extractApiError(err, "Gagal memuat daftar FAQ."),
+          msg: extractApiError(err, t("faq.errLoad")),
         });
       } finally {
         setLoading(false);
       }
     },
-    [user?.role]
+    [user?.role, t]
   );
 
   useEffect(() => {
@@ -1669,7 +2192,7 @@ export default function FAQPage() {
 
       setFeedback({
         type: "success",
-        msg: res.data?.message || "FAQ berhasil disimpan!",
+        msg: res.data?.message || t("faq.saveSuccess"),
       });
       setShowModal(false);
       clearSwrCacheByPrefix(CACHE_PREFIX);
@@ -1677,7 +2200,7 @@ export default function FAQPage() {
     } catch (err) {
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal menyimpan FAQ."),
+        msg: extractApiError(err, t("faq.errSave")),
       });
     } finally {
       setSubmitting(false);
@@ -1686,7 +2209,7 @@ export default function FAQPage() {
 
   // Optimistic Delete (otomatis rollback jika gagal di server)
   const handleDelete = async (id: number) => {
-    if (!window.confirm("Hapus pertanyaan ini dari pusat bantuan?")) return;
+    if (!window.confirm(t("faq.confirmDelete"))) return;
 
     const prevFaqs = faqs;
     const nextFaqs = faqs.filter((item) => item.id !== id);
@@ -1701,7 +2224,7 @@ export default function FAQPage() {
       const res = await api.delete(`/faqs/${id}`);
       setFeedback({
         type: "success",
-        msg: res.data?.message || "FAQ berhasil dihapus!",
+        msg: res.data?.message || t("faq.deleteSuccess"),
       });
       clearSwrCacheByPrefix(CACHE_PREFIX);
       writeSwrCache<FaqCache>(currentKey, { faqs: nextFaqs, canManage });
@@ -1710,7 +2233,7 @@ export default function FAQPage() {
       writeSwrCache<FaqCache>(currentKey, { faqs: prevFaqs, canManage });
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal menghapus FAQ."),
+        msg: extractApiError(err, t("faq.errDelete")),
       });
     }
   };
@@ -1718,13 +2241,16 @@ export default function FAQPage() {
   const filteredFaqs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return faqs;
-    return faqs.filter(
-      (faq) =>
+    return faqs.filter((faq) => {
+      const displayCat = getCategoryLabel(faq.category, faq.raw_category);
+      return (
         faq.question.toLowerCase().includes(q) ||
         faq.answer.toLowerCase().includes(q) ||
-        faq.category.toLowerCase().includes(q)
-    );
-  }, [faqs, searchQuery]);
+        faq.category.toLowerCase().includes(q) ||
+        displayCat.toLowerCase().includes(q)
+      );
+    });
+  }, [faqs, searchQuery, getCategoryLabel]);
 
   return (
     <div className="space-y-6 pb-10 max-w-4xl mx-auto text-slate-800 dark:text-slate-200 transition-colors">
@@ -1753,10 +2279,10 @@ export default function FAQPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
             <HelpCircle className="w-7 h-7 text-indigo-500 dark:text-indigo-400" />{" "}
-            Pusat Bantuan (FAQ)
+            {t("faq.title")}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Cari jawaban cepat untuk kendala sistem dan operasional
+            {t("faq.subtitle")}
           </p>
         </div>
 
@@ -1766,7 +2292,7 @@ export default function FAQPage() {
             onClick={openCreateModal}
             className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium shadow-sm flex items-center justify-center gap-2 text-sm transition-colors"
           >
-            <Plus className="w-4 h-4" /> Tambah FAQ
+            <Plus className="w-4 h-4" /> {t("faq.addBtn")}
           </button>
         )}
       </div>
@@ -1781,7 +2307,7 @@ export default function FAQPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Ketik kata kunci pertanyaan atau jawaban..."
+              placeholder={t("faq.searchPlaceholder")}
               className="w-full pl-9 pr-9 py-3 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {searchQuery && (
@@ -1809,11 +2335,11 @@ export default function FAQPage() {
             </div>
           ) : faqs.length === 0 ? (
             <div className="text-center text-slate-500 dark:text-slate-400 py-10">
-              Tidak ada FAQ yang tersedia.
+              {t("faq.empty")}
             </div>
           ) : filteredFaqs.length === 0 ? (
             <div className="text-center text-slate-500 dark:text-slate-400 py-10">
-              Tidak ditemukan FAQ untuk kata kunci &quot;{searchQuery}&quot;.
+              {t("faq.emptySearch", { query: searchQuery })}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1831,7 +2357,7 @@ export default function FAQPage() {
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900/30 px-2 py-0.5 rounded">
-                          {faq.category}
+                          {getCategoryLabel(faq.category, faq.raw_category)}
                         </span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {faq.question}
@@ -1856,7 +2382,7 @@ export default function FAQPage() {
                               type="button"
                               onClick={() => openEditModal(faq)}
                               className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 p-1.5 rounded transition-colors"
-                              title="Edit FAQ"
+                              title={t("faq.editTitle")}
                             >
                               <Edit className="w-4 h-4" />
                             </button>
@@ -1864,7 +2390,7 @@ export default function FAQPage() {
                               type="button"
                               onClick={() => handleDelete(faq.id)}
                               className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 p-1.5 rounded transition-colors"
-                              title="Hapus FAQ"
+                              title={t("faq.deleteTitle")}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1892,7 +2418,9 @@ export default function FAQPage() {
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-                {editingId ? "Edit FAQ" : "Buat FAQ Baru"}
+                {editingId
+                  ? t("faq.modalEditTitle")
+                  : t("faq.modalCreateTitle")}
               </h3>
               <button
                 type="button"
@@ -1906,7 +2434,7 @@ export default function FAQPage() {
             <form onSubmit={handleSave} className="p-6 space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Kategori
+                  {t("faq.labelCategory")}
                 </label>
                 <select
                   required
@@ -1914,7 +2442,7 @@ export default function FAQPage() {
                   onChange={(e) => setFormCategory(e.target.value)}
                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  {FAQ_CATEGORIES.map((c) => (
+                  {faqCategories.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
                     </option>
@@ -1924,28 +2452,28 @@ export default function FAQPage() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Pertanyaan
+                  {t("faq.labelQuestion")}
                 </label>
                 <input
                   type="text"
                   required
                   value={formQuestion}
                   onChange={(e) => setFormQuestion(e.target.value)}
-                  placeholder="Cth: Bagaimana cara mencatat barang retur?"
+                  placeholder={t("faq.questionPlaceholder")}
                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 font-medium"
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Jawaban Lengkap
+                  {t("faq.labelAnswer")}
                 </label>
                 <textarea
                   required
                   rows={5}
                   value={formAnswer}
                   onChange={(e) => setFormAnswer(e.target.value)}
-                  placeholder="Tuliskan solusi atau langkah-langkah secara detail..."
+                  placeholder={t("faq.answerPlaceholder")}
                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 outline-none focus:ring-2 focus:ring-indigo-500 resize-none text-sm leading-relaxed"
                 />
               </div>
@@ -1956,7 +2484,7 @@ export default function FAQPage() {
                   onClick={() => setShowModal(false)}
                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
                 >
-                  Batal
+                  {t("faq.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -1964,10 +2492,10 @@ export default function FAQPage() {
                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors"
                 >
                   {submitting
-                    ? "Menyimpan..."
+                    ? t("faq.saving")
                     : editingId
-                    ? "Simpan Perubahan"
-                    : "Publikasikan FAQ"}
+                    ? t("faq.saveChanges")
+                    : t("faq.publishBtn")}
                 </button>
               </div>
             </form>
