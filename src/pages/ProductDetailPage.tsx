@@ -3830,6 +3830,844 @@
 //   );
 // }
 
+// // src/pages/ProductDetailPage.tsx
+// import { useEffect, useState, useCallback } from "react";
+// import { Link, useParams } from "react-router-dom";
+// import {
+//   ArrowLeft,
+//   Box,
+//   Printer,
+//   FileText,
+//   Download,
+//   MapPin,
+//   ShoppingBag,
+//   ShoppingCart,
+//   Settings,
+//   X,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { readSwrCache, writeSwrCache } from "../lib/swrCache";
+
+// type ProductDetail = {
+//   id: number;
+//   sku: string;
+//   name: string;
+//   category?: string | null;
+//   unit?: string | null;
+//   total_stock: number;
+//   hpp: number;
+//   sell_price: number;
+//   buy_price: number;
+// };
+
+// type StockRow = {
+//   id: number;
+//   quantity: number | string;
+//   warehouse?: { id?: number; code?: string; name: string };
+// };
+
+// type HistorySaleItem = {
+//   id: number;
+//   quantity: number | string;
+//   price: number | string;
+//   date?: string;
+//   reference_no?: string | null;
+//   contact_name?: string;
+//   sale?: {
+//     id: number;
+//     date: string;
+//     reference_no?: string | null;
+//     contact?: { name: string };
+//   };
+// };
+
+// type HistoryPurchaseItem = {
+//   id: number;
+//   quantity: number | string;
+//   price: number | string;
+//   date?: string;
+//   reference_no?: string | null;
+//   contact_name?: string;
+//   purchase?: {
+//     id: number;
+//     date: string;
+//     reference_no?: string | null;
+//     contact?: { name: string };
+//   };
+// };
+
+// type AdjustmentRow = {
+//   id: number;
+//   date: string;
+//   type: string;
+//   quantity: number | string;
+//   reason?: string | null;
+//   warehouse_name?: string;
+//   warehouse?: { name: string };
+// };
+
+// type LedgerHistoryRow = {
+//   date: string;
+//   type: string;
+//   ref: string;
+//   contact: string;
+//   qty_in: number;
+//   qty_out: number;
+//   balance: number;
+//   price: number;
+// };
+
+// type LedgerPrintPayload = {
+//   product: ProductDetail;
+//   reportTitle: string;
+//   dateExport: string;
+//   history: LedgerHistoryRow[];
+// };
+
+// type ProductDetailCache = {
+//   product: ProductDetail;
+//   stocks: StockRow[];
+//   saleHistory: HistorySaleItem[];
+//   purchaseHistory: HistoryPurchaseItem[];
+//   adjustments: AdjustmentRow[];
+// };
+
+// const detailCacheKey = (id: string) => `bmp_product_detail_v1_${id}`;
+
+// const formatRp = (val: number | string | null | undefined) =>
+//   `Rp ${Math.round(Number(val ?? 0)).toLocaleString("id-ID")}`;
+
+// const formatNum = (val: number | string | null | undefined) =>
+//   Number(val ?? 0).toLocaleString("id-ID");
+
+// const formatDate = (s?: string | null) =>
+//   s ? new Date(s).toLocaleDateString("id-ID") : "-";
+
+// const toArray = <T,>(val: unknown): T[] => {
+//   if (Array.isArray(val)) return val as T[];
+//   if (val && typeof val === "object") return Object.values(val) as T[];
+//   return [];
+// };
+
+// const escapeHtml = (str?: string | null): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// const buildLedgerHtml = (data: LedgerPrintPayload): string => {
+//   const rowsHtml =
+//     data.history.length === 0
+//       ? `<tr><td colspan="7" class="center text-muted" style="padding: 18px;">Belum ada pergerakan transaksi untuk produk ini.</td></tr>`
+//       : data.history
+//           .map((row) => {
+//             const rowClass =
+//               row.type === "Barang Masuk (PO)"
+//                 ? "row-in"
+//                 : row.type === "Barang Keluar (SO)"
+//                 ? "row-out"
+//                 : "row-adj";
+
+//             return `
+//               <tr class="${rowClass}">
+//                 <td class="center">${escapeHtml(formatDate(row.date))}</td>
+//                 <td class="center bold font-mono">${escapeHtml(row.ref)}</td>
+//                 <td>
+//                   <div class="bold">${escapeHtml(row.type)}</div>
+//                   <div class="sub-contact">${escapeHtml(row.contact)}</div>
+//                 </td>
+//                 <td class="center bold text-emerald">${
+//                   Number(row.qty_in ?? 0) > 0
+//                     ? `+${escapeHtml(formatNum(row.qty_in))}`
+//                     : "-"
+//                 }</td>
+//                 <td class="center bold text-rose">${
+//                   Number(row.qty_out ?? 0) > 0
+//                     ? `-${escapeHtml(formatNum(row.qty_out))}`
+//                     : "-"
+//                 }</td>
+//                 <td class="center bold text-blue">${escapeHtml(
+//                   formatNum(row.balance)
+//                 )}</td>
+//                 <td class="right">${
+//                   Number(row.price ?? 0) > 0
+//                     ? escapeHtml(formatRp(row.price))
+//                     : "-"
+//                 }</td>
+//               </tr>`;
+//           })
+//           .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="id">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>Kartu Stok - ${escapeHtml(data.product.sku)}</title>
+//   <style>
+//     @page { size: A4 landscape; margin: 12mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
+//     .header { border-bottom: 2px solid #1e40af; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+//     .company-name { font-size: 18px; font-weight: 900; color: #1e40af; }
+//     .doc-title { font-size: 14px; font-weight: bold; text-align: right; color: #0f172a; }
+//     .info-bar { display: flex; justify-content: space-between; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; }
+//     .info-bar p { margin: 2px 0; }
+//     .prod-name { font-size: 13px; font-weight: bold; }
+//     table { width: 100%; border-collapse: collapse; }
+//     thead { display: table-header-group; }
+//     tr { page-break-inside: avoid; }
+//     th, td { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: middle; }
+//     thead th { background-color: #1e40af; color: #ffffff; text-transform: uppercase; font-size: 10px; font-weight: bold; }
+//     .row-in { background-color: #ecfdf5; }
+//     .row-out { background-color: #fff1f2; }
+//     .row-adj { background-color: #f8fafc; }
+//     .center { text-align: center; }
+//     .right { text-align: right; }
+//     .left { text-align: left; }
+//     .bold { font-weight: bold; }
+//     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; }
+//     .sub-contact { font-size: 9.5px; color: #475569; margin-top: 2px; }
+//     .text-emerald { color: #047857; }
+//     .text-rose { color: #be123c; }
+//     .text-blue { color: #1e40af; }
+//     .text-muted { color: #64748b; }
+//   </style>
+// </head>
+// <body>
+//   <div class="header">
+//     <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+//     <div class="doc-title">${escapeHtml(data.reportTitle)}</div>
+//   </div>
+
+//   <div class="info-bar">
+//     <div>
+//       <p>Nama Barang: <span class="prod-name">${escapeHtml(
+//         data.product.name
+//       )}</span></p>
+//       <p>SKU: <b class="font-mono">${escapeHtml(
+//         data.product.sku
+//       )}</b> | Kategori: <b>${escapeHtml(
+//     data.product.category || "-"
+//   )}</b> | Satuan: <b>${escapeHtml(data.product.unit || "Unit")}</b></p>
+//     </div>
+//     <div class="right">
+//       <p>Waktu Cetak:</p>
+//       <p class="bold">${escapeHtml(data.dateExport)}</p>
+//     </div>
+//   </div>
+
+//   <table>
+//     <thead>
+//       <tr>
+//         <th class="center" style="width: 11%;">Tanggal</th>
+//         <th class="center" style="width: 16%;">No. Dokumen</th>
+//         <th class="left" style="width: 29%;">Keterangan / Relasi</th>
+//         <th class="center" style="width: 10%;">Masuk</th>
+//         <th class="center" style="width: 10%;">Keluar</th>
+//         <th class="center" style="width: 11%;">Saldo Sisa</th>
+//         <th class="right" style="width: 13%;">Harga Ref. Satuan</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       ${rowsHtml}
+//     </tbody>
+//   </table>
+// </body>
+// </html>`;
+// };
+
+// const printLedgerDirect = (data: LedgerPrintPayload) => {
+//   const html = buildLedgerHtml(data);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   document.title = `Kartu_Stok_${data.product.sku}`;
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
+// export default function ProductDetailPage() {
+//   const { id } = useParams<{ id: string }>();
+
+//   const initialCache = id
+//     ? readSwrCache<ProductDetailCache>(detailCacheKey(id))
+//     : null;
+
+//   const [product, setProduct] = useState<ProductDetail | null>(
+//     () => initialCache?.product ?? null
+//   );
+//   const [stocks, setStocks] = useState<StockRow[]>(
+//     () => initialCache?.stocks ?? []
+//   );
+//   const [saleHistory, setSaleHistory] = useState<HistorySaleItem[]>(
+//     () => initialCache?.saleHistory ?? []
+//   );
+//   const [purchaseHistory, setPurchaseHistory] = useState<HistoryPurchaseItem[]>(
+//     () => initialCache?.purchaseHistory ?? []
+//   );
+//   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>(
+//     () => initialCache?.adjustments ?? []
+//   );
+//   const [loading, setLoading] = useState<boolean>(() => initialCache === null);
+//   const [exporting, setExporting] = useState(false);
+//   const [errorMsg, setErrorMsg] = useState("");
+
+//   const fetchDetail = useCallback(
+//     async (targetId: string, forceRefresh = false) => {
+//       const key = detailCacheKey(targetId);
+//       const cached = !forceRefresh
+//         ? readSwrCache<ProductDetailCache>(key)
+//         : null;
+
+//       if (cached) {
+//         setProduct(cached.product);
+//         setStocks(cached.stocks);
+//         setSaleHistory(cached.saleHistory);
+//         setPurchaseHistory(cached.purchaseHistory);
+//         setAdjustments(cached.adjustments);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       setErrorMsg("");
+
+//       try {
+//         const res = await api.get(`/products/${targetId}`, {
+//           params: forceRefresh ? { refresh: 1 } : undefined,
+//         });
+//         const root = res.data?.data ?? res.data ?? {};
+//         const rawProd = root.product ?? (root.sku ? root : null);
+
+//         const normalizedProd: ProductDetail | null = rawProd
+//           ? {
+//               id: Number(rawProd.id),
+//               sku: String(rawProd.sku ?? ""),
+//               name: String(rawProd.name ?? ""),
+//               category: rawProd.category ?? null,
+//               unit: rawProd.unit ?? null,
+//               total_stock: Number(rawProd.total_stock ?? rawProd.stock ?? 0),
+//               hpp: Number(rawProd.hpp ?? 0),
+//               sell_price: Number(rawProd.sell_price ?? 0),
+//               buy_price: Number(rawProd.buy_price ?? 0),
+//             }
+//           : null;
+
+//         const nextStocks = toArray<StockRow>(
+//           root.stocks ?? root.product_stocks ?? rawProd?.stocks
+//         );
+//         const nextSales = toArray<HistorySaleItem>(
+//           root.sale_history ??
+//             root.saleHistory ??
+//             root.sales ??
+//             root.sale_items ??
+//             rawProd?.sale_items
+//         );
+//         const nextPurchases = toArray<HistoryPurchaseItem>(
+//           root.purchase_history ??
+//             root.purchaseHistory ??
+//             root.purchases ??
+//             root.purchase_items ??
+//             rawProd?.purchase_items
+//         );
+//         const nextAdjustments = toArray<AdjustmentRow>(
+//           root.adjustments ??
+//             root.stock_adjustments ??
+//             root.stockAdjustments ??
+//             root.adjustment_history ??
+//             rawProd?.stock_adjustments
+//         );
+
+//         setProduct(normalizedProd);
+//         setStocks(nextStocks);
+//         setSaleHistory(nextSales);
+//         setPurchaseHistory(nextPurchases);
+//         setAdjustments(nextAdjustments);
+
+//         if (normalizedProd) {
+//           writeSwrCache<ProductDetailCache>(key, {
+//             product: normalizedProd,
+//             stocks: nextStocks,
+//             saleHistory: nextSales,
+//             purchaseHistory: nextPurchases,
+//             adjustments: nextAdjustments,
+//           });
+//         }
+//       } catch (err) {
+//         setErrorMsg(extractApiError(err, "Gagal memuat detail kartu stok."));
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     []
+//   );
+
+//   useEffect(() => {
+//     if (!id) return;
+//     fetchDetail(id, false);
+
+//     const handleUpdated = () => fetchDetail(id, true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [id, fetchDetail]);
+
+//   const handleExportLedger = async (format: "csv" | "pdf") => {
+//     if (!id || !product || exporting) return;
+//     setExporting(true);
+//     setErrorMsg("");
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get(`/products/${id}/export-ledger`, {
+//           params: { format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `Kartu_Stok_${product.sku}.csv`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//       } else {
+//         const res = await api.get(`/products/${id}/export-ledger`, {
+//           params: { format: "json" },
+//         });
+//         const d = res.data?.data ?? res.data;
+//         if (d) {
+//           printLedgerDirect({
+//             product: d.product ?? product,
+//             reportTitle:
+//               d.reportTitle ?? d.report_title ?? "KARTU STOK (BIN CARD)",
+//             dateExport:
+//               d.dateExport ??
+//               d.date_export ??
+//               new Date().toLocaleString("id-ID"),
+//             history: toArray<LedgerHistoryRow>(d.history),
+//           });
+//         }
+//       }
+//     } catch (err) {
+//       setErrorMsg(extractApiError(err, "Gagal mengekspor kartu stok."));
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   if (loading && !product) {
+//     return (
+//       <div className="space-y-6 pb-10 animate-pulse">
+//         <div className="flex flex-col md:flex-row justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
+//           <div className="flex items-center gap-4">
+//             <div className="w-10 h-10 bg-slate-200 dark:bg-slate-700 rounded-lg" />
+//             <div className="space-y-2">
+//               <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded-lg w-72" />
+//               <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-52" />
+//             </div>
+//           </div>
+//           <div className="h-10 bg-slate-200 dark:bg-slate-700 rounded-lg w-44" />
+//         </div>
+
+//         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+//           {Array.from({ length: 4 }).map((_, i) => (
+//             <div
+//               key={i}
+//               className="h-24 bg-slate-200 dark:bg-slate-700 rounded-xl"
+//             />
+//           ))}
+//         </div>
+
+//         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+//           <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//           <div className="lg:col-span-2 space-y-6">
+//             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//             <div className="h-52 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//             <div className="h-44 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+//           </div>
+//         </div>
+//       </div>
+//     );
+//   }
+
+//   if (!product) {
+//     return (
+//       <div className="p-8 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-center space-y-3">
+//         <p className="text-red-600 dark:text-red-400 font-bold">
+//           {errorMsg || "Produk tidak ditemukan."}
+//         </p>
+//         <Link
+//           to="/produk"
+//           className="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold hover:underline"
+//         >
+//           <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Produk
+//         </Link>
+//       </div>
+//     );
+//   }
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {errorMsg && (
+//         <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-800 text-red-800 dark:text-red-300 px-4 py-3 rounded-lg text-sm font-medium flex justify-between items-center">
+//           <span>{errorMsg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setErrorMsg("")}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER KARTU STOK */}
+//       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
+//         <div className="flex items-center gap-4">
+//           <Link
+//             to="/produk"
+//             className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 p-2 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 transition-colors"
+//           >
+//             <ArrowLeft className="w-5 h-5" />
+//           </Link>
+//           <div>
+//             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//               <Box className="text-blue-600 dark:text-blue-400 w-6 h-6" /> Detail
+//               Kartu Stok: {product.name}
+//             </h1>
+//             <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
+//               SKU: <span className="font-mono font-bold">{product.sku}</span> |
+//               Kategori: {product.category || "-"}
+//             </p>
+//           </div>
+//         </div>
+
+//         {/* DROPDOWN EKSPOR KARTU STOK */}
+//         <div className="relative group z-20">
+//           <button
+//             type="button"
+//             disabled={exporting}
+//             className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+//           >
+//             <Printer className="w-4 h-4" />{" "}
+//             {exporting ? "Menyiapkan..." : "Ekspor Kartu Stok"}
+//           </button>
+//           <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//               <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                 Pilih Format Cetak
+//               </div>
+//               <button
+//                 type="button"
+//                 disabled={exporting}
+//                 onClick={() => handleExportLedger("pdf")}
+//                 className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-50 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2 transition-colors"
+//               >
+//                 <FileText className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />{" "}
+//                 Cetak Dokumen (PDF)
+//               </button>
+//               <button
+//                 type="button"
+//                 disabled={exporting}
+//                 onClick={() => handleExportLedger("csv")}
+//                 className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 disabled:opacity-50 flex items-center gap-2 transition-colors"
+//               >
+//                 <Download className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />{" "}
+//                 Unduh Excel (CSV)
+//               </button>
+//             </div>
+//           </div>
+//         </div>
+//       </div>
+
+//       {/* KARTU METRIK */}
+//       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+//           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
+//             Total Stok Beredar
+//           </p>
+//           <h3
+//             className={`text-2xl font-black ${
+//               product.total_stock <= 0
+//                 ? "text-red-500 dark:text-red-400"
+//                 : "text-emerald-600 dark:text-emerald-400"
+//             }`}
+//           >
+//             {formatNum(product.total_stock)}{" "}
+//             <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
+//               {product.unit || "Unit"}
+//             </span>
+//           </h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500 dark:border-l-orange-400 transition-colors">
+//           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
+//             HPP (Moving Average)
+//           </p>
+//           <h3 className="text-xl font-bold text-orange-600 dark:text-orange-400">
+//             {formatRp(product.hpp)}
+//           </h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+//           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
+//             Harga Jual Acuan
+//           </p>
+//           <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//             {formatRp(product.sell_price)}
+//           </h3>
+//         </div>
+//         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+//           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
+//             Harga Beli Akhir
+//           </p>
+//           <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//             {formatRp(product.buy_price)}
+//           </h3>
+//         </div>
+//       </div>
+
+//       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+//         {/* PANEL KIRI: PETA GUDANG */}
+//         <div className="lg:col-span-1">
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//             <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/50 font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 text-sm uppercase">
+//               <MapPin className="w-4 h-4" /> Peta Lokasi Gudang
+//             </div>
+//             {stocks.length === 0 ? (
+//               <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
+//                 Belum ada alokasi stok di gudang manapun.
+//               </div>
+//             ) : (
+//               stocks.map((st) => (
+//                 <div
+//                   key={st.id}
+//                   className="flex justify-between items-center p-4 border-b border-slate-100 dark:border-slate-700 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                 >
+//                   <span className="font-bold text-sm text-slate-700 dark:text-slate-200">
+//                     {st.warehouse?.name || "Gudang Utama"}
+//                   </span>
+//                   <span className="font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800/40 px-2.5 py-1 rounded text-xs">
+//                     {formatNum(st.quantity)} {product.unit || "Unit"}
+//                   </span>
+//                 </div>
+//               ))
+//             )}
+//           </div>
+//         </div>
+
+//         {/* PANEL KANAN: 3 RIWAYAT MUTASI */}
+//         <div className="lg:col-span-2 space-y-6">
+//           {/* HISTORI PENJUALAN */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//             <div className="p-4 border-b border-indigo-100 dark:border-indigo-900/30 bg-indigo-50 dark:bg-indigo-900/20 font-bold text-indigo-800 dark:text-indigo-400 flex items-center gap-2 text-sm uppercase">
+//               <ShoppingBag className="w-4 h-4" /> Histori Penjualan (Barang
+//               Keluar)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Customer (Pelanggan)</th>
+//                     <th className="p-3 text-center">Qty Keluar</th>
+//                     <th className="p-3 text-right">Harga Satuan</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {saleHistory.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={4}
+//                         className="p-6 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         Belum ada riwayat penjualan produk ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     saleHistory.map((sh) => (
+//                       <tr
+//                         key={sh.id}
+//                         className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+//                           {formatDate(sh.sale?.date ?? sh.date)}
+//                         </td>
+//                         <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+//                           {sh.sale?.contact?.name || sh.contact_name || "-"}
+//                           <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+//                             {sh.sale?.reference_no ||
+//                               sh.reference_no ||
+//                               (sh.sale?.id ? `SO #${sh.sale.id}` : "-")}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-center font-black text-indigo-600 dark:text-indigo-400 text-lg">
+//                           {formatNum(sh.quantity)}
+//                         </td>
+//                         <td className="p-3 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+//                           {formatRp(sh.price)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+
+//           {/* HISTORI PEMBELIAN */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//             <div className="p-4 border-b border-orange-100 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-900/20 font-bold text-orange-800 dark:text-orange-400 flex items-center gap-2 text-sm uppercase">
+//               <ShoppingCart className="w-4 h-4" /> Histori Pembelian (Barang
+//               Masuk)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Supplier (Pemasok)</th>
+//                     <th className="p-3 text-center">Qty Masuk</th>
+//                     <th className="p-3 text-right">Harga Beli</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {purchaseHistory.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={4}
+//                         className="p-6 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         Belum ada riwayat kulakan produk ini.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     purchaseHistory.map((ph) => (
+//                       <tr
+//                         key={ph.id}
+//                         className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+//                           {formatDate(ph.purchase?.date ?? ph.date)}
+//                         </td>
+//                         <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+//                           {ph.purchase?.contact?.name || ph.contact_name || "-"}
+//                           <span className="block text-[10px] text-slate-400 dark:text-slate-500 font-mono">
+//                             {ph.purchase?.reference_no ||
+//                               ph.reference_no ||
+//                               (ph.purchase?.id ? `PO #${ph.purchase.id}` : "-")}
+//                           </span>
+//                         </td>
+//                         <td className="p-3 text-center font-black text-orange-600 dark:text-orange-400 text-lg">
+//                           {formatNum(ph.quantity)}
+//                         </td>
+//                         <td className="p-3 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+//                           {formatRp(ph.price)}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+
+//           {/* HISTORI STOCK OPNAME */}
+//           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//             <div className="p-4 border-b border-teal-100 dark:border-teal-900/30 bg-teal-50 dark:bg-teal-900/20 font-bold text-teal-800 dark:text-teal-400 flex items-center gap-2 text-sm uppercase">
+//               <Settings className="w-4 h-4" /> Histori Stock Opname
+//               (Penyesuaian)
+//             </div>
+//             <div className="overflow-x-auto max-h-64">
+//               <table className="w-full text-left text-sm">
+//                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+//                   <tr>
+//                     <th className="p-3">Tanggal</th>
+//                     <th className="p-3">Gudang Tempat Mutasi</th>
+//                     <th className="p-3 text-center">Mutasi</th>
+//                     <th className="p-3">Catatan / Alasan</th>
+//                   </tr>
+//                 </thead>
+//                 <tbody>
+//                   {adjustments.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={4}
+//                         className="p-6 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         Belum ada riwayat penyesuaian stok.
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     adjustments.map((adj) => (
+//                       <tr
+//                         key={adj.id}
+//                         className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="p-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+//                           {formatDate(adj.date)}
+//                         </td>
+//                         <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
+//                           {adj.warehouse?.name || adj.warehouse_name || "-"}
+//                         </td>
+//                         <td
+//                           className={`p-3 text-center font-black text-lg ${
+//                             adj.type === "Penambahan"
+//                               ? "text-teal-600 dark:text-teal-400"
+//                               : "text-red-600 dark:text-red-400"
+//                           }`}
+//                         >
+//                           {adj.type === "Penambahan" ? "+" : "-"}
+//                           {formatNum(adj.quantity)}
+//                         </td>
+//                         <td className="p-3 text-xs text-slate-500 dark:text-slate-400 italic">
+//                           {adj.reason || "-"}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </tbody>
+//               </table>
+//             </div>
+//           </div>
+//         </div>
+//       </div>
+//     </div>
+//   );
+// }
+
 // src/pages/ProductDetailPage.tsx
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -3846,6 +4684,7 @@ import {
   X,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { readSwrCache, writeSwrCache } from "../lib/swrCache";
 
 type ProductDetail = {
@@ -3924,6 +4763,23 @@ type LedgerPrintPayload = {
   history: LedgerHistoryRow[];
 };
 
+type LedgerPrintLabels = {
+  lang: string;
+  dateLocale: string;
+  itemName: string;
+  category: string;
+  unit: string;
+  printTime: string;
+  colDate: string;
+  colDocNo: string;
+  colDesc: string;
+  colIn: string;
+  colOut: string;
+  colBalance: string;
+  colRefPrice: string;
+  empty: string;
+};
+
 type ProductDetailCache = {
   product: ProductDetail;
   stocks: StockRow[];
@@ -3940,9 +4796,6 @@ const formatRp = (val: number | string | null | undefined) =>
 const formatNum = (val: number | string | null | undefined) =>
   Number(val ?? 0).toLocaleString("id-ID");
 
-const formatDate = (s?: string | null) =>
-  s ? new Date(s).toLocaleDateString("id-ID") : "-";
-
 const toArray = <T,>(val: unknown): T[] => {
   if (Array.isArray(val)) return val as T[];
   if (val && typeof val === "object") return Object.values(val) as T[];
@@ -3957,10 +4810,18 @@ const escapeHtml = (str?: string | null): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-const buildLedgerHtml = (data: LedgerPrintPayload): string => {
+const buildLedgerHtml = (
+  data: LedgerPrintPayload,
+  labels: LedgerPrintLabels
+): string => {
+  const fmtDate = (s?: string | null) =>
+    s ? new Date(s).toLocaleDateString(labels.dateLocale) : "-";
+
   const rowsHtml =
     data.history.length === 0
-      ? `<tr><td colspan="7" class="center text-muted" style="padding: 18px;">Belum ada pergerakan transaksi untuk produk ini.</td></tr>`
+      ? `<tr><td colspan="7" class="center text-muted" style="padding: 18px;">${escapeHtml(
+          labels.empty
+        )}</td></tr>`
       : data.history
           .map((row) => {
             const rowClass =
@@ -3972,7 +4833,7 @@ const buildLedgerHtml = (data: LedgerPrintPayload): string => {
 
             return `
               <tr class="${rowClass}">
-                <td class="center">${escapeHtml(formatDate(row.date))}</td>
+                <td class="center">${escapeHtml(fmtDate(row.date))}</td>
                 <td class="center bold font-mono">${escapeHtml(row.ref)}</td>
                 <td>
                   <div class="bold">${escapeHtml(row.type)}</div>
@@ -4001,10 +4862,12 @@ const buildLedgerHtml = (data: LedgerPrintPayload): string => {
           .join("");
 
   return `<!DOCTYPE html>
-<html lang="id">
+<html lang="${escapeHtml(labels.lang)}">
 <head>
   <meta charset="UTF-8" />
-  <title>Kartu Stok - ${escapeHtml(data.product.sku)}</title>
+  <title>${escapeHtml(data.reportTitle)} - ${escapeHtml(
+    data.product.sku
+  )}</title>
   <style>
     @page { size: A4 landscape; margin: 12mm; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -4043,17 +4906,19 @@ const buildLedgerHtml = (data: LedgerPrintPayload): string => {
 
   <div class="info-bar">
     <div>
-      <p>Nama Barang: <span class="prod-name">${escapeHtml(
-        data.product.name
-      )}</span></p>
+      <p>${escapeHtml(labels.itemName)} <span class="prod-name">${escapeHtml(
+    data.product.name
+  )}</span></p>
       <p>SKU: <b class="font-mono">${escapeHtml(
         data.product.sku
-      )}</b> | Kategori: <b>${escapeHtml(
+      )}</b> | ${escapeHtml(labels.category)} <b>${escapeHtml(
     data.product.category || "-"
-  )}</b> | Satuan: <b>${escapeHtml(data.product.unit || "Unit")}</b></p>
+  )}</b> | ${escapeHtml(labels.unit)} <b>${escapeHtml(
+    data.product.unit || "Unit"
+  )}</b></p>
     </div>
     <div class="right">
-      <p>Waktu Cetak:</p>
+      <p>${escapeHtml(labels.printTime)}</p>
       <p class="bold">${escapeHtml(data.dateExport)}</p>
     </div>
   </div>
@@ -4061,25 +4926,32 @@ const buildLedgerHtml = (data: LedgerPrintPayload): string => {
   <table>
     <thead>
       <tr>
-        <th class="center" style="width: 11%;">Tanggal</th>
-        <th class="center" style="width: 16%;">No. Dokumen</th>
-        <th class="left" style="width: 29%;">Keterangan / Relasi</th>
-        <th class="center" style="width: 10%;">Masuk</th>
-        <th class="center" style="width: 10%;">Keluar</th>
-        <th class="center" style="width: 11%;">Saldo Sisa</th>
-        <th class="right" style="width: 13%;">Harga Ref. Satuan</th>
+        <th class="center" style="width: 11%;">${escapeHtml(labels.colDate)}</th>
+        <th class="center" style="width: 16%;">${escapeHtml(
+          labels.colDocNo
+        )}</th>
+        <th class="left" style="width: 29%;">${escapeHtml(labels.colDesc)}</th>
+        <th class="center" style="width: 10%;">${escapeHtml(labels.colIn)}</th>
+        <th class="center" style="width: 10%;">${escapeHtml(labels.colOut)}</th>
+        <th class="center" style="width: 11%;">${escapeHtml(
+          labels.colBalance
+        )}</th>
+        <th class="right" style="width: 13%;">${escapeHtml(
+          labels.colRefPrice
+        )}</th>
       </tr>
     </thead>
-    <tbody>
-      ${rowsHtml}
-    </tbody>
+    <tbody>${rowsHtml}</tbody>
   </table>
 </body>
 </html>`;
 };
 
-const printLedgerDirect = (data: LedgerPrintPayload) => {
-  const html = buildLedgerHtml(data);
+const printLedgerDirect = (
+  data: LedgerPrintPayload,
+  labels: LedgerPrintLabels
+) => {
+  const html = buildLedgerHtml(data, labels);
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
   iframe.style.right = "0";
@@ -4104,9 +4976,7 @@ const printLedgerDirect = (data: LedgerPrintPayload) => {
     if (cleaned) return;
     cleaned = true;
     document.title = prevTitle;
-    if (iframe.parentNode) {
-      iframe.parentNode.removeChild(iframe);
-    }
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
   };
 
   iframeDoc.open();
@@ -4125,6 +4995,14 @@ const printLedgerDirect = (data: LedgerPrintPayload) => {
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { t, locale } = useLanguage();
+  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+  const formatDate = useCallback(
+    (s?: string | null) =>
+      s ? new Date(s).toLocaleDateString(dateLocale) : "-",
+    [dateLocale]
+  );
 
   const initialCache = id
     ? readSwrCache<ProductDetailCache>(detailCacheKey(id))
@@ -4231,18 +5109,17 @@ export default function ProductDetailPage() {
           });
         }
       } catch (err) {
-        setErrorMsg(extractApiError(err, "Gagal memuat detail kartu stok."));
+        setErrorMsg(extractApiError(err, t("productDetail.errLoad")));
       } finally {
         setLoading(false);
       }
     },
-    []
+    [t]
   );
 
   useEffect(() => {
     if (!id) return;
     fetchDetail(id, false);
-
     const handleUpdated = () => fetchDetail(id, true);
     window.addEventListener("finance-updated", handleUpdated);
     return () => window.removeEventListener("finance-updated", handleUpdated);
@@ -4270,20 +5147,37 @@ export default function ProductDetailPage() {
         });
         const d = res.data?.data ?? res.data;
         if (d) {
-          printLedgerDirect({
-            product: d.product ?? product,
-            reportTitle:
-              d.reportTitle ?? d.report_title ?? "KARTU STOK (BIN CARD)",
-            dateExport:
-              d.dateExport ??
-              d.date_export ??
-              new Date().toLocaleString("id-ID"),
-            history: toArray<LedgerHistoryRow>(d.history),
-          });
+          printLedgerDirect(
+            {
+              product: d.product ?? product,
+              reportTitle: t("productDetail.printDefaultTitle"),
+              dateExport:
+                d.dateExport ??
+                d.date_export ??
+                new Date().toLocaleString(dateLocale),
+              history: toArray<LedgerHistoryRow>(d.history),
+            },
+            {
+              lang: locale === "en" ? "en" : "id",
+              dateLocale,
+              itemName: t("productDetail.printItemName"),
+              category: t("productDetail.category"),
+              unit: t("productDetail.printUnit"),
+              printTime: t("productDetail.printTime"),
+              colDate: t("productDetail.colDate"),
+              colDocNo: t("productDetail.printColDocNo"),
+              colDesc: t("productDetail.printColDesc"),
+              colIn: t("productDetail.printColIn"),
+              colOut: t("productDetail.printColOut"),
+              colBalance: t("productDetail.printColBalance"),
+              colRefPrice: t("productDetail.printColRefPrice"),
+              empty: t("productDetail.printEmpty"),
+            }
+          );
         }
       }
     } catch (err) {
-      setErrorMsg(extractApiError(err, "Gagal mengekspor kartu stok."));
+      setErrorMsg(extractApiError(err, t("productDetail.errExport")));
     } finally {
       setExporting(false);
     }
@@ -4302,7 +5196,6 @@ export default function ProductDetailPage() {
           </div>
           <div className="h-10 bg-slate-200 dark:bg-slate-700 rounded-lg w-44" />
         </div>
-
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div
@@ -4311,7 +5204,6 @@ export default function ProductDetailPage() {
             />
           ))}
         </div>
-
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="h-64 bg-slate-200 dark:bg-slate-700 rounded-xl" />
           <div className="lg:col-span-2 space-y-6">
@@ -4328,13 +5220,13 @@ export default function ProductDetailPage() {
     return (
       <div className="p-8 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-center space-y-3">
         <p className="text-red-600 dark:text-red-400 font-bold">
-          {errorMsg || "Produk tidak ditemukan."}
+          {errorMsg || t("productDetail.notFound")}
         </p>
         <Link
           to="/produk"
           className="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold hover:underline"
         >
-          <ArrowLeft className="w-4 h-4" /> Kembali ke Daftar Produk
+          <ArrowLeft className="w-4 h-4" /> {t("productDetail.backToList")}
         </Link>
       </div>
     );
@@ -4366,17 +5258,16 @@ export default function ProductDetailPage() {
           </Link>
           <div>
             <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
-              <Box className="text-blue-600 dark:text-blue-400 w-6 h-6" /> Detail
-              Kartu Stok: {product.name}
+              <Box className="text-blue-600 dark:text-blue-400 w-6 h-6" />{" "}
+              {t("productDetail.title")} {product.name}
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
-              SKU: <span className="font-mono font-bold">{product.sku}</span> |
-              Kategori: {product.category || "-"}
+              SKU: <span className="font-mono font-bold">{product.sku}</span> |{" "}
+              {t("productDetail.category")} {product.category || "-"}
             </p>
           </div>
         </div>
 
-        {/* DROPDOWN EKSPOR KARTU STOK */}
         <div className="relative group z-20">
           <button
             type="button"
@@ -4384,12 +5275,14 @@ export default function ProductDetailPage() {
             className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
           >
             <Printer className="w-4 h-4" />{" "}
-            {exporting ? "Menyiapkan..." : "Ekspor Kartu Stok"}
+            {exporting
+              ? t("productDetail.preparing")
+              : t("productDetail.exportBtn")}
           </button>
           <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
               <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
-                Pilih Format Cetak
+                {t("productDetail.selectFormat")}
               </div>
               <button
                 type="button"
@@ -4398,7 +5291,7 @@ export default function ProductDetailPage() {
                 className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-50 border-b border-slate-100 dark:border-slate-700 flex items-center gap-2 transition-colors"
               >
                 <FileText className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />{" "}
-                Cetak Dokumen (PDF)
+                {t("productDetail.printPdf")}
               </button>
               <button
                 type="button"
@@ -4407,7 +5300,7 @@ export default function ProductDetailPage() {
                 className="w-full text-left px-4 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 disabled:opacity-50 flex items-center gap-2 transition-colors"
               >
                 <Download className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />{" "}
-                Unduh Excel (CSV)
+                {t("productDetail.downloadCsv")}
               </button>
             </div>
           </div>
@@ -4418,7 +5311,7 @@ export default function ProductDetailPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
-            Total Stok Beredar
+            {t("productDetail.metricTotalStock")}
           </p>
           <h3
             className={`text-2xl font-black ${
@@ -4435,7 +5328,7 @@ export default function ProductDetailPage() {
         </div>
         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500 dark:border-l-orange-400 transition-colors">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
-            HPP (Moving Average)
+            {t("productDetail.metricHpp")}
           </p>
           <h3 className="text-xl font-bold text-orange-600 dark:text-orange-400">
             {formatRp(product.hpp)}
@@ -4443,7 +5336,7 @@ export default function ProductDetailPage() {
         </div>
         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
-            Harga Jual Acuan
+            {t("productDetail.metricSellPrice")}
           </p>
           <h3 className="text-xl font-bold text-slate-800 dark:text-white">
             {formatRp(product.sell_price)}
@@ -4451,7 +5344,7 @@ export default function ProductDetailPage() {
         </div>
         <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-bold uppercase mb-1">
-            Harga Beli Akhir
+            {t("productDetail.metricBuyPrice")}
           </p>
           <h3 className="text-xl font-bold text-slate-800 dark:text-white">
             {formatRp(product.buy_price)}
@@ -4460,15 +5353,16 @@ export default function ProductDetailPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* PANEL KIRI: PETA GUDANG */}
+        {/* PETA GUDANG */}
         <div className="lg:col-span-1">
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div className="p-4 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/50 font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2 text-sm uppercase">
-              <MapPin className="w-4 h-4" /> Peta Lokasi Gudang
+              <MapPin className="w-4 h-4" />{" "}
+              {t("productDetail.warehouseMapTitle")}
             </div>
             {stocks.length === 0 ? (
               <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-sm">
-                Belum ada alokasi stok di gudang manapun.
+                {t("productDetail.warehouseMapEmpty")}
               </div>
             ) : (
               stocks.map((st) => (
@@ -4477,7 +5371,7 @@ export default function ProductDetailPage() {
                   className="flex justify-between items-center p-4 border-b border-slate-100 dark:border-slate-700 last:border-b-0 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
                 >
                   <span className="font-bold text-sm text-slate-700 dark:text-slate-200">
-                    {st.warehouse?.name || "Gudang Utama"}
+                    {st.warehouse?.name || t("productDetail.mainWarehouse")}
                   </span>
                   <span className="font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800/40 px-2.5 py-1 rounded text-xs">
                     {formatNum(st.quantity)} {product.unit || "Unit"}
@@ -4488,22 +5382,26 @@ export default function ProductDetailPage() {
           </div>
         </div>
 
-        {/* PANEL KANAN: 3 RIWAYAT MUTASI */}
+        {/* 3 RIWAYAT MUTASI */}
         <div className="lg:col-span-2 space-y-6">
           {/* HISTORI PENJUALAN */}
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div className="p-4 border-b border-indigo-100 dark:border-indigo-900/30 bg-indigo-50 dark:bg-indigo-900/20 font-bold text-indigo-800 dark:text-indigo-400 flex items-center gap-2 text-sm uppercase">
-              <ShoppingBag className="w-4 h-4" /> Histori Penjualan (Barang
-              Keluar)
+              <ShoppingBag className="w-4 h-4" />{" "}
+              {t("productDetail.salesHistoryTitle")}
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="p-3">Tanggal</th>
-                    <th className="p-3">Customer (Pelanggan)</th>
-                    <th className="p-3 text-center">Qty Keluar</th>
-                    <th className="p-3 text-right">Harga Satuan</th>
+                    <th className="p-3">{t("productDetail.colDate")}</th>
+                    <th className="p-3">{t("productDetail.colCustomer")}</th>
+                    <th className="p-3 text-center">
+                      {t("productDetail.colQtyOut")}
+                    </th>
+                    <th className="p-3 text-right">
+                      {t("productDetail.colUnitPrice")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4513,7 +5411,7 @@ export default function ProductDetailPage() {
                         colSpan={4}
                         className="p-6 text-center text-slate-500 dark:text-slate-400"
                       >
-                        Belum ada riwayat penjualan produk ini.
+                        {t("productDetail.emptySales")}
                       </td>
                     </tr>
                   ) : (
@@ -4550,17 +5448,21 @@ export default function ProductDetailPage() {
           {/* HISTORI PEMBELIAN */}
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div className="p-4 border-b border-orange-100 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-900/20 font-bold text-orange-800 dark:text-orange-400 flex items-center gap-2 text-sm uppercase">
-              <ShoppingCart className="w-4 h-4" /> Histori Pembelian (Barang
-              Masuk)
+              <ShoppingCart className="w-4 h-4" />{" "}
+              {t("productDetail.purchaseHistoryTitle")}
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="p-3">Tanggal</th>
-                    <th className="p-3">Supplier (Pemasok)</th>
-                    <th className="p-3 text-center">Qty Masuk</th>
-                    <th className="p-3 text-right">Harga Beli</th>
+                    <th className="p-3">{t("productDetail.colDate")}</th>
+                    <th className="p-3">{t("productDetail.colSupplier")}</th>
+                    <th className="p-3 text-center">
+                      {t("productDetail.colQtyIn")}
+                    </th>
+                    <th className="p-3 text-right">
+                      {t("productDetail.colBuyPrice")}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4570,7 +5472,7 @@ export default function ProductDetailPage() {
                         colSpan={4}
                         className="p-6 text-center text-slate-500 dark:text-slate-400"
                       >
-                        Belum ada riwayat kulakan produk ini.
+                        {t("productDetail.emptyPurchases")}
                       </td>
                     </tr>
                   ) : (
@@ -4607,17 +5509,19 @@ export default function ProductDetailPage() {
           {/* HISTORI STOCK OPNAME */}
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div className="p-4 border-b border-teal-100 dark:border-teal-900/30 bg-teal-50 dark:bg-teal-900/20 font-bold text-teal-800 dark:text-teal-400 flex items-center gap-2 text-sm uppercase">
-              <Settings className="w-4 h-4" /> Histori Stock Opname
-              (Penyesuaian)
+              <Settings className="w-4 h-4" />{" "}
+              {t("productDetail.adjustmentHistoryTitle")}
             </div>
             <div className="overflow-x-auto max-h-64">
               <table className="w-full text-left text-sm">
                 <thead className="bg-white dark:bg-slate-800 sticky top-0 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="p-3">Tanggal</th>
-                    <th className="p-3">Gudang Tempat Mutasi</th>
-                    <th className="p-3 text-center">Mutasi</th>
-                    <th className="p-3">Catatan / Alasan</th>
+                    <th className="p-3">{t("productDetail.colDate")}</th>
+                    <th className="p-3">{t("productDetail.colWarehouse")}</th>
+                    <th className="p-3 text-center">
+                      {t("productDetail.colMutation")}
+                    </th>
+                    <th className="p-3">{t("productDetail.colReason")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4627,7 +5531,7 @@ export default function ProductDetailPage() {
                         colSpan={4}
                         className="p-6 text-center text-slate-500 dark:text-slate-400"
                       >
-                        Belum ada riwayat penyesuaian stok.
+                        {t("productDetail.emptyAdjustments")}
                       </td>
                     </tr>
                   ) : (
