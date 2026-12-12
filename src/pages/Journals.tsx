@@ -6201,6 +6201,1338 @@
 //   );
 // }
 
+// // src/pages/Journals.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   DollarSign,
+//   Briefcase,
+//   Filter,
+//   X,
+//   Printer,
+//   RefreshCw,
+//   Edit3,
+//   Save,
+//   BookOpen,
+//   Search,
+//   RotateCcw,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type BankOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type JournalEntryRow = {
+//   id: number;
+//   account_code: string;
+//   debit: number;
+//   credit: number;
+//   account?: { code: string; name: string } | null;
+// };
+
+// type JournalDoc = {
+//   id: number;
+//   date: string;
+//   description: string;
+//   reference_no?: string | null;
+//   entries: JournalEntryRow[];
+// };
+
+// type FlattenedJournalRow = {
+//   no: number;
+//   date: string;
+//   desc: string;
+//   accountCode: string;
+//   debit: number;
+//   credit: number;
+//   isBankRow: boolean;
+//   balance: number;
+//   accountName: string;
+// };
+
+// type PrintPayload = {
+//   reportName: string;
+//   bank: BankOption;
+//   saldoAwal: number;
+//   startDate?: string | null;
+//   endDate?: string | null;
+//   journals: JournalDoc[];
+// };
+
+// type BankMutationPrintLabels = {
+//   lang: string;
+//   dateLocale: string;
+//   ledgerSub: string;
+//   periodLabel: string;
+//   printStart: string;
+//   printEnd: string;
+//   printTo: string;
+//   printedAt: string;
+//   openingBalance: string;
+//   historicalAccum: string;
+//   noDescription: string;
+//   empty: string;
+//   colNo: string;
+//   colDate: string;
+//   colDesc: string;
+//   colAccNo: string;
+//   colDebit: string;
+//   colCredit: string;
+//   colBalance: string;
+//   colCounter: string;
+// };
+
+// type JournalsCache = {
+//   banks: BankOption[];
+//   journals: JournalDoc[];
+//   saldoAwal: number;
+// };
+
+// type JrnTextCol = "desc" | "accountCode" | "accountName";
+// type JrnSortCol = JrnTextCol | "date" | "debit" | "credit" | "balance";
+
+// const JRN_TEXT_COLS: readonly JrnTextCol[] = [
+//   "desc",
+//   "accountCode",
+//   "accountName",
+// ];
+
+// const CACHE_PREFIX = "bmp_journals_mutasi_v1_";
+// const buildCacheKey = (acc: string, sDate: string, eDate: string) =>
+//   `${CACHE_PREFIX}${acc || "none"}_${sDate || "all"}_${eDate || "all"}`;
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const formatSignedRp = (val: number) =>
+//   val < 0 ? `(${formatRp(Math.abs(val))})` : formatRp(val);
+
+// const formatShortDate = (s?: string | null, loc = "en-GB") => {
+//   if (!s) return "-";
+//   const d = new Date(s);
+//   if (Number.isNaN(d.getTime())) return s;
+//   return d.toLocaleDateString(loc, {
+//     day: "2-digit",
+//     month: "short",
+//     year: "numeric",
+//   });
+// };
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// const escapeHtml = (str?: string | null): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// const buildFlattenedRows = (
+//   jList: JournalDoc[],
+//   bankCode: string,
+//   initBal: number,
+//   noDescLabel: string
+// ): FlattenedJournalRow[] => {
+//   let running = initBal;
+//   let rowNo = 1;
+//   const rows: FlattenedJournalRow[] = [];
+
+//   jList.forEach((j) => {
+//     j.entries.forEach((entry) => {
+//       const isBankRow = entry.account_code === bankCode;
+//       if (isBankRow) {
+//         running += Number(entry.debit) - Number(entry.credit);
+//       }
+//       let desc = j.description;
+//       if (j.reference_no && !j.description.includes(j.reference_no)) {
+//         desc += ` - ${j.reference_no}`;
+//       }
+//       rows.push({
+//         no: rowNo++,
+//         date: j.date,
+//         desc,
+//         accountCode: entry.account_code,
+//         debit: Number(entry.debit),
+//         credit: Number(entry.credit),
+//         isBankRow,
+//         balance: running,
+//         accountName: entry.account?.name || noDescLabel,
+//       });
+//     });
+//   });
+
+//   return rows;
+// };
+
+// const buildBankMutationHtml = (
+//   data: PrintPayload,
+//   labels: BankMutationPrintLabels
+// ): string => {
+//   const shortLoc = labels.lang === "en" ? "en-GB" : "id-ID";
+//   const printedAt = new Date().toLocaleString(labels.dateLocale, {
+//     day: "2-digit",
+//     month: "long",
+//     year: "numeric",
+//     hour: "2-digit",
+//     minute: "2-digit",
+//   });
+
+//   const periodStart = data.startDate
+//     ? new Date(data.startDate).toLocaleDateString(labels.dateLocale)
+//     : labels.printStart;
+//   const periodEnd = data.endDate
+//     ? new Date(data.endDate).toLocaleDateString(labels.dateLocale)
+//     : labels.printEnd;
+
+//   const flattened = buildFlattenedRows(
+//     data.journals,
+//     data.bank.code,
+//     data.saldoAwal,
+//     labels.noDescription
+//   );
+
+//   const openingRowHtml = data.startDate
+//     ? `
+//       <tr class="opening-row">
+//         <td class="center">-</td>
+//         <td class="center">${escapeHtml(
+//           formatShortDate(data.startDate, shortLoc)
+//         )}</td>
+//         <td class="bold">${escapeHtml(labels.openingBalance)}</td>
+//         <td></td>
+//         <td></td>
+//         <td></td>
+//         <td class="right bold ${
+//           data.saldoAwal < 0 ? "text-red" : "text-blue"
+//         }">${escapeHtml(formatSignedRp(data.saldoAwal))}</td>
+//         <td class="spacer-cell"></td>
+//         <td class="center italic text-muted">${escapeHtml(
+//           labels.historicalAccum
+//         )}</td>
+//       </tr>`
+//     : "";
+
+//   const bodyRowsHtml =
+//     flattened.length === 0
+//       ? `<tr><td colspan="9" class="center" style="padding: 16px;">${escapeHtml(
+//           labels.empty
+//         )}</td></tr>`
+//       : flattened
+//           .map((row) => {
+//             const balClass = row.isBankRow
+//               ? row.balance < 0
+//                 ? "text-red"
+//                 : "text-blue"
+//               : "";
+//             return `
+//               <tr>
+//                 <td class="center">${row.no}</td>
+//                 <td class="center">${escapeHtml(
+//                   formatShortDate(row.date, shortLoc)
+//                 )}</td>
+//                 <td>${escapeHtml(row.desc)}</td>
+//                 <td class="center bold font-mono">${escapeHtml(
+//                   row.accountCode
+//                 )}</td>
+//                 <td class="right">${
+//                   row.debit > 0 ? escapeHtml(formatRp(row.debit)) : ""
+//                 }</td>
+//                 <td class="right">${
+//                   row.credit > 0 ? escapeHtml(formatRp(row.credit)) : ""
+//                 }</td>
+//                 <td class="right bold ${balClass}">${
+//               row.isBankRow ? escapeHtml(formatSignedRp(row.balance)) : ""
+//             }</td>
+//                 <td class="spacer-cell"></td>
+//                 <td class="center">${escapeHtml(row.accountName)}</td>
+//               </tr>`;
+//           })
+//           .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="${escapeHtml(labels.lang)}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>${escapeHtml(data.reportName)} - ${escapeHtml(data.bank.code)}</title>
+//   <style>
+//     @page { size: A4 landscape; margin: 12mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 10.5px; color: #0f172a; margin: 0; padding: 0; }
+//     .header { text-align: center; margin-bottom: 14px; border-bottom: 2px solid #1e293b; padding-bottom: 8px; }
+//     .company-name { font-size: 16px; font-weight: bold; letter-spacing: 0.5px; }
+//     .report-title { font-size: 13px; font-weight: bold; margin-top: 4px; }
+//     .meta-bar { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 12px; font-size: 11px; }
+//     .meta-left { font-weight: bold; line-height: 1.5; }
+//     .meta-right { font-size: 10px; color: #64748b; }
+//     table { width: 100%; border-collapse: collapse; }
+//     thead { display: table-header-group; }
+//     tr { page-break-inside: avoid; }
+//     th, td { border: 1px solid #1e293b; padding: 5px 7px; }
+//     th { background-color: #f1f5f9; font-size: 10px; font-weight: bold; text-align: center; }
+//     .spacer-head, .spacer-cell { border: none !important; background: transparent !important; width: 12px; padding: 0; }
+//     .opening-row { background-color: #eff6ff; }
+//     .center { text-align: center; }
+//     .right { text-align: right; }
+//     .bold { font-weight: bold; }
+//     .italic { font-style: italic; }
+//     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+//     .text-red { color: #dc2626; }
+//     .text-blue { color: #2563eb; }
+//     .text-muted { color: #475569; }
+//   </style>
+// </head>
+// <body>
+//   <div class="header">
+//     <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+//     <div class="report-title">${escapeHtml(data.reportName)}</div>
+//   </div>
+
+//   <div class="meta-bar">
+//     <div class="meta-left">
+//       <div>${escapeHtml(labels.ledgerSub)} ${escapeHtml(
+//     data.bank.name
+//   )} (${escapeHtml(data.bank.code)})</div>
+//       <div>${escapeHtml(labels.periodLabel)} ${escapeHtml(
+//     periodStart
+//   )} ${escapeHtml(labels.printTo)} ${escapeHtml(periodEnd)}</div>
+//     </div>
+//     <div class="meta-right">${escapeHtml(labels.printedAt)} ${escapeHtml(
+//     printedAt
+//   )}</div>
+//   </div>
+
+//   <table>
+//     <thead>
+//       <tr>
+//         <th style="width: 34px;">${escapeHtml(labels.colNo)}</th>
+//         <th style="width: 82px;">${escapeHtml(labels.colDate)}</th>
+//         <th>${escapeHtml(labels.colDesc)}</th>
+//         <th style="width: 68px;">${escapeHtml(labels.colAccNo)}</th>
+//         <th style="width: 105px;">${escapeHtml(labels.colDebit)}</th>
+//         <th style="width: 105px;">${escapeHtml(labels.colCredit)}</th>
+//         <th style="width: 115px;">${escapeHtml(labels.colBalance)}</th>
+//         <th class="spacer-head"></th>
+//         <th style="width: 150px;">${escapeHtml(labels.colCounter)}</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       ${openingRowHtml}
+//       ${bodyRowsHtml}
+//     </tbody>
+//   </table>
+// </body>
+// </html>`;
+// };
+
+// const printBankMutationDirect = (
+//   data: PrintPayload,
+//   labels: BankMutationPrintLabels
+// ) => {
+//   const html = buildBankMutationHtml(data, labels);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   document.title = `Mutasi_${data.bank.code}_${data.reportName}`;
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
+// export default function JournalsPage() {
+//   const { t, locale } = useLanguage();
+//   const dateLocale = locale === "en" ? "en-US" : "id-ID";
+//   const shortDateLocale = locale === "en" ? "en-GB" : "id-ID";
+
+//   const colLabels = useMemo<Record<JrnSortCol, string>>(
+//     () => ({
+//       date: t("journals.colDate"),
+//       desc: t("journals.colDesc"),
+//       accountCode: t("journals.colAccNo"),
+//       debit: t("journals.colDebit"),
+//       credit: t("journals.colCredit"),
+//       balance: t("journals.colBalance"),
+//       accountName: t("journals.colCounter"),
+//     }),
+//     [t]
+//   );
+
+//   const initialCacheRef = useRef<JournalsCache | null>(
+//     readSwrCache<JournalsCache>(buildCacheKey("", "", ""))
+//   );
+
+//   const [banks, setBanks] = useState<BankOption[]>(
+//     () => initialCacheRef.current?.banks ?? []
+//   );
+//   const [journals, setJournals] = useState<JournalDoc[]>(
+//     () => initialCacheRef.current?.journals ?? []
+//   );
+//   const [accountCode, setAccountCode] = useState("");
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+//   const [saldoAwal, setSaldoAwal] = useState<number>(
+//     () => initialCacheRef.current?.saldoAwal ?? 0
+//   );
+
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [exporting, setExporting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<JrnTextCol, JrnSortCol>(JRN_TEXT_COLS);
+
+//   const [manualDate, setManualDate] = useState(todayStr());
+//   const [manualDesc, setManualDesc] = useState("");
+//   const [targetAcc, setTargetAcc] = useState("");
+//   const [manualDebit, setManualDebit] = useState<number>(0);
+//   const [manualCredit, setManualCredit] = useState<number>(0);
+
+//   const fetchData = useCallback(
+//     async (acc = "", sDate = "", eDate = "", forceRefresh = false) => {
+//       const key = buildCacheKey(acc, sDate, eDate);
+//       const cached = !forceRefresh ? readSwrCache<JournalsCache>(key) : null;
+
+//       if (cached) {
+//         setBanks(cached.banks);
+//         setJournals(cached.journals);
+//         setSaldoAwal(cached.saldoAwal);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       try {
+//         const params: Record<string, string | number> = {};
+//         if (acc) params.account_code = acc;
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+//         if (forceRefresh) params.refresh = 1;
+
+//         const res = await api.get("/journals", { params });
+//         const d = res.data?.data;
+//         const fresh: JournalsCache = {
+//           banks: d?.banks ?? [],
+//           journals: d?.journals ?? [],
+//           saldoAwal: Number(d?.saldoAwal ?? 0),
+//         };
+//         setBanks(fresh.banks);
+//         setJournals(fresh.journals);
+//         setSaldoAwal(fresh.saldoAwal);
+//         writeSwrCache(key, fresh);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, t("journals.errLoad")),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [t]
+//   );
+
+//   useEffect(() => {
+//     fetchData("", "", "", false);
+//   }, [fetchData]);
+
+//   useEffect(() => {
+//     const handleUpdated = () => {
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       fetchData(accountCode, startDate, endDate, true);
+//     };
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [accountCode, startDate, endDate, fetchData]);
+
+//   const noDescLabel = t("journals.noDescription");
+
+//   const tableRows = useMemo(
+//     () =>
+//       accountCode
+//         ? buildFlattenedRows(journals, accountCode, saldoAwal, noDescLabel)
+//         : [],
+//     [journals, accountCode, saldoAwal, noDescLabel]
+//   );
+
+//   const extractTextCol = useCallback(
+//     (row: FlattenedJournalRow, col: JrnTextCol): string =>
+//       String(row[col] ?? ""),
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(tableRows, JRN_TEXT_COLS, extractTextCol),
+//     [tableRows, extractTextCol]
+//   );
+
+//   const displayedRows = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = tableRows.filter((row) => {
+//       if (q !== "") {
+//         const haystack = [
+//           formatShortDate(row.date, shortDateLocale),
+//           row.desc,
+//           row.accountCode,
+//           row.accountName,
+//           row.debit > 0 ? String(row.debit) : "",
+//           row.credit > 0 ? String(row.credit) : "",
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(row.desc, columnFilters.desc)) return false;
+//       if (!matchesTextColumnFilter(row.accountCode, columnFilters.accountCode))
+//         return false;
+//       if (!matchesTextColumnFilter(row.accountName, columnFilters.accountName))
+//         return false;
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "date") {
+//         cmp = compareDateStrings(a.date, b.date);
+//       } else if (key === "debit" || key === "credit" || key === "balance") {
+//         cmp = Number(a[key] ?? 0) - Number(b[key] ?? 0);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [
+//     tableRows,
+//     search,
+//     columnFilters,
+//     sortConfig,
+//     extractTextCol,
+//     shortDateLocale,
+//   ]);
+
+//   const hasAnyTableFilterOrSort =
+//     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const handleBankChange = (newCode: string) => {
+//     setAccountCode(newCode);
+//     setSearch("");
+//     resetAllColumnControls();
+//     fetchData(newCode, startDate, endDate, false);
+//   };
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     fetchData(accountCode, startDate, endDate, false);
+//   };
+
+//   const handleResetDate = () => {
+//     setStartDate("");
+//     setEndDate("");
+//     fetchData(accountCode, "", "", false);
+//   };
+
+//   const handleManualSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (
+//       !accountCode ||
+//       !manualDate ||
+//       !manualDesc.trim() ||
+//       !targetAcc.trim() ||
+//       (manualDebit === 0 && manualCredit === 0)
+//     ) {
+//       setFeedback({
+//         type: "error",
+//         msg: t("journals.errIncomplete"),
+//       });
+//       return;
+//     }
+//     if (manualDebit > 0 && manualCredit > 0) {
+//       setFeedback({
+//         type: "error",
+//         msg: t("journals.errBothAmounts"),
+//       });
+//       return;
+//     }
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post("/journals", {
+//         date: manualDate,
+//         description: manualDesc.trim(),
+//         reference_no: "",
+//         entries: [
+//           {
+//             account_code: accountCode,
+//             debit: manualDebit > 0 ? manualDebit : 0,
+//             credit: manualCredit > 0 ? manualCredit : 0,
+//           },
+//           {
+//             account_code: targetAcc.trim(),
+//             debit: manualCredit > 0 ? manualCredit : 0,
+//             credit: manualDebit > 0 ? manualDebit : 0,
+//           },
+//         ],
+//       });
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("journals.saveSuccess"),
+//       });
+//       setManualDesc("");
+//       setTargetAcc("");
+//       setManualDebit(0);
+//       setManualCredit(0);
+//       clearSwrCacheByPrefix("bmp_journals_");
+//       await fetchData(accountCode, startDate, endDate, true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("journals.errSave")),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     if (!accountCode || exporting) return;
+//     setExporting(true);
+//     setFeedback(null);
+//     const params: Record<string, string> = {
+//       account_code: accountCode,
+//       type,
+//       format: format === "csv" ? "csv" : "json",
+//     };
+//     if (startDate) params.start_date = startDate;
+//     if (endDate) params.end_date = endDate;
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/journals/export", {
+//           params,
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `Mutasi_${type}_${accountCode}.xls`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//       } else {
+//         const res = await api.get("/journals/export", { params });
+//         const d: PrintPayload | undefined = res.data?.data;
+//         if (d) {
+//           printBankMutationDirect(d, {
+//             lang: locale === "en" ? "en" : "id",
+//             dateLocale,
+//             ledgerSub: t("journals.ledgerSub"),
+//             periodLabel: t("journals.periodLabel"),
+//             printStart: t("journals.printStart"),
+//             printEnd: t("journals.printEnd"),
+//             printTo: t("journals.printTo"),
+//             printedAt: t("journals.printedAt"),
+//             openingBalance: t("journals.openingBalance"),
+//             historicalAccum: t("journals.historicalAccum"),
+//             noDescription: t("journals.noDescription"),
+//             empty: t("journals.empty"),
+//             colNo: t("journals.colNo"),
+//             colDate: t("journals.colDate"),
+//             colDesc: t("journals.colDesc"),
+//             colAccNo: t("journals.colAccNo"),
+//             colDebit: t("journals.colDebit"),
+//             colCredit: t("journals.colCredit"),
+//             colBalance: t("journals.colBalance"),
+//             colCounter: t("journals.colCounter"),
+//           });
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("journals.errExport")),
+//       });
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   const selectedBank = banks.find((b) => b.code === accountCode);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//         <DollarSign className="w-7 h-7 text-green-600 dark:text-green-400" />{" "}
+//         {t("journals.title")}
+//       </h1>
+
+//       {/* FILTER BAR */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex items-center gap-3 w-full sm:w-auto">
+//             <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+//               <Briefcase className="w-5 h-5" />
+//             </div>
+//             <select
+//               value={accountCode}
+//               onChange={(e) => handleBankChange(e.target.value)}
+//               className="w-full sm:w-auto border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+//             >
+//               <option value="" disabled>
+//                 {t("journals.selectAccount")}
+//               </option>
+//               {banks.map((b) => (
+//                 <option key={b.code} value={b.code}>
+//                   {b.name} ({b.code})
+//                 </option>
+//               ))}
+//             </select>
+//           </div>
+
+//           <div className="h-8 w-px bg-slate-200 dark:bg-slate-600 hidden sm:block" />
+
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 dark:text-slate-400 text-sm">
+//               {t("journals.periodLabel")}
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+//             />
+//             <span className="text-slate-400 font-bold">-</span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+//             />
+//           </div>
+
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               disabled={!accountCode}
+//               className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center transition-colors"
+//             >
+//               <Filter className="w-4 h-4" /> {t("journals.filterDateBtn")}
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={handleResetDate}
+//                 className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg transition-colors"
+//                 title={t("journals.clearFilterTitle")}
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+//       </div>
+
+//       {/* KONTEN UTAMA */}
+//       {accountCode && selectedBank ? (
+//         <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto transition-colors">
+//           <div className="mb-4 border-b border-slate-200 dark:border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+//             <div>
+//               <h2 className="text-xl font-bold uppercase text-slate-800 dark:text-white">
+//                 {selectedBank.name}
+//               </h2>
+//               <p className="text-sm font-semibold mt-1 text-slate-600 dark:text-slate-400">
+//                 {t("journals.ledgerSub")} {selectedBank.code}
+//               </p>
+//             </div>
+
+//             <div className="flex items-center gap-3">
+//               <div className="relative group z-20">
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+//                 >
+//                   <Printer className="w-4 h-4" />{" "}
+//                   {exporting
+//                     ? t("journals.preparing")
+//                     : t("journals.exportBtn")}
+//                 </button>
+//                 <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//                   <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                     <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                       {t("journals.internalReport")}
+//                     </div>
+//                     <button
+//                       type="button"
+//                       disabled={exporting}
+//                       onClick={() => handleExport("internal", "csv")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                     >
+//                       {t("journals.downloadExcel")}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       disabled={exporting}
+//                       onClick={() => handleExport("internal", "pdf")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
+//                     >
+//                       {t("journals.printPdf")}
+//                     </button>
+
+//                     <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+//                       {t("journals.taxReport")}
+//                     </div>
+//                     <button
+//                       type="button"
+//                       disabled={exporting}
+//                       onClick={() => handleExport("pajak", "csv")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                     >
+//                       {t("journals.downloadExcel")}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       disabled={exporting}
+//                       onClick={() => handleExport("pajak", "pdf")}
+//                       className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                     >
+//                       {t("journals.printPdf")}
+//                     </button>
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <button
+//                 type="button"
+//                 onClick={() => fetchData(accountCode, startDate, endDate, true)}
+//                 className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg transition-colors"
+//                 title={t("journals.refreshTitle")}
+//               >
+//                 <RefreshCw className="w-5 h-5" />
+//               </button>
+//             </div>
+//           </div>
+
+//           {/* LIVE SEARCH 0ms + CHIP FILTER */}
+//           <div className="mb-4 space-y-2.5">
+//             <div className="flex flex-col sm:flex-row items-center gap-3">
+//               <div className="relative flex-1 w-full">
+//                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={search}
+//                   onChange={(e) => setSearch(e.target.value)}
+//                   placeholder={t("journals.searchPlaceholder")}
+//                   className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+//                 />
+//                 {search && (
+//                   <button
+//                     type="button"
+//                     onClick={() => setSearch("")}
+//                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//                   >
+//                     <X className="w-4 h-4" />
+//                   </button>
+//                 )}
+//               </div>
+
+//               {hasAnyTableFilterOrSort && (
+//                 <button
+//                   type="button"
+//                   onClick={() => {
+//                     setSearch("");
+//                     resetAllColumnControls();
+//                   }}
+//                   className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-3.5 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//                 >
+//                   <RotateCcw className="w-3.5 h-3.5" />{" "}
+//                   {t("journals.resetFilter")}
+//                 </button>
+//               )}
+//             </div>
+
+//             {!loading && (
+//               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//                 <span>
+//                   {t("journals.showingCount", {
+//                     shown: displayedRows.length,
+//                     total: tableRows.length,
+//                   })}
+//                 </span>
+
+//                 {hasAnyTableFilterOrSort && (
+//                   <div className="flex flex-wrap items-center gap-1.5">
+//                     {JRN_TEXT_COLS.map((col) => {
+//                       const f = columnFilters[col];
+//                       if (!f.text.trim() && !f.firstLetter) return null;
+//                       return (
+//                         <span
+//                           key={col}
+//                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+//                         >
+//                           {colLabels[col]}:
+//                           {f.firstLetter &&
+//                             ` ${t("journals.startsWith")} "${f.firstLetter}"`}
+//                           {f.firstLetter && f.text.trim() && " +"}
+//                           {f.text.trim() && ` "${f.text.trim()}"`}
+//                           <button
+//                             type="button"
+//                             onClick={() => resetColumnFilter(col)}
+//                             className="hover:text-red-500"
+//                           >
+//                             <X className="w-3 h-3" />
+//                           </button>
+//                         </span>
+//                       );
+//                     })}
+//                     {sortConfig && (
+//                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                         {t("journals.sortPrefix")} {colLabels[sortConfig.key]} (
+//                         {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                         <button
+//                           type="button"
+//                           onClick={() => setSortConfig(null)}
+//                           className="hover:text-red-500"
+//                         >
+//                           <X className="w-3 h-3" />
+//                         </button>
+//                       </span>
+//                     )}
+//                   </div>
+//                 )}
+//               </div>
+//             )}
+//           </div>
+
+//           {/* TABEL RIWAYAT MUTASI */}
+//           <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[950px] mb-8">
+//             <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+//               <tr>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-12">
+//                   {t("journals.colNo")}
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
+//                   <NumericColumnHeader
+//                     label={colLabels.date}
+//                     colKey="date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2">
+//                   <TextColumnHeader
+//                     label={colLabels.desc}
+//                     colKey="desc"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.desc}
+//                     isOpen={openFilterCol?.key === "desc"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+//                   <TextColumnHeader
+//                     label={colLabels.accountCode}
+//                     colKey="accountCode"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.accountCode}
+//                     isOpen={openFilterCol?.key === "accountCode"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+//                   <NumericColumnHeader
+//                     label={colLabels.debit}
+//                     colKey="debit"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+//                   <NumericColumnHeader
+//                     label={colLabels.credit}
+//                     colKey="credit"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
+//                   <NumericColumnHeader
+//                     label={colLabels.balance}
+//                     colKey="balance"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="border-y border-slate-400 dark:border-slate-600 p-2 w-4 bg-white dark:bg-transparent" />
+//                 <th className="border border-slate-400 dark:border-slate-600 p-2 w-52">
+//                   <TextColumnHeader
+//                     label={colLabels.accountName}
+//                     colKey="accountName"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.accountName}
+//                     isOpen={openFilterCol?.key === "accountName"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr key={i} className="animate-pulse">
+//                     {Array.from({ length: 9 }).map((__, c) => (
+//                       <td
+//                         key={c}
+//                         className="border border-slate-300 dark:border-slate-600 p-2.5"
+//                       >
+//                         {c !== 7 && (
+//                           <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                         )}
+//                       </td>
+//                     ))}
+//                   </tr>
+//                 ))
+//               ) : (
+//                 <>
+//                   {startDate && (
+//                     <tr className="bg-blue-50/60 dark:bg-blue-900/20">
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-400">
+//                         -
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+//                         {formatShortDate(startDate, shortDateLocale)}
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 font-bold text-blue-800 dark:text-blue-400">
+//                         {t("journals.openingBalance")}
+//                       </td>
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2" />
+//                       <td
+//                         className={`border border-slate-400 dark:border-slate-600 p-2 text-right font-bold text-[15px] ${
+//                           saldoAwal < 0
+//                             ? "text-red-600 dark:text-red-400"
+//                             : "text-blue-700 dark:text-blue-400"
+//                         }`}
+//                       >
+//                         {formatSignedRp(saldoAwal)}
+//                       </td>
+//                       <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+//                       <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-500 text-xs italic">
+//                         {t("journals.historicalAccum")}
+//                       </td>
+//                     </tr>
+//                   )}
+
+//                   {displayedRows.length === 0 ? (
+//                     <tr>
+//                       <td
+//                         colSpan={9}
+//                         className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500 dark:text-slate-400"
+//                       >
+//                         {hasAnyTableFilterOrSort
+//                           ? t("journals.emptyFiltered")
+//                           : t("journals.empty")}
+//                       </td>
+//                     </tr>
+//                   ) : (
+//                     displayedRows.map((row) => (
+//                       <tr
+//                         key={row.no}
+//                         className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                       >
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                           {row.no}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                           {formatShortDate(row.date, shortDateLocale)}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2">
+//                           {row.desc}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-semibold">
+//                           {row.accountCode}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                           {row.debit > 0 ? formatRp(row.debit) : ""}
+//                         </td>
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                           {row.credit > 0 ? formatRp(row.credit) : ""}
+//                         </td>
+//                         <td
+//                           className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+//                             row.isBankRow
+//                               ? row.balance < 0
+//                                 ? "font-bold text-red-600 dark:text-red-400 text-[15px]"
+//                                 : "font-bold text-blue-600 dark:text-blue-400 text-[15px]"
+//                               : ""
+//                           }`}
+//                         >
+//                           {row.isBankRow ? formatSignedRp(row.balance) : ""}
+//                         </td>
+//                         <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+//                         <td className="border border-slate-400 dark:border-slate-600 p-2 text-slate-600 dark:text-slate-400 font-medium text-center text-xs">
+//                           {row.accountName}
+//                         </td>
+//                       </tr>
+//                     ))
+//                   )}
+//                 </>
+//               )}
+//             </tbody>
+//           </table>
+
+//           {/* FORM MUTASI MANUAL */}
+//           <div className="mt-8 bg-blue-50/40 dark:bg-blue-900/10 p-5 rounded-lg border border-blue-100 dark:border-blue-900/30">
+//             <h3 className="font-bold text-blue-800 dark:text-blue-400 mb-4 flex items-center gap-2">
+//               <Edit3 className="w-4 h-4" /> {t("journals.manualTitle")}
+//             </h3>
+//             <form onSubmit={handleManualSubmit}>
+//               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     {t("journals.colDate")}
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={manualDate}
+//                     onChange={(e) => setManualDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm dark:[color-scheme:dark]"
+//                   />
+//                 </div>
+//                 <div className="lg:col-span-2">
+//                   <label className="block text-xs font-bold mb-1">
+//                     {t("journals.colDesc")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     value={manualDesc}
+//                     onChange={(e) => setManualDesc(e.target.value)}
+//                     placeholder={t("journals.manualDescPh")}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     {t("journals.manualTargetAcc")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     required
+//                     value={targetAcc}
+//                     onChange={(e) => setTargetAcc(e.target.value)}
+//                     placeholder={t("journals.manualTargetPh")}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm font-semibold text-center"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white dark:bg-slate-800/50 p-4 rounded border border-slate-200 dark:border-slate-700">
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     {t("journals.manualDebit")}
+//                   </label>
+//                   <div className="relative">
+//                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+//                       Rp
+//                     </span>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={manualDebit || ""}
+//                       onChange={(e) => {
+//                         setManualDebit(Number(e.target.value) || 0);
+//                         setManualCredit(0);
+//                       }}
+//                       placeholder="0"
+//                       className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
+//                     />
+//                   </div>
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-bold mb-1">
+//                     {t("journals.manualCredit")}
+//                   </label>
+//                   <div className="relative">
+//                     <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+//                       Rp
+//                     </span>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={manualCredit || ""}
+//                       onChange={(e) => {
+//                         setManualCredit(Number(e.target.value) || 0);
+//                         setManualDebit(0);
+//                       }}
+//                       placeholder="0"
+//                       className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
+//                     />
+//                   </div>
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end mt-4">
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting
+//                     ? t("journals.saving")
+//                     : t("journals.saveMutationBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       ) : (
+//         <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center transition-colors">
+//           <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+//           <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">
+//             {t("journals.emptySelectTitle")}
+//           </h3>
+//           <p className="text-slate-500 dark:text-slate-400">
+//             {t("journals.emptySelectDesc")}
+//           </p>
+//         </div>
+//       )}
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={colLabels}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+//     </div>
+//   );
+// }
+
 // src/pages/Journals.tsx
 import {
   useEffect,
@@ -6222,6 +7554,11 @@ import {
   BookOpen,
   Search,
   RotateCcw,
+  FileSpreadsheet,
+  Plus,
+  Trash2,
+  CheckCircle,
+  AlertCircle,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -6241,9 +7578,18 @@ import {
   compareDateStrings,
 } from "../components/TableColumnTools";
 
+type ActiveTab = "bank" | "memorial";
+type MemorialScope = "memorial" | "all";
+
 type BankOption = {
   code: string;
   name: string;
+};
+
+type CoaOption = {
+  code: string;
+  name: string;
+  normal_balance?: string;
 };
 
 type JournalEntryRow = {
@@ -6259,6 +7605,8 @@ type JournalDoc = {
   date: string;
   description: string;
   reference_no?: string | null;
+  total_debit?: number;
+  total_credit?: number;
   entries: JournalEntryRow[];
 };
 
@@ -6312,6 +7660,19 @@ type JournalsCache = {
   saldoAwal: number;
 };
 
+type MemorialCache = {
+  accounts: CoaOption[];
+  journals: JournalDoc[];
+  canCreate: boolean;
+};
+
+type MemorialFormLine = {
+  id: string;
+  account_code: string;
+  debit: number;
+  credit: number;
+};
+
 type JrnTextCol = "desc" | "accountCode" | "accountName";
 type JrnSortCol = JrnTextCol | "date" | "debit" | "credit" | "balance";
 
@@ -6322,8 +7683,16 @@ const JRN_TEXT_COLS: readonly JrnTextCol[] = [
 ];
 
 const CACHE_PREFIX = "bmp_journals_mutasi_v1_";
+const MEMORIAL_CACHE_PREFIX = "bmp_journals_memorial_v1_";
+
 const buildCacheKey = (acc: string, sDate: string, eDate: string) =>
   `${CACHE_PREFIX}${acc || "none"}_${sDate || "all"}_${eDate || "all"}`;
+
+const buildMemorialCacheKey = (
+  scope: MemorialScope,
+  sDate: string,
+  eDate: string
+) => `${MEMORIAL_CACHE_PREFIX}${scope}_${sDate || "all"}_${eDate || "all"}`;
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
@@ -6343,6 +7712,13 @@ const formatShortDate = (s?: string | null, loc = "en-GB") => {
 };
 
 const todayStr = () => new Date().toISOString().split("T")[0];
+
+const createEmptyLine = (seed: number): MemorialFormLine => ({
+  id: `line_${Date.now()}_${seed}_${Math.random().toString(36).slice(2, 6)}`,
+  account_code: "",
+  debit: 0,
+  credit: 0,
+});
 
 const escapeHtml = (str?: string | null): string =>
   String(str ?? "")
@@ -6602,6 +7978,8 @@ export default function JournalsPage() {
   const dateLocale = locale === "en" ? "en-US" : "id-ID";
   const shortDateLocale = locale === "en" ? "en-GB" : "id-ID";
 
+  const [activeTab, setActiveTab] = useState<ActiveTab>("bank");
+
   const colLabels = useMemo<Record<JrnSortCol, string>>(
     () => ({
       date: t("journals.colDate"),
@@ -6615,6 +7993,7 @@ export default function JournalsPage() {
     [t]
   );
 
+  // ================= TAB 1: MUTASI BANK STATE =================
   const initialCacheRef = useRef<JournalsCache | null>(
     readSwrCache<JournalsCache>(buildCacheKey("", "", ""))
   );
@@ -6664,6 +8043,40 @@ export default function JournalsPage() {
   const [manualDebit, setManualDebit] = useState<number>(0);
   const [manualCredit, setManualCredit] = useState<number>(0);
 
+  // ================= TAB 2: JURNAL UMUM / MEMORIAL STATE =================
+  const initialMemorialCacheRef = useRef<MemorialCache | null>(
+    readSwrCache<MemorialCache>(buildMemorialCacheKey("memorial", "", ""))
+  );
+
+  const [memScope, setMemScope] = useState<MemorialScope>("memorial");
+  const [memStartDate, setMemStartDate] = useState("");
+  const [memEndDate, setMemEndDate] = useState("");
+  const [memSearch, setMemSearch] = useState("");
+  const [memAccounts, setMemAccounts] = useState<CoaOption[]>(
+    () => initialMemorialCacheRef.current?.accounts ?? []
+  );
+  const [memJournals, setMemJournals] = useState<JournalDoc[]>(
+    () => initialMemorialCacheRef.current?.journals ?? []
+  );
+  const [memCanCreate, setMemCanCreate] = useState<boolean>(
+    () => initialMemorialCacheRef.current?.canCreate ?? true
+  );
+  const [memLoading, setMemLoading] = useState<boolean>(
+    () => initialMemorialCacheRef.current === null
+  );
+
+  // Modal Form Multi-Baris Jurnal Memorial
+  const [showMemorialModal, setShowMemorialModal] = useState(false);
+  const [memFormDate, setMemFormDate] = useState(todayStr());
+  const [memFormRefNo, setMemFormRefNo] = useState("");
+  const [memFormDesc, setMemFormDesc] = useState("");
+  const [memFormLines, setMemFormLines] = useState<MemorialFormLine[]>(() => [
+    createEmptyLine(1),
+    createEmptyLine(2),
+  ]);
+  const [savingMemorial, setSavingMemorial] = useState(false);
+
+  // ================= FETCHERS =================
   const fetchData = useCallback(
     async (acc = "", sDate = "", eDate = "", forceRefresh = false) => {
       const key = buildCacheKey(acc, sDate, eDate);
@@ -6708,19 +8121,88 @@ export default function JournalsPage() {
     [t]
   );
 
+  const fetchMemorial = useCallback(
+    async (
+      scope: MemorialScope,
+      sDate = "",
+      eDate = "",
+      forceRefresh = false
+    ) => {
+      const key = buildMemorialCacheKey(scope, sDate, eDate);
+      const cached = !forceRefresh ? readSwrCache<MemorialCache>(key) : null;
+
+      if (cached) {
+        setMemAccounts(cached.accounts);
+        setMemJournals(cached.journals);
+        setMemCanCreate(cached.canCreate);
+        setMemLoading(false);
+      } else if (!forceRefresh) {
+        setMemLoading(true);
+      }
+
+      try {
+        const params: Record<string, string | number> = { scope };
+        if (sDate) params.start_date = sDate;
+        if (eDate) params.end_date = eDate;
+        if (forceRefresh) params.refresh = 1;
+
+        const res = await api.get("/journals/memorial", { params });
+        const d = res.data?.data;
+        const fresh: MemorialCache = {
+          accounts: d?.accounts ?? [],
+          journals: d?.journals ?? [],
+          canCreate: d?.permissions?.can_create ?? true,
+        };
+        setMemAccounts(fresh.accounts);
+        setMemJournals(fresh.journals);
+        setMemCanCreate(fresh.canCreate);
+        writeSwrCache(key, fresh);
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          msg: extractApiError(err, t("journals.errMemorialLoad")),
+        });
+      } finally {
+        setMemLoading(false);
+      }
+    },
+    [t]
+  );
+
   useEffect(() => {
     fetchData("", "", "", false);
   }, [fetchData]);
 
   useEffect(() => {
+    if (activeTab === "memorial") {
+      fetchMemorial(memScope, memStartDate, memEndDate, false);
+    }
+  }, [activeTab, memScope, memStartDate, memEndDate, fetchMemorial]);
+
+  useEffect(() => {
     const handleUpdated = () => {
       clearSwrCacheByPrefix(CACHE_PREFIX);
+      clearSwrCacheByPrefix(MEMORIAL_CACHE_PREFIX);
       fetchData(accountCode, startDate, endDate, true);
+      if (activeTab === "memorial") {
+        fetchMemorial(memScope, memStartDate, memEndDate, true);
+      }
     };
     window.addEventListener("finance-updated", handleUpdated);
     return () => window.removeEventListener("finance-updated", handleUpdated);
-  }, [accountCode, startDate, endDate, fetchData]);
+  }, [
+    accountCode,
+    startDate,
+    endDate,
+    activeTab,
+    memScope,
+    memStartDate,
+    memEndDate,
+    fetchData,
+    fetchMemorial,
+  ]);
 
+  // ================= MEMO TAB 1: BANK =================
   const noDescLabel = t("journals.noDescription");
 
   const tableRows = useMemo(
@@ -6795,6 +8277,53 @@ export default function JournalsPage() {
   const hasAnyTableFilterOrSort =
     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
 
+  // ================= MEMO TAB 2: MEMORIAL =================
+  const displayedMemorialJournals = useMemo(() => {
+    const q = memSearch.trim().toLowerCase();
+    if (!q) return memJournals;
+
+    return memJournals.filter((j) => {
+      const entriesText = j.entries
+        .map(
+          (e) =>
+            `${e.account_code} ${e.account?.name || ""} ${e.debit || ""} ${
+              e.credit || ""
+            }`
+        )
+        .join(" ");
+      const haystack = [
+        formatShortDate(j.date, shortDateLocale),
+        j.reference_no || "",
+        j.description || "",
+        entriesText,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [memJournals, memSearch, shortDateLocale]);
+
+  const memTotals = useMemo(() => {
+    let debit = 0;
+    let credit = 0;
+    let validCount = 0;
+
+    for (const line of memFormLines) {
+      const d = Number(line.debit) || 0;
+      const c = Number(line.credit) || 0;
+      debit += d;
+      credit += c;
+      if (line.account_code && (d > 0 || c > 0)) {
+        validCount++;
+      }
+    }
+
+    const diff = Math.abs(debit - credit);
+    const isBalanced = debit > 0 && diff <= 0.01 && validCount >= 2;
+    return { debit, credit, diff, validCount, isBalanced };
+  }, [memFormLines]);
+
+  // ================= HANDLERS TAB 1 =================
   const handleBankChange = (newCode: string) => {
     setAccountCode(newCode);
     setSearch("");
@@ -6865,6 +8394,7 @@ export default function JournalsPage() {
       setManualDebit(0);
       setManualCredit(0);
       clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
       await fetchData(accountCode, startDate, endDate, true);
       window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
@@ -6942,6 +8472,105 @@ export default function JournalsPage() {
     }
   };
 
+  // ================= HANDLERS TAB 2: MEMORIAL =================
+  const openMemorialModal = () => {
+    setMemFormDate(todayStr());
+    setMemFormRefNo("");
+    setMemFormDesc("");
+    setMemFormLines([createEmptyLine(1), createEmptyLine(2)]);
+    setShowMemorialModal(true);
+    if (memAccounts.length === 0) {
+      fetchMemorial(memScope, memStartDate, memEndDate, false);
+    }
+  };
+
+  const addMemorialLine = () => {
+    setMemFormLines((prev) => [...prev, createEmptyLine(prev.length + 1)]);
+  };
+
+  const removeMemorialLine = (lineId: string) => {
+    setMemFormLines((prev) =>
+      prev.length <= 2 ? prev : prev.filter((l) => l.id !== lineId)
+    );
+  };
+
+  const updateMemorialLine = (
+    lineId: string,
+    patch: Partial<Omit<MemorialFormLine, "id">>
+  ) => {
+    setMemFormLines((prev) =>
+      prev.map((l) => (l.id === lineId ? { ...l, ...patch } : l))
+    );
+  };
+
+  const handleMemorialSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    const activeEntries = memFormLines
+      .filter((l) => l.account_code && (l.debit > 0 || l.credit > 0))
+      .map((l) => ({
+        account_code: l.account_code,
+        debit: l.debit > 0 ? l.debit : 0,
+        credit: l.credit > 0 ? l.credit : 0,
+      }));
+
+    if (activeEntries.length < 2 || memTotals.debit <= 0) {
+      setFeedback({
+        type: "error",
+        msg: t("journals.errMemorialLines"),
+      });
+      return;
+    }
+
+    if (!memTotals.isBalanced) {
+      setFeedback({
+        type: "error",
+        msg: t("journals.errMemorialUnbalanced"),
+      });
+      return;
+    }
+
+    setSavingMemorial(true);
+    try {
+      const res = await api.post("/journals", {
+        date: memFormDate,
+        reference_no: memFormRefNo.trim() || null,
+        description: memFormDesc.trim(),
+        is_memorial: true,
+        entries: activeEntries,
+      });
+
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || t("journals.saveSuccess"),
+      });
+      setShowMemorialModal(false);
+      clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
+      await fetchMemorial(memScope, memStartDate, memEndDate, true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, t("journals.errSave")),
+      });
+    } finally {
+      setSavingMemorial(false);
+    }
+  };
+
+  const handleMemorialFilterSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    fetchMemorial(memScope, memStartDate, memEndDate, false);
+  };
+
+  const handleResetMemorialDates = () => {
+    setMemStartDate("");
+    setMemEndDate("");
+    fetchMemorial(memScope, "", "", false);
+  };
+
   const selectedBank = banks.find((b) => b.code === accountCode);
 
   return (
@@ -6965,570 +8594,1090 @@ export default function JournalsPage() {
         </div>
       )}
 
-      <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
-        <DollarSign className="w-7 h-7 text-green-600 dark:text-green-400" />{" "}
-        {t("journals.title")}
-      </h1>
+      {/* HEADER + TAB SWITCHER */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+          {activeTab === "bank" ? (
+            <DollarSign className="w-7 h-7 text-green-600 dark:text-green-400" />
+          ) : (
+            <FileSpreadsheet className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
+          )}
+          {activeTab === "bank"
+            ? t("journals.title")
+            : t("journals.memorialTitle")}
+        </h1>
 
-      {/* FILTER BAR */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
-        <form
-          onSubmit={handleFilterSubmit}
-          className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
-        >
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
-              <Briefcase className="w-5 h-5" />
-            </div>
-            <select
-              value={accountCode}
-              onChange={(e) => handleBankChange(e.target.value)}
-              className="w-full sm:w-auto border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
-            >
-              <option value="" disabled>
-                {t("journals.selectAccount")}
-              </option>
-              {banks.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.name} ({b.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="h-8 w-px bg-slate-200 dark:bg-slate-600 hidden sm:block" />
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="font-semibold text-slate-500 dark:text-slate-400 text-sm">
-              {t("journals.periodLabel")}
-            </label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
-            />
-            <span className="text-slate-400 font-bold">-</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="submit"
-              disabled={!accountCode}
-              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center transition-colors"
-            >
-              <Filter className="w-4 h-4" /> {t("journals.filterDateBtn")}
-            </button>
-            {(startDate || endDate) && (
-              <button
-                type="button"
-                onClick={handleResetDate}
-                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg transition-colors"
-                title={t("journals.clearFilterTitle")}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </form>
+        <div className="inline-flex bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300 dark:border-slate-700 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab("bank")}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+              activeTab === "bank"
+                ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <DollarSign className="w-4 h-4" /> {t("journals.tabBank")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("memorial")}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all ${
+              activeTab === "memorial"
+                ? "bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" /> {t("journals.tabMemorial")}
+          </button>
+        </div>
       </div>
 
-      {/* KONTEN UTAMA */}
-      {accountCode && selectedBank ? (
-        <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto transition-colors">
-          <div className="mb-4 border-b border-slate-200 dark:border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-              <h2 className="text-xl font-bold uppercase text-slate-800 dark:text-white">
-                {selectedBank.name}
-              </h2>
-              <p className="text-sm font-semibold mt-1 text-slate-600 dark:text-slate-400">
-                {t("journals.ledgerSub")} {selectedBank.code}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="relative group z-20">
-                <button
-                  type="button"
-                  disabled={exporting}
-                  className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+      {/* ==================== TAB 1: MUTASI REKENING BANK ==================== */}
+      {activeTab === "bank" && (
+        <>
+          <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors">
+            <form
+              onSubmit={handleFilterSubmit}
+              className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+            >
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+                  <Briefcase className="w-5 h-5" />
+                </div>
+                <select
+                  value={accountCode}
+                  onChange={(e) => handleBankChange(e.target.value)}
+                  className="w-full sm:w-auto border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-bold"
                 >
-                  <Printer className="w-4 h-4" />{" "}
-                  {exporting
-                    ? t("journals.preparing")
-                    : t("journals.exportBtn")}
-                </button>
-                <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
-                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
-                    <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
-                      {t("journals.internalReport")}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={exporting}
-                      onClick={() => handleExport("internal", "csv")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {t("journals.downloadExcel")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={exporting}
-                      onClick={() => handleExport("internal", "pdf")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
-                    >
-                      {t("journals.printPdf")}
-                    </button>
+                  <option value="" disabled>
+                    {t("journals.selectAccount")}
+                  </option>
+                  {banks.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                    <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
-                      {t("journals.taxReport")}
+              <div className="h-8 w-px bg-slate-200 dark:bg-slate-600 hidden sm:block" />
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <label className="font-semibold text-slate-500 dark:text-slate-400 text-sm">
+                  {t("journals.periodLabel")}
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+                />
+                <span className="text-slate-400 font-bold">-</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="submit"
+                  disabled={!accountCode}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 w-full sm:w-auto justify-center transition-colors"
+                >
+                  <Filter className="w-4 h-4" /> {t("journals.filterDateBtn")}
+                </button>
+                {(startDate || endDate) && (
+                  <button
+                    type="button"
+                    onClick={handleResetDate}
+                    className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2.5 rounded-lg transition-colors"
+                    title={t("journals.clearFilterTitle")}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          {accountCode && selectedBank ? (
+            <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto transition-colors">
+              <div className="mb-4 border-b border-slate-200 dark:border-slate-700 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                  <h2 className="text-xl font-bold uppercase text-slate-800 dark:text-white">
+                    {selectedBank.name}
+                  </h2>
+                  <p className="text-sm font-semibold mt-1 text-slate-600 dark:text-slate-400">
+                    {t("journals.ledgerSub")} {selectedBank.code}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="relative group z-20">
+                    <button
+                      type="button"
+                      disabled={exporting}
+                      className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+                    >
+                      <Printer className="w-4 h-4" />{" "}
+                      {exporting
+                        ? t("journals.preparing")
+                        : t("journals.exportBtn")}
+                    </button>
+                    <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+                      <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                        <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+                          {t("journals.internalReport")}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => handleExport("internal", "csv")}
+                          className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+                        >
+                          {t("journals.downloadExcel")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => handleExport("internal", "pdf")}
+                          className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
+                        >
+                          {t("journals.printPdf")}
+                        </button>
+
+                        <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+                          {t("journals.taxReport")}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => handleExport("pajak", "csv")}
+                          className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+                        >
+                          {t("journals.downloadExcel")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={exporting}
+                          onClick={() => handleExport("pajak", "pdf")}
+                          className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+                        >
+                          {t("journals.printPdf")}
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={exporting}
-                      onClick={() => handleExport("pajak", "csv")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {t("journals.downloadExcel")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={exporting}
-                      onClick={() => handleExport("pajak", "pdf")}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {t("journals.printPdf")}
-                    </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      fetchData(accountCode, startDate, endDate, true)
+                    }
+                    className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg transition-colors"
+                    title={t("journals.refreshTitle")}
+                  >
+                    <RefreshCw className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => fetchData(accountCode, startDate, endDate, true)}
-                className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg transition-colors"
-                title={t("journals.refreshTitle")}
-              >
-                <RefreshCw className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
+              {/* LIVE SEARCH 0ms + CHIP FILTER */}
+              <div className="mb-4 space-y-2.5">
+                <div className="flex flex-col sm:flex-row items-center gap-3">
+                  <div className="relative flex-1 w-full">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder={t("journals.searchPlaceholder")}
+                      className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                    />
+                    {search && (
+                      <button
+                        type="button"
+                        onClick={() => setSearch("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
 
-          {/* LIVE SEARCH 0ms + CHIP FILTER */}
-          <div className="mb-4 space-y-2.5">
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              <div className="relative flex-1 w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t("journals.searchPlaceholder")}
-                  className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
-                />
-                {search && (
+                  {hasAnyTableFilterOrSort && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        resetAllColumnControls();
+                      }}
+                      className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-3.5 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />{" "}
+                      {t("journals.resetFilter")}
+                    </button>
+                  )}
+                </div>
+
+                {!loading && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span>
+                      {t("journals.showingCount", {
+                        shown: displayedRows.length,
+                        total: tableRows.length,
+                      })}
+                    </span>
+
+                    {hasAnyTableFilterOrSort && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {JRN_TEXT_COLS.map((col) => {
+                          const f = columnFilters[col];
+                          if (!f.text.trim() && !f.firstLetter) return null;
+                          return (
+                            <span
+                              key={col}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+                            >
+                              {colLabels[col]}:
+                              {f.firstLetter &&
+                                ` ${t("journals.startsWith")} "${
+                                  f.firstLetter
+                                }"`}
+                              {f.firstLetter && f.text.trim() && " +"}
+                              {f.text.trim() && ` "${f.text.trim()}"`}
+                              <button
+                                type="button"
+                                onClick={() => resetColumnFilter(col)}
+                                className="hover:text-red-500"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        {sortConfig && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+                            {t("journals.sortPrefix")}{" "}
+                            {colLabels[sortConfig.key]} (
+                            {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+                            <button
+                              type="button"
+                              onClick={() => setSortConfig(null)}
+                              className="hover:text-red-500"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* TABEL RIWAYAT MUTASI */}
+              <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[950px] mb-8">
+                <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+                  <tr>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-12">
+                      {t("journals.colNo")}
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
+                      <NumericColumnHeader
+                        label={colLabels.date}
+                        colKey="date"
+                        sortConfig={sortConfig}
+                        onToggleSort={toggleSort}
+                        align="center"
+                      />
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2">
+                      <TextColumnHeader
+                        label={colLabels.desc}
+                        colKey="desc"
+                        sortConfig={sortConfig}
+                        filter={columnFilters.desc}
+                        isOpen={openFilterCol?.key === "desc"}
+                        onToggleSort={toggleSort}
+                        onOpenPopover={openPopover}
+                      />
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+                      <TextColumnHeader
+                        label={colLabels.accountCode}
+                        colKey="accountCode"
+                        sortConfig={sortConfig}
+                        filter={columnFilters.accountCode}
+                        isOpen={openFilterCol?.key === "accountCode"}
+                        onToggleSort={toggleSort}
+                        onOpenPopover={openPopover}
+                        align="center"
+                      />
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+                      <NumericColumnHeader
+                        label={colLabels.debit}
+                        colKey="debit"
+                        sortConfig={sortConfig}
+                        onToggleSort={toggleSort}
+                        align="right"
+                      />
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
+                      <NumericColumnHeader
+                        label={colLabels.credit}
+                        colKey="credit"
+                        sortConfig={sortConfig}
+                        onToggleSort={toggleSort}
+                        align="right"
+                      />
+                    </th>
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
+                      <NumericColumnHeader
+                        label={colLabels.balance}
+                        colKey="balance"
+                        sortConfig={sortConfig}
+                        onToggleSort={toggleSort}
+                        align="right"
+                      />
+                    </th>
+                    <th className="border-y border-slate-400 dark:border-slate-600 p-2 w-4 bg-white dark:bg-transparent" />
+                    <th className="border border-slate-400 dark:border-slate-600 p-2 w-52">
+                      <TextColumnHeader
+                        label={colLabels.accountName}
+                        colKey="accountName"
+                        sortConfig={sortConfig}
+                        filter={columnFilters.accountName}
+                        isOpen={openFilterCol?.key === "accountName"}
+                        onToggleSort={toggleSort}
+                        onOpenPopover={openPopover}
+                        align="center"
+                      />
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <tr key={i} className="animate-pulse">
+                        {Array.from({ length: 9 }).map((__, c) => (
+                          <td
+                            key={c}
+                            className="border border-slate-300 dark:border-slate-600 p-2.5"
+                          >
+                            {c !== 7 && (
+                              <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  ) : (
+                    <>
+                      {startDate && (
+                        <tr className="bg-blue-50/60 dark:bg-blue-900/20">
+                          <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-400">
+                            -
+                          </td>
+                          <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+                            {formatShortDate(startDate, shortDateLocale)}
+                          </td>
+                          <td className="border border-slate-400 dark:border-slate-600 p-2 font-bold text-blue-800 dark:text-blue-400">
+                            {t("journals.openingBalance")}
+                          </td>
+                          <td className="border border-slate-400 dark:border-slate-600 p-2" />
+                          <td className="border border-slate-400 dark:border-slate-600 p-2" />
+                          <td className="border border-slate-400 dark:border-slate-600 p-2" />
+                          <td
+                            className={`border border-slate-400 dark:border-slate-600 p-2 text-right font-bold text-[15px] ${
+                              saldoAwal < 0
+                                ? "text-red-600 dark:text-red-400"
+                                : "text-blue-700 dark:text-blue-400"
+                            }`}
+                          >
+                            {formatSignedRp(saldoAwal)}
+                          </td>
+                          <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+                          <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-500 text-xs italic">
+                            {t("journals.historicalAccum")}
+                          </td>
+                        </tr>
+                      )}
+
+                      {displayedRows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={9}
+                            className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500 dark:text-slate-400"
+                          >
+                            {hasAnyTableFilterOrSort
+                              ? t("journals.emptyFiltered")
+                              : t("journals.empty")}
+                          </td>
+                        </tr>
+                      ) : (
+                        displayedRows.map((row) => (
+                          <tr
+                            key={row.no}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                          >
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+                              {row.no}
+                            </td>
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+                              {formatShortDate(row.date, shortDateLocale)}
+                            </td>
+                            <td className="border border-slate-400 dark:border-slate-600 p-2">
+                              {row.desc}
+                            </td>
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-semibold">
+                              {row.accountCode}
+                            </td>
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+                              {row.debit > 0 ? formatRp(row.debit) : ""}
+                            </td>
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+                              {row.credit > 0 ? formatRp(row.credit) : ""}
+                            </td>
+                            <td
+                              className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+                                row.isBankRow
+                                  ? row.balance < 0
+                                    ? "font-bold text-red-600 dark:text-red-400 text-[15px]"
+                                    : "font-bold text-blue-600 dark:text-blue-400 text-[15px]"
+                                  : ""
+                              }`}
+                            >
+                              {row.isBankRow ? formatSignedRp(row.balance) : ""}
+                            </td>
+                            <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
+                            <td className="border border-slate-400 dark:border-slate-600 p-2 text-slate-600 dark:text-slate-400 font-medium text-center text-xs">
+                              {row.accountName}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </>
+                  )}
+                </tbody>
+              </table>
+
+              {/* FORM MUTASI MANUAL */}
+              <div className="mt-8 bg-blue-50/40 dark:bg-blue-900/10 p-5 rounded-lg border border-blue-100 dark:border-blue-900/30">
+                <h3 className="font-bold text-blue-800 dark:text-blue-400 mb-4 flex items-center gap-2">
+                  <Edit3 className="w-4 h-4" /> {t("journals.manualTitle")}
+                </h3>
+                <form onSubmit={handleManualSubmit}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {t("journals.colDate")}
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={manualDate}
+                        onChange={(e) => setManualDate(e.target.value)}
+                        className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm dark:[color-scheme:dark]"
+                      />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <label className="block text-xs font-bold mb-1">
+                        {t("journals.colDesc")}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={manualDesc}
+                        onChange={(e) => setManualDesc(e.target.value)}
+                        placeholder={t("journals.manualDescPh")}
+                        className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {t("journals.manualTargetAcc")}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={targetAcc}
+                        onChange={(e) => setTargetAcc(e.target.value)}
+                        placeholder={t("journals.manualTargetPh")}
+                        className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm font-semibold text-center"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white dark:bg-slate-800/50 p-4 rounded border border-slate-200 dark:border-slate-700">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {t("journals.manualDebit")}
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+                          Rp
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={manualDebit || ""}
+                          onChange={(e) => {
+                            setManualDebit(Number(e.target.value) || 0);
+                            setManualCredit(0);
+                          }}
+                          placeholder="0"
+                          className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {t("journals.manualCredit")}
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
+                          Rp
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={manualCredit || ""}
+                          onChange={(e) => {
+                            setManualCredit(Number(e.target.value) || 0);
+                            setManualDebit(0);
+                          }}
+                          placeholder="0"
+                          className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end mt-4">
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2 transition-colors"
+                    >
+                      <Save className="w-4 h-4" />{" "}
+                      {submitting
+                        ? t("journals.saving")
+                        : t("journals.saveMutationBtn")}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center transition-colors">
+              <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">
+                {t("journals.emptySelectTitle")}
+              </h3>
+              <p className="text-slate-500 dark:text-slate-400">
+                {t("journals.emptySelectDesc")}
+              </p>
+            </div>
+          )}
+
+          {/* POPOVER FILTER KOLOM */}
+          <ColumnFilterPopover
+            openFilterCol={openFilterCol}
+            columnLabels={colLabels}
+            columnFilters={columnFilters}
+            availableLetters={availableLetters}
+            sortConfig={sortConfig}
+            onClose={() => setOpenFilterCol(null)}
+            onExplicitSort={setExplicitSort}
+            onUpdateFilter={updateColumnFilter}
+            onResetColumn={resetColumnFilter}
+          />
+        </>
+      )}
+
+      {/* ==================== TAB 2: JURNAL UMUM / MEMORIAL (NON-KAS) ==================== */}
+      {activeTab === "memorial" && (
+        <div className="space-y-5">
+          {/* FILTER & ACTION BAR MEMORIAL */}
+          <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-4 transition-colors">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {t("journals.memorialSubtitle")}
+              </p>
+
+              <div className="flex items-center gap-2 w-full md:w-auto">
+                <button
+                  type="button"
+                  onClick={() =>
+                    fetchMemorial(memScope, memStartDate, memEndDate, true)
+                  }
+                  className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 p-2.5 rounded-lg transition-colors"
+                  title={t("journals.refreshTitle")}
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+                {memCanCreate && (
                   <button
                     type="button"
-                    onClick={() => setSearch("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                    onClick={openMemorialModal}
+                    className="flex-1 md:flex-none bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" /> {t("journals.memorialNewBtn")}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleMemorialFilterSubmit}
+              className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-700"
+            >
+              <select
+                value={memScope}
+                onChange={(e) => setMemScope(e.target.value as MemorialScope)}
+                className="w-full sm:w-auto border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="memorial">{t("journals.scopeMemorial")}</option>
+                <option value="all">{t("journals.scopeAll")}</option>
+              </select>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <input
+                  type="date"
+                  value={memStartDate}
+                  onChange={(e) => setMemStartDate(e.target.value)}
+                  className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+                />
+                <span className="text-slate-400 font-bold">-</span>
+                <input
+                  type="date"
+                  value={memEndDate}
+                  onChange={(e) => setMemEndDate(e.target.value)}
+                  className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-sm font-medium dark:[color-scheme:dark]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold text-sm flex items-center gap-1.5 transition-colors"
+                >
+                  <Filter className="w-4 h-4" /> {t("journals.filterDateBtn")}
+                </button>
+                {(memStartDate || memEndDate) && (
+                  <button
+                    type="button"
+                    onClick={handleResetMemorialDates}
+                    className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-lg transition-colors"
+                    title={t("journals.clearFilterTitle")}
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
-              {hasAnyTableFilterOrSort && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    resetAllColumnControls();
-                  }}
-                  className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-3.5 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />{" "}
-                  {t("journals.resetFilter")}
-                </button>
-              )}
-            </div>
-
-            {!loading && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span>
-                  {t("journals.showingCount", {
-                    shown: displayedRows.length,
-                    total: tableRows.length,
-                  })}
-                </span>
-
-                {hasAnyTableFilterOrSort && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {JRN_TEXT_COLS.map((col) => {
-                      const f = columnFilters[col];
-                      if (!f.text.trim() && !f.firstLetter) return null;
-                      return (
-                        <span
-                          key={col}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
-                        >
-                          {colLabels[col]}:
-                          {f.firstLetter &&
-                            ` ${t("journals.startsWith")} "${f.firstLetter}"`}
-                          {f.firstLetter && f.text.trim() && " +"}
-                          {f.text.trim() && ` "${f.text.trim()}"`}
-                          <button
-                            type="button"
-                            onClick={() => resetColumnFilter(col)}
-                            className="hover:text-red-500"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      );
-                    })}
-                    {sortConfig && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
-                        {t("journals.sortPrefix")} {colLabels[sortConfig.key]} (
-                        {sortConfig.direction === "asc" ? "Asc" : "Desc"})
-                        <button
-                          type="button"
-                          onClick={() => setSortConfig(null)}
-                          className="hover:text-red-500"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    )}
-                  </div>
+              <div className="relative flex-1 w-full sm:min-w-[240px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+                <input
+                  type="text"
+                  value={memSearch}
+                  onChange={(e) => setMemSearch(e.target.value)}
+                  placeholder={t("journals.memorialSearchPh")}
+                  className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {memSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setMemSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 )}
+              </div>
+            </form>
+
+            {!memLoading && (
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {t("journals.memorialShowing", {
+                  shown: displayedMemorialJournals.length,
+                  total: memJournals.length,
+                })}
               </div>
             )}
           </div>
 
-          {/* TABEL RIWAYAT MUTASI */}
-          <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[950px] mb-8">
-            <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
-              <tr>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 text-center w-12">
-                  {t("journals.colNo")}
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
-                  <NumericColumnHeader
-                    label={colLabels.date}
-                    colKey="date"
-                    sortConfig={sortConfig}
-                    onToggleSort={toggleSort}
-                    align="center"
-                  />
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2">
-                  <TextColumnHeader
-                    label={colLabels.desc}
-                    colKey="desc"
-                    sortConfig={sortConfig}
-                    filter={columnFilters.desc}
-                    isOpen={openFilterCol?.key === "desc"}
-                    onToggleSort={toggleSort}
-                    onOpenPopover={openPopover}
-                  />
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
-                  <TextColumnHeader
-                    label={colLabels.accountCode}
-                    colKey="accountCode"
-                    sortConfig={sortConfig}
-                    filter={columnFilters.accountCode}
-                    isOpen={openFilterCol?.key === "accountCode"}
-                    onToggleSort={toggleSort}
-                    onOpenPopover={openPopover}
-                    align="center"
-                  />
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
-                  <NumericColumnHeader
-                    label={colLabels.debit}
-                    colKey="debit"
-                    sortConfig={sortConfig}
-                    onToggleSort={toggleSort}
-                    align="right"
-                  />
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-32">
-                  <NumericColumnHeader
-                    label={colLabels.credit}
-                    colKey="credit"
-                    sortConfig={sortConfig}
-                    onToggleSort={toggleSort}
-                    align="right"
-                  />
-                </th>
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-36">
-                  <NumericColumnHeader
-                    label={colLabels.balance}
-                    colKey="balance"
-                    sortConfig={sortConfig}
-                    onToggleSort={toggleSort}
-                    align="right"
-                  />
-                </th>
-                <th className="border-y border-slate-400 dark:border-slate-600 p-2 w-4 bg-white dark:bg-transparent" />
-                <th className="border border-slate-400 dark:border-slate-600 p-2 w-52">
-                  <TextColumnHeader
-                    label={colLabels.accountName}
-                    colKey="accountName"
-                    sortConfig={sortConfig}
-                    filter={columnFilters.accountName}
-                    isOpen={openFilterCol?.key === "accountName"}
-                    onToggleSort={toggleSort}
-                    onOpenPopover={openPopover}
-                    align="center"
-                  />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="animate-pulse">
-                    {Array.from({ length: 9 }).map((__, c) => (
-                      <td
-                        key={c}
-                        className="border border-slate-300 dark:border-slate-600 p-2.5"
-                      >
-                        {c !== 7 && (
-                          <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              ) : (
-                <>
-                  {startDate && (
-                    <tr className="bg-blue-50/60 dark:bg-blue-900/20">
-                      <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-400">
-                        -
-                      </td>
-                      <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
-                        {formatShortDate(startDate, shortDateLocale)}
-                      </td>
-                      <td className="border border-slate-400 dark:border-slate-600 p-2 font-bold text-blue-800 dark:text-blue-400">
-                        {t("journals.openingBalance")}
-                      </td>
-                      <td className="border border-slate-400 dark:border-slate-600 p-2" />
-                      <td className="border border-slate-400 dark:border-slate-600 p-2" />
-                      <td className="border border-slate-400 dark:border-slate-600 p-2" />
-                      <td
-                        className={`border border-slate-400 dark:border-slate-600 p-2 text-right font-bold text-[15px] ${
-                          saldoAwal < 0
-                            ? "text-red-600 dark:text-red-400"
-                            : "text-blue-700 dark:text-blue-400"
-                        }`}
-                      >
-                        {formatSignedRp(saldoAwal)}
-                      </td>
-                      <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
-                      <td className="border border-slate-400 dark:border-slate-600 p-2 text-center text-slate-500 text-xs italic">
-                        {t("journals.historicalAccum")}
-                      </td>
-                    </tr>
-                  )}
+          {/* DAFTAR VOUCHER JURNAL MEMORIAL */}
+          {memLoading ? (
+            <div className="space-y-4 animate-pulse">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-36 bg-slate-200 dark:bg-slate-700 rounded-xl"
+                />
+              ))}
+            </div>
+          ) : displayedMemorialJournals.length === 0 ? (
+            <div className="bg-white dark:bg-slate-800 p-12 rounded-xl border border-slate-200 dark:border-slate-700 text-center space-y-2">
+              <FileSpreadsheet className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto" />
+              <p className="text-slate-500 dark:text-slate-400 font-medium">
+                {t("journals.memorialEmpty")}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {displayedMemorialJournals.map((j) => {
+                const jDebit =
+                  j.total_debit ??
+                  j.entries.reduce((s, e) => s + Number(e.debit ?? 0), 0);
+                const jCredit =
+                  j.total_credit ??
+                  j.entries.reduce((s, e) => s + Number(e.credit ?? 0), 0);
 
-                  {displayedRows.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="border border-slate-400 dark:border-slate-600 p-6 text-center text-slate-500 dark:text-slate-400"
-                      >
-                        {hasAnyTableFilterOrSort
-                          ? t("journals.emptyFiltered")
-                          : t("journals.empty")}
-                      </td>
-                    </tr>
-                  ) : (
-                    displayedRows.map((row) => (
-                      <tr
-                        key={row.no}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
-                      >
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
-                          {row.no}
-                        </td>
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
-                          {formatShortDate(row.date, shortDateLocale)}
-                        </td>
-                        <td className="border border-slate-400 dark:border-slate-600 p-2">
-                          {row.desc}
-                        </td>
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-semibold">
-                          {row.accountCode}
-                        </td>
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
-                          {row.debit > 0 ? formatRp(row.debit) : ""}
-                        </td>
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
-                          {row.credit > 0 ? formatRp(row.credit) : ""}
-                        </td>
-                        <td
-                          className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
-                            row.isBankRow
-                              ? row.balance < 0
-                                ? "font-bold text-red-600 dark:text-red-400 text-[15px]"
-                                : "font-bold text-blue-600 dark:text-blue-400 text-[15px]"
-                              : ""
-                          }`}
-                        >
-                          {row.isBankRow ? formatSignedRp(row.balance) : ""}
-                        </td>
-                        <td className="border-y border-slate-400 dark:border-slate-600 p-2 bg-white dark:bg-transparent" />
-                        <td className="border border-slate-400 dark:border-slate-600 p-2 text-slate-600 dark:text-slate-400 font-medium text-center text-xs">
-                          {row.accountName}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </>
-              )}
-            </tbody>
-          </table>
+                return (
+                  <div
+                    key={j.id}
+                    className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors"
+                  >
+                    <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-bold border border-indigo-200 dark:border-indigo-800">
+                            {j.reference_no || `JRN-${j.id}`}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            {formatShortDate(j.date, shortDateLocale)}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-slate-800 dark:text-white">
+                          {j.description}
+                        </p>
+                      </div>
 
-          {/* FORM MUTASI MANUAL */}
-          <div className="mt-8 bg-blue-50/40 dark:bg-blue-900/10 p-5 rounded-lg border border-blue-100 dark:border-blue-900/30">
-            <h3 className="font-bold text-blue-800 dark:text-blue-400 mb-4 flex items-center gap-2">
-              <Edit3 className="w-4 h-4" /> {t("journals.manualTitle")}
-            </h3>
-            <form onSubmit={handleManualSubmit}>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                <div>
-                  <label className="block text-xs font-bold mb-1">
-                    {t("journals.colDate")}
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm dark:[color-scheme:dark]"
-                  />
+                      <div className="text-xs font-bold text-right shrink-0">
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          {formatRp(jDebit)}
+                        </span>
+                        <span className="text-slate-400 mx-1.5">/</span>
+                        <span className="text-blue-700 dark:text-blue-400">
+                          {formatRp(jCredit)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm border-collapse">
+                        <thead className="bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 text-xs uppercase text-slate-500 dark:text-slate-400">
+                          <tr>
+                            <th className="py-2 px-5 text-left w-32">
+                              {t("journals.colAccNo")}
+                            </th>
+                            <th className="py-2 px-5 text-left">
+                              {t("journals.colCounter")}
+                            </th>
+                            <th className="py-2 px-5 text-right w-40">
+                              {t("journals.colDebit")}
+                            </th>
+                            <th className="py-2 px-5 text-right w-40">
+                              {t("journals.colCredit")}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {j.entries.map((entry) => (
+                            <tr
+                              key={entry.id}
+                              className="border-b border-slate-50 dark:border-slate-700/60 last:border-b-0 hover:bg-slate-50/70 dark:hover:bg-slate-700/30"
+                            >
+                              <td className="py-2 px-5 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                {entry.account_code}
+                              </td>
+                              <td
+                                className={`py-2 px-5 font-medium ${
+                                  entry.credit > 0
+                                    ? "pl-10 text-slate-600 dark:text-slate-300"
+                                    : "text-slate-800 dark:text-white"
+                                }`}
+                              >
+                                {entry.account?.name ||
+                                  t("journals.noDescription")}
+                              </td>
+                              <td className="py-2 px-5 text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                                {entry.debit > 0 ? formatRp(entry.debit) : "-"}
+                              </td>
+                              <td className="py-2 px-5 text-right font-semibold text-blue-700 dark:text-blue-400">
+                                {entry.credit > 0
+                                  ? formatRp(entry.credit)
+                                  : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== MODAL BUAT JURNAL MEMORIAL MULTI-BARIS ==================== */}
+      {showMemorialModal && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setShowMemorialModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border-t-4 border-indigo-600 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                {t("journals.memorialModalTitle")}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMemorialModal(false)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleMemorialSubmit}
+              className="flex flex-col flex-1 overflow-hidden"
+            >
+              <div className="p-6 overflow-y-auto space-y-5">
+                {/* Header Dokumen */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold mb-1">
+                      {t("journals.colDate")}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={memFormDate}
+                      onChange={(e) => setMemFormDate(e.target.value)}
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold mb-1">
+                      {t("journals.memorialRefLabel")}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={memFormRefNo}
+                      onChange={(e) => setMemFormRefNo(e.target.value)}
+                      placeholder={t("journals.memorialRefPh")}
+                      className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
                 </div>
-                <div className="lg:col-span-2">
-                  <label className="block text-xs font-bold mb-1">
+
+                <div>
+                  <label className="block text-sm font-semibold mb-1">
                     {t("journals.colDesc")}
                   </label>
                   <input
                     type="text"
                     required
-                    value={manualDesc}
-                    onChange={(e) => setManualDesc(e.target.value)}
-                    placeholder={t("journals.manualDescPh")}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm"
+                    maxLength={500}
+                    value={memFormDesc}
+                    onChange={(e) => setMemFormDesc(e.target.value)}
+                    placeholder={t("journals.memorialDescPh")}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">
-                    {t("journals.manualTargetAcc")}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={targetAcc}
-                    onChange={(e) => setTargetAcc(e.target.value)}
-                    placeholder={t("journals.manualTargetPh")}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded p-2 text-sm font-semibold text-center"
-                  />
+
+                {/* Baris Multi-Akun */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                      {t("journals.memorialLinesTitle")}
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={addMemorialLine}
+                      className="bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> {t("journals.addLineBtn")}
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-xl">
+                    <table className="w-full text-sm border-collapse min-w-[650px]">
+                      <thead className="bg-slate-100 dark:bg-slate-700/60 text-xs uppercase text-slate-600 dark:text-slate-300">
+                        <tr>
+                          <th className="p-2.5 text-center w-10">#</th>
+                          <th className="p-2.5 text-left">
+                            {t("journals.colAccNo")} / {t("journals.colCounter")}
+                          </th>
+                          <th className="p-2.5 text-right w-44">
+                            {t("journals.colDebit")} (Rp)
+                          </th>
+                          <th className="p-2.5 text-right w-44">
+                            {t("journals.colCredit")} (Rp)
+                          </th>
+                          <th className="p-2.5 text-center w-12" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                        {memFormLines.map((line, idx) => (
+                          <tr key={line.id}>
+                            <td className="p-2 text-center text-xs font-bold text-slate-400">
+                              {idx + 1}
+                            </td>
+                            <td className="p-2">
+                              <select
+                                required
+                                value={line.account_code}
+                                onChange={(e) =>
+                                  updateMemorialLine(line.id, {
+                                    account_code: e.target.value,
+                                  })
+                                }
+                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                              >
+                                <option value="" disabled>
+                                  {t("journals.selectCoaPh")}
+                                </option>
+                                {memAccounts.map((acc) => (
+                                  <option key={acc.code} value={acc.code}>
+                                    [{acc.code}] {acc.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={line.debit || ""}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value) || 0;
+                                  updateMemorialLine(line.id, {
+                                    debit: val,
+                                    credit: val > 0 ? 0 : line.credit,
+                                  });
+                                }}
+                                placeholder="0"
+                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                              />
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={line.credit || ""}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value) || 0;
+                                  updateMemorialLine(line.id, {
+                                    credit: val,
+                                    debit: val > 0 ? 0 : line.debit,
+                                  });
+                                }}
+                                placeholder="0"
+                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-400 rounded-lg p-2 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                              />
+                            </td>
+                            <td className="p-2 text-center">
+                              <button
+                                type="button"
+                                disabled={memFormLines.length <= 2}
+                                onClick={() => removeMemorialLine(line.id)}
+                                className="text-slate-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Ringkasan Balance Real-Time */}
+                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-5 text-sm">
+                      <div>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                          {t("journals.totalDebit")}
+                        </span>
+                        <span className="font-black text-emerald-700 dark:text-emerald-400">
+                          {formatRp(memTotals.debit)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                          {t("journals.totalCredit")}
+                        </span>
+                        <span className="font-black text-blue-700 dark:text-blue-400">
+                          {formatRp(memTotals.credit)}
+                        </span>
+                      </div>
+                      {memTotals.diff > 0.01 && (
+                        <div>
+                          <span className="text-xs text-rose-500 block">
+                            {t("journals.diffLabel")}
+                          </span>
+                          <span className="font-black text-rose-600 dark:text-rose-400">
+                            {formatRp(memTotals.diff)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {memTotals.isBalanced ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle className="w-4 h-4" />{" "}
+                        {t("journals.balancedBadge")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                        <AlertCircle className="w-4 h-4" />{" "}
+                        {t("journals.unbalancedBadge")}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white dark:bg-slate-800/50 p-4 rounded border border-slate-200 dark:border-slate-700">
-                <div>
-                  <label className="block text-xs font-bold mb-1">
-                    {t("journals.manualDebit")}
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
-                      Rp
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={manualDebit || ""}
-                      onChange={(e) => {
-                        setManualDebit(Number(e.target.value) || 0);
-                        setManualCredit(0);
-                      }}
-                      placeholder="0"
-                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">
-                    {t("journals.manualCredit")}
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-500 text-xs">
-                      Rp
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={manualCredit || ""}
-                      onChange={(e) => {
-                        setManualCredit(Number(e.target.value) || 0);
-                        setManualDebit(0);
-                      }}
-                      placeholder="0"
-                      className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded text-right text-sm font-bold"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end mt-4">
+              <div className="p-5 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowMemorialModal(false)}
+                  className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors"
+                >
+                  {t("journals.cancel")}
+                </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2 rounded font-bold shadow flex items-center gap-2 transition-colors"
+                  disabled={savingMemorial || !memTotals.isBalanced}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow-md flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
-                  {submitting
+                  {savingMemorial
                     ? t("journals.saving")
-                    : t("journals.saveMutationBtn")}
+                    : t("journals.saveMemorialBtn")}
                 </button>
               </div>
             </form>
           </div>
         </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-800 p-10 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 text-center transition-colors">
-          <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">
-            {t("journals.emptySelectTitle")}
-          </h3>
-          <p className="text-slate-500 dark:text-slate-400">
-            {t("journals.emptySelectDesc")}
-          </p>
-        </div>
       )}
-
-      {/* POPOVER FILTER KOLOM */}
-      <ColumnFilterPopover
-        openFilterCol={openFilterCol}
-        columnLabels={colLabels}
-        columnFilters={columnFilters}
-        availableLetters={availableLetters}
-        sortConfig={sortConfig}
-        onClose={() => setOpenFilterCol(null)}
-        onExplicitSort={setExplicitSort}
-        onUpdateFilter={updateColumnFilter}
-        onResetColumn={resetColumnFilter}
-      />
     </div>
   );
 }
