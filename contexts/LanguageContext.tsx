@@ -2638,6 +2638,11 @@ const translations: Record<Locale, Record<string, string>> = {
     "fixedAssets.errBulk": "Gagal memproses penyusutan massal.",
     "fixedAssets.depreciatedThisMonth": "Sudah Susut Bln Ini",
     "fixedAssets.depreciatedThisMonthTitle": "Aset ini sudah disusutkan pada bulan berjalan (proteksi anti-dobel aktif)",
+
+    "salesAging.colAction": "Aksi",
+    "salesAging.waBtn": "Tagih WA",
+    "salesAging.waTooltip": "Kirim pesan penagihan otomatis via WhatsApp",
+    "salesAging.waNoPhoneTooltip": "Nomor telepon / WA belum terdaftar pada kontak ini",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5251,6 +5256,11 @@ const translations: Record<Locale, Record<string, string>> = {
     "fixedAssets.errBulk": "Failed to process bulk depreciation.",
     "fixedAssets.depreciatedThisMonth": "Depreciated This Month",
     "fixedAssets.depreciatedThisMonthTitle": "This asset has already been depreciated in the current month (anti-double protection active)",
+
+    "salesAging.colAction": "Action",
+    "salesAging.waBtn": "Remind WA",
+    "salesAging.waTooltip": "Send automated payment reminder via WhatsApp",
+    "salesAging.waNoPhoneTooltip": "Phone / WhatsApp number is not registered for this contact",
   },
 };
 
