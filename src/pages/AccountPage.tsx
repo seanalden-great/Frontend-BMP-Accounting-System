@@ -4637,6 +4637,1161 @@
 //   );
 // }
 
+// // src/pages/AccountPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   Book,
+//   Printer,
+//   Plus,
+//   Search,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   RotateCcw,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+// } from "../components/TableColumnTools";
+
+// type AccountRow = {
+//   code: string;
+//   name: string;
+//   isHeader: boolean;
+//   pos: "D" | "K" | "-";
+//   level: number;
+//   debit: number | null;
+//   kredit: number | null;
+//   sisa: number;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   accounts: AccountRow[];
+//   grandTotalDebit: number;
+//   grandTotalKredit: number;
+// };
+
+// type AccountPageCache = {
+//   accounts: AccountRow[];
+//   grandTotalDebit: number;
+//   grandTotalKredit: number;
+//   permissions: {
+//     can_create: boolean;
+//     can_update: boolean;
+//     can_delete: boolean;
+//   };
+// };
+
+// type AccTextCol = "code" | "name" | "pos";
+// type AccSortCol = AccTextCol | "debit" | "kredit" | "sisa";
+
+// const ACC_TEXT_COLS: readonly AccTextCol[] = ["code", "name", "pos"];
+
+// const ACC_COL_LABELS: Record<AccSortCol, string> = {
+//   code: "CoA",
+//   name: "Nama Account",
+//   pos: "Pos",
+//   debit: "Saldo D",
+//   kredit: "Saldo K",
+//   sisa: "SISA SALDO",
+// };
+
+// const CACHE_KEY = "bmp_accounts_coa_v1";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const escapeHtml = (str?: string | null): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// const buildCoaReportHtml = (data: ExportPrintPayload): string => {
+//   const printedAt = new Date().toLocaleString("id-ID", {
+//     day: "2-digit",
+//     month: "long",
+//     year: "numeric",
+//     hour: "2-digit",
+//     minute: "2-digit",
+//   });
+
+//   const isBal =
+//     Math.round(Number(data.grandTotalDebit ?? 0) * 100) ===
+//     Math.round(Number(data.grandTotalKredit ?? 0) * 100);
+
+//   const rowsHtml =
+//     data.accounts.length === 0
+//       ? `<tr><td colspan="6" class="center" style="padding: 16px;">Belum ada data akun.</td></tr>`
+//       : data.accounts
+//           .map((acc) => {
+//             const debitVal = Number(acc.debit ?? 0);
+//             const kreditVal = Number(acc.kredit ?? 0);
+//             const sisaVal = Number(acc.sisa ?? 0);
+//             const indentPx = Number(acc.level ?? 0) * 14 + 6;
+
+//             let sisaHtml = "";
+//             if (sisaVal > 0) {
+//               sisaHtml = `<span class="text-blue">${escapeHtml(
+//                 formatRp(sisaVal)
+//               )}</span>`;
+//             } else if (sisaVal < 0) {
+//               sisaHtml = `<span class="text-red">(${escapeHtml(
+//                 formatRp(Math.abs(sisaVal))
+//               )})</span>`;
+//             }
+
+//             return `
+//               <tr>
+//                 <td class="center font-mono ${
+//                   acc.isHeader ? "bold" : ""
+//                 }">${escapeHtml(acc.code)}</td>
+//                 <td class="${
+//                   acc.isHeader ? "bold" : ""
+//                 }" style="padding-left: ${indentPx}px;">${escapeHtml(
+//               acc.name
+//             )}</td>
+//                 <td class="center">${escapeHtml(acc.pos)}</td>
+//                 <td class="right">${
+//                   debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
+//                 }</td>
+//                 <td class="right">${
+//                   kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
+//                 }</td>
+//                 <td class="right bold">${sisaHtml}</td>
+//               </tr>`;
+//           })
+//           .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="id">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>${escapeHtml(data.reportName)}</title>
+//   <style>
+//     @page { size: A4 portrait; margin: 12mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 10.5px; color: #0f172a; margin: 0; padding: 0; }
+//     .header { text-align: center; margin-bottom: 16px; border-bottom: 2px solid #1e293b; padding-bottom: 8px; }
+//     .company-name { font-size: 16px; font-weight: bold; letter-spacing: 0.5px; }
+//     .report-title { font-size: 13px; font-weight: bold; margin-top: 4px; }
+//     .print-meta { font-size: 9.5px; color: #64748b; margin-top: 4px; }
+//     table { width: 100%; border-collapse: collapse; }
+//     thead { display: table-header-group; }
+//     tfoot { display: table-row-group; }
+//     tr { page-break-inside: avoid; }
+//     th, td { border: 1px solid #1e293b; padding: 5px 6px; }
+//     thead th { background-color: #f1f5f9; font-size: 10px; font-weight: bold; text-align: center; }
+//     tfoot tr { background-color: #1e293b; color: #ffffff; font-weight: bold; }
+//     tfoot td { padding: 7px 6px; border-color: #1e293b; }
+//     .center { text-align: center; }
+//     .right { text-align: right; }
+//     .bold { font-weight: bold; }
+//     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+//     .text-blue { color: #2563eb; }
+//     .text-red { color: #dc2626; }
+//     .bal-ok { color: #34d399; }
+//     .bal-err { color: #f87171; }
+//   </style>
+// </head>
+// <body>
+//   <div class="header">
+//     <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+//     <div class="report-title">${escapeHtml(data.reportName)}</div>
+//     <div class="print-meta">Dicetak pada: ${escapeHtml(printedAt)}</div>
+//   </div>
+
+//   <table>
+//     <thead>
+//       <tr>
+//         <th rowspan="2" style="width: 11%;">CoA</th>
+//         <th rowspan="2" style="width: 35%;">Nama Account</th>
+//         <th rowspan="2" style="width: 6%;">Pos</th>
+//         <th colspan="2" style="width: 32%;">Saldo</th>
+//         <th rowspan="2" style="width: 16%;">SISA SALDO</th>
+//       </tr>
+//       <tr>
+//         <th style="width: 16%;">D</th>
+//         <th style="width: 16%;">K</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       ${rowsHtml}
+//     </tbody>
+//     <tfoot>
+//       <tr>
+//         <td colspan="3" class="right">TOTAL NERACA SALDO (MUTASI DETAIL)</td>
+//         <td class="right">${escapeHtml(
+//           formatRp(Number(data.grandTotalDebit ?? 0))
+//         )}</td>
+//         <td class="right">${escapeHtml(
+//           formatRp(Number(data.grandTotalKredit ?? 0))
+//         )}</td>
+//         <td class="center ${isBal ? "bal-ok" : "bal-err"}">${
+//     isBal ? "SEIMBANG (BALANCE)" : "TIDAK SEIMBANG"
+//   }</td>
+//       </tr>
+//     </tfoot>
+//   </table>
+// </body>
+// </html>`;
+// };
+
+// const printCoaReportDirect = (data: ExportPrintPayload) => {
+//   const html = buildCoaReportHtml(data);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   document.title = data.reportName || "Chart of Accounts";
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
+// export default function AccountPage() {
+//   const initialCacheRef = useRef<AccountPageCache | null>(
+//     readSwrCache<AccountPageCache>(CACHE_KEY)
+//   );
+
+//   const [accounts, setAccounts] = useState<AccountRow[]>(
+//     () => initialCacheRef.current?.accounts ?? []
+//   );
+//   const [grandTotalDebit, setGrandTotalDebit] = useState<number>(
+//     () => initialCacheRef.current?.grandTotalDebit ?? 0
+//   );
+//   const [grandTotalKredit, setGrandTotalKredit] = useState<number>(
+//     () => initialCacheRef.current?.grandTotalKredit ?? 0
+//   );
+//   const [permissions, setPermissions] = useState(
+//     () =>
+//       initialCacheRef.current?.permissions ?? {
+//         can_create: true,
+//         can_update: true,
+//         can_delete: true,
+//       }
+//   );
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [searchQuery, setSearchQuery] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<AccTextCol, AccSortCol>(ACC_TEXT_COLS);
+
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [exporting, setExporting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Create / Edit
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingCode, setEditingCode] = useState<string | null>(null);
+//   const [formCode, setFormCode] = useState("");
+//   const [formName, setFormName] = useState("");
+//   const [formIsHeader, setFormIsHeader] = useState(false);
+//   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
+//   const [formLevel, setFormLevel] = useState<number>(0);
+
+//   const fetchAccounts = useCallback(async (forceRefresh = false) => {
+//     try {
+//       const res = await api.get("/accounts", {
+//         params: forceRefresh ? { refresh: 1 } : undefined,
+//       });
+//       const d = res.data?.data;
+//       const fresh: AccountPageCache = {
+//         accounts: d?.accounts ?? [],
+//         grandTotalDebit: Number(d?.grandTotalDebit ?? 0),
+//         grandTotalKredit: Number(d?.grandTotalKredit ?? 0),
+//         permissions: d?.permissions ?? {
+//           can_create: true,
+//           can_update: true,
+//           can_delete: true,
+//         },
+//       };
+
+//       setAccounts(fresh.accounts);
+//       setGrandTotalDebit(fresh.grandTotalDebit);
+//       setGrandTotalKredit(fresh.grandTotalKredit);
+//       setPermissions(fresh.permissions);
+//       writeSwrCache(CACHE_KEY, fresh);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal memuat data Chart of Accounts."),
+//       });
+//     } finally {
+//       setLoading(false);
+//     }
+//   }, []);
+
+//   useEffect(() => {
+//     fetchAccounts(false);
+
+//     const handleUpdated = () => fetchAccounts(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchAccounts]);
+
+//   const invalidateDependentSwr = () => {
+//     clearSwrCacheByPrefix("bmp_accounts_");
+//     clearSwrCacheByPrefix("bmp_journals_");
+//     clearSwrCacheByPrefix("bmp_expenses_");
+//     clearSwrCacheByPrefix("bmp_fixed_assets_");
+//     clearSwrCacheByPrefix("bmp_purchase_");
+//     clearSwrCacheByPrefix("bmp_sales_");
+//   };
+
+//   const extractTextCol = useCallback(
+//     (acc: AccountRow, col: AccTextCol): string => String(acc[col] ?? ""),
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(accounts, ACC_TEXT_COLS, extractTextCol),
+//     [accounts, extractTextCol]
+//   );
+
+//   const displayedAccounts = useMemo(() => {
+//     const q = searchQuery.trim().toLowerCase();
+
+//     const filtered = accounts.filter((acc) => {
+//       if (q !== "") {
+//         const haystack = `${acc.code} ${acc.name} ${acc.pos}`.toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(acc.code, columnFilters.code)) return false;
+//       if (!matchesTextColumnFilter(acc.name, columnFilters.name)) return false;
+//       if (!matchesTextColumnFilter(acc.pos, columnFilters.pos)) return false;
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "debit" || key === "kredit" || key === "sisa") {
+//         cmp = Number(a[key] ?? 0) - Number(b[key] ?? 0);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [accounts, searchQuery, columnFilters, sortConfig, extractTextCol]);
+
+//   const hasAnyFilterOrSort =
+//     searchQuery.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const openCreateModal = () => {
+//     setEditingCode(null);
+//     setFormCode("");
+//     setFormName("");
+//     setFormIsHeader(false);
+//     setFormPos("-");
+//     setFormLevel(0);
+//     setShowModal(true);
+//   };
+
+//   const openEditModal = (acc: AccountRow) => {
+//     setEditingCode(acc.code);
+//     setFormCode(acc.code);
+//     setFormName(acc.name);
+//     setFormIsHeader(Boolean(acc.isHeader));
+//     setFormPos(acc.pos);
+//     setFormLevel(acc.level);
+//     setShowModal(true);
+//   };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const res = editingCode
+//         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+//             name: formName.trim(),
+//             is_header: formIsHeader,
+//             normal_balance: formPos,
+//             level: formLevel,
+//           })
+//         : await api.post("/accounts", {
+//             code: formCode.trim(),
+//             name: formName.trim(),
+//             is_header: formIsHeader,
+//             normal_balance: formPos,
+//             level: formLevel,
+//           });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Akun berhasil disimpan.",
+//       });
+//       setShowModal(false);
+//       invalidateDependentSwr();
+//       await fetchAccounts(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menyimpan akun CoA."),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   // Optimistic Delete (otomatis rollback jika akun masih punya riwayat jurnal)
+//   const handleDelete = async (acc: AccountRow) => {
+//     const confirmed = window.confirm(
+//       `Hapus Akun [${acc.code}] ${acc.name} secara permanen?\nPastikan belum ada transaksi Buku Besar yang menggunakan akun ini.`
+//     );
+//     if (!confirmed) return;
+
+//     const prevAccounts = accounts;
+//     const nextAccounts = accounts.filter((a) => a.code !== acc.code);
+
+//     setFeedback(null);
+//     setAccounts(nextAccounts);
+//     writeSwrCache(CACHE_KEY, {
+//       accounts: nextAccounts,
+//       grandTotalDebit,
+//       grandTotalKredit,
+//       permissions,
+//     });
+
+//     try {
+//       const res = await api.delete(
+//         `/accounts/${encodeURIComponent(acc.code)}`
+//       );
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || "Akun berhasil dihapus.",
+//       });
+//       invalidateDependentSwr();
+//       writeSwrCache(CACHE_KEY, {
+//         accounts: nextAccounts,
+//         grandTotalDebit,
+//         grandTotalKredit,
+//         permissions,
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setAccounts(prevAccounts);
+//       writeSwrCache(CACHE_KEY, {
+//         accounts: prevAccounts,
+//         grandTotalDebit,
+//         grandTotalKredit,
+//         permissions,
+//       });
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal menghapus akun CoA."),
+//       });
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     if (exporting) return;
+//     setExporting(true);
+//     setFeedback(null);
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `CoA_${type}.xls`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//       } else {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "json" },
+//         });
+//         const d: ExportPrintPayload | undefined = res.data?.data;
+//         if (d) {
+//           printCoaReportDirect(d);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, "Gagal mengekspor laporan CoA."),
+//       });
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   const isBalanced =
+//     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
+//   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" /> Chart
+//             of Accounts
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             Kelola master data akun keuangan
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               disabled={exporting}
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+//             >
+//               <Printer className="w-4 h-4" />{" "}
+//               {exporting ? "Menyiapkan..." : "Ekspor Laporan CoA"}
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                   Lap. Internal (Asli)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+//                   Lap. Pajak (Tax)
+//                 </div>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Unduh Excel (XLS)
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   Cetak PDF / Layar
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
+//             >
+//               <Plus className="w-4 h-4" /> Tambah Akun
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL COA */}
+//       <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto transition-colors">
+//         <div className="mb-4 space-y-3">
+//           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+//             <div className="text-center sm:text-left">
+//               <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 PT. BERLIAN MANDIRI PERKASA
+//               </h2>
+//               <p className="text-lg font-semibold mt-1 text-slate-700 dark:text-slate-300">
+//                 Chart of Account
+//               </p>
+//             </div>
+
+//             {/* PENCARIAN REAL-TIME 0ms */}
+//             <div className="flex items-center gap-2 w-full sm:w-auto">
+//               <div className="relative flex-1 sm:w-80">
+//                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={searchQuery}
+//                   onChange={(e) => setSearchQuery(e.target.value)}
+//                   placeholder="Cari kode, nama akun, atau pos (real-time)..."
+//                   className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+//                 />
+//                 {searchQuery && (
+//                   <button
+//                     type="button"
+//                     onClick={() => setSearchQuery("")}
+//                     className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-red-500"
+//                   >
+//                     <X className="w-4 h-4" />
+//                   </button>
+//                 )}
+//               </div>
+
+//               {hasAnyFilterOrSort && (
+//                 <button
+//                   type="button"
+//                   onClick={() => {
+//                     setSearchQuery("");
+//                     resetAllColumnControls();
+//                   }}
+//                   className="px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+//                 >
+//                   <RotateCcw className="w-3.5 h-3.5" /> Reset
+//                 </button>
+//               )}
+//             </div>
+//           </div>
+
+//           {!loading && (
+//             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//               <span>
+//                 Menampilkan{" "}
+//                 <b className="text-slate-800 dark:text-white">
+//                   {displayedAccounts.length}
+//                 </b>{" "}
+//                 dari{" "}
+//                 <b className="text-slate-800 dark:text-white">
+//                   {accounts.length}
+//                 </b>{" "}
+//                 akun
+//               </span>
+
+//               {hasAnyFilterOrSort && (
+//                 <div className="flex flex-wrap items-center gap-1.5">
+//                   {ACC_TEXT_COLS.map((col) => {
+//                     const f = columnFilters[col];
+//                     if (!f.text.trim() && !f.firstLetter) return null;
+//                     return (
+//                       <span
+//                         key={col}
+//                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+//                       >
+//                         {ACC_COL_LABELS[col]}:
+//                         {f.firstLetter && ` Awal "${f.firstLetter}"`}
+//                         {f.firstLetter && f.text.trim() && " +"}
+//                         {f.text.trim() && ` "${f.text.trim()}"`}
+//                         <button
+//                           type="button"
+//                           onClick={() => resetColumnFilter(col)}
+//                           className="hover:text-red-500"
+//                         >
+//                           <X className="w-3 h-3" />
+//                         </button>
+//                       </span>
+//                     );
+//                   })}
+//                   {sortConfig && (
+//                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                       Urut: {ACC_COL_LABELS[sortConfig.key]} (
+//                       {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                       <button
+//                         type="button"
+//                         onClick={() => setSortConfig(null)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   )}
+//                 </div>
+//               )}
+//             </div>
+//           )}
+//         </div>
+
+//         <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[920px]">
+//           <thead className="bg-slate-200 dark:bg-slate-700/50 text-slate-800 dark:text-slate-200">
+//             <tr>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-28"
+//               >
+//                 <TextColumnHeader
+//                   label="CoA"
+//                   colKey="code"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.code}
+//                   isOpen={openFilterCol?.key === "code"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                   align="center"
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2"
+//               >
+//                 <TextColumnHeader
+//                   label="Nama Account"
+//                   colKey="name"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.name}
+//                   isOpen={openFilterCol?.key === "name"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-24"
+//               >
+//                 <TextColumnHeader
+//                   label="Pos"
+//                   colKey="pos"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.pos}
+//                   isOpen={openFilterCol?.key === "pos"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                   align="center"
+//                 />
+//               </th>
+//               <th
+//                 colSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center"
+//               >
+//                 Saldo
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-40"
+//               >
+//                 <NumericColumnHeader
+//                   label="SISA SALDO"
+//                   colKey="sisa"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
+//               >
+//                 Aksi
+//               </th>
+//             </tr>
+//             <tr>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 w-36 bg-slate-100 dark:bg-slate-700">
+//                 <NumericColumnHeader
+//                   label="D"
+//                   colKey="debit"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 w-36 bg-slate-100 dark:bg-slate-700">
+//                 <NumericColumnHeader
+//                   label="K"
+//                   colKey="kredit"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//             </tr>
+//           </thead>
+//           <tbody>
+//             {loading ? (
+//               Array.from({ length: 8 }).map((_, i) => (
+//                 <tr key={i} className="animate-pulse">
+//                   {Array.from({ length: 7 }).map((__, c) => (
+//                     <td
+//                       key={c}
+//                       className="border border-slate-300 dark:border-slate-600 p-2.5"
+//                     >
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                     </td>
+//                   ))}
+//                 </tr>
+//               ))
+//             ) : accounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
+//                 >
+//                   Belum ada data akun. Silakan tambah data.
+//                 </td>
+//               </tr>
+//             ) : displayedAccounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
+//                 >
+//                   Tidak ada akun yang cocok dengan pencarian atau filter kolom.
+//                 </td>
+//               </tr>
+//             ) : (
+//               displayedAccounts.map((acc) => (
+//                 <tr
+//                   key={acc.code}
+//                   className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                 >
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${
+//                       acc.isHeader ? "font-bold" : ""
+//                     }`}
+//                   >
+//                     {acc.code}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${
+//                       acc.isHeader
+//                         ? "font-bold text-slate-900 dark:text-white"
+//                         : ""
+//                     }`}
+//                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+//                   >
+//                     {acc.name}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+//                     {acc.pos}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.debit && acc.debit > 0 ? formatRp(acc.debit) : ""}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+//                       acc.sisa > 0
+//                         ? "font-black text-blue-700 dark:text-blue-400"
+//                         : acc.sisa < 0
+//                         ? "font-black text-red-600 dark:text-red-400"
+//                         : "font-bold"
+//                     }`}
+//                   >
+//                     {acc.sisa > 0
+//                       ? formatRp(acc.sisa)
+//                       : acc.sisa < 0
+//                       ? `(${formatRp(Math.abs(acc.sisa))})`
+//                       : "-"}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                     <div className="flex items-center justify-center gap-1.5">
+//                       {permissions.can_update && (
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(acc)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title="Edit Akun"
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                       {permissions.can_delete && (
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDelete(acc)}
+//                           className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                           title="Hapus Akun"
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                     </div>
+//                   </td>
+//                 </tr>
+//               ))
+//             )}
+//           </tbody>
+
+//           {/* FOOTER TOTAL NERACA SALDO */}
+//           {!loading && accounts.length > 0 && (
+//             <tfoot className="bg-slate-800 dark:bg-slate-900 text-white font-bold border-t-4 border-slate-600">
+//               <tr>
+//                 <td
+//                   colSpan={3}
+//                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
+//                 >
+//                   TOTAL NERACA SALDO (MUTASI DETAIL)
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalDebit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalKredit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-center">
+//                   {isBalanced ? (
+//                     <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold">
+//                       SEIMBANG (BALANCE)
+//                     </span>
+//                   ) : (
+//                     <span
+//                       className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold"
+//                       title={`Selisih: ${formatRp(selisih)}`}
+//                     >
+//                       TIDAK SEIMBANG
+//                     </span>
+//                   )}
+//                 </td>
+//                 <td className="border border-slate-600 p-3" />
+//               </tr>
+//             </tfoot>
+//           )}
+//         </table>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={ACC_COL_LABELS}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL TAMBAH / EDIT AKUN */}
+//       {showModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 {editingCode ? "Edit Data Akun" : "Tambah Akun CoA Baru"}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSave} className="p-6 space-y-5">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Kode Akun (CoA)
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   readOnly={Boolean(editingCode)}
+//                   value={formCode}
+//                   onChange={(e) => setFormCode(e.target.value)}
+//                   placeholder="Misal: 115"
+//                   className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono outline-none focus:ring-2 focus:ring-blue-500 ${
+//                     editingCode
+//                       ? "bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed"
+//                       : "bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white"
+//                   }`}
+//                 />
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   Nama Akun
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={formName}
+//                   onChange={(e) => setFormName(e.target.value)}
+//                   placeholder="Misal: Bank BNI"
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+
+//               <label className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={formIsHeader}
+//                   onChange={(e) => setFormIsHeader(e.target.checked)}
+//                   className="w-5 h-5 text-blue-600 rounded cursor-pointer"
+//                 />
+//                 <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
+//                   Jadikan Sebagai Akun Induk (Header)
+//                 </span>
+//               </label>
+
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Pos Saldo
+//                   </label>
+//                   <select
+//                     value={formPos}
+//                     onChange={(e) =>
+//                       setFormPos(e.target.value as "-" | "D" | "K")
+//                     }
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="-">- (Netral)</option>
+//                     <option value="D">D (Debit)</option>
+//                     <option value="K">K (Kredit)</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     Level Indentasi
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={formLevel}
+//                     onChange={(e) => setFormLevel(Number(e.target.value) || 0)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold text-center outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 border-t border-slate-100 dark:border-slate-700 pt-5">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   Batal
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? "Menyimpan..." : "Simpan Akun"}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/AccountPage.tsx
 import {
   useEffect,
@@ -4658,6 +5813,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
+import { useLanguage } from "../../contexts/LanguageContext";
 import {
   readSwrCache,
   writeSwrCache,
@@ -4691,6 +5847,21 @@ type ExportPrintPayload = {
   grandTotalKredit: number;
 };
 
+type CoaPrintLabels = {
+  lang: string;
+  dateLocale: string;
+  printedAt: string;
+  printEmpty: string;
+  colCode: string;
+  colName: string;
+  colPos: string;
+  colBalanceGroup: string;
+  colNetBalance: string;
+  footerTotal: string;
+  balanced: string;
+  unbalanced: string;
+};
+
 type AccountPageCache = {
   accounts: AccountRow[];
   grandTotalDebit: number;
@@ -4707,15 +5878,6 @@ type AccSortCol = AccTextCol | "debit" | "kredit" | "sisa";
 
 const ACC_TEXT_COLS: readonly AccTextCol[] = ["code", "name", "pos"];
 
-const ACC_COL_LABELS: Record<AccSortCol, string> = {
-  code: "CoA",
-  name: "Nama Account",
-  pos: "Pos",
-  debit: "Saldo D",
-  kredit: "Saldo K",
-  sisa: "SISA SALDO",
-};
-
 const CACHE_KEY = "bmp_accounts_coa_v1";
 
 const formatRp = (val: number) =>
@@ -4729,8 +5891,11 @@ const escapeHtml = (str?: string | null): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-const buildCoaReportHtml = (data: ExportPrintPayload): string => {
-  const printedAt = new Date().toLocaleString("id-ID", {
+const buildCoaReportHtml = (
+  data: ExportPrintPayload,
+  labels: CoaPrintLabels
+): string => {
+  const printedAt = new Date().toLocaleString(labels.dateLocale, {
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -4744,7 +5909,9 @@ const buildCoaReportHtml = (data: ExportPrintPayload): string => {
 
   const rowsHtml =
     data.accounts.length === 0
-      ? `<tr><td colspan="6" class="center" style="padding: 16px;">Belum ada data akun.</td></tr>`
+      ? `<tr><td colspan="6" class="center" style="padding: 16px;">${escapeHtml(
+          labels.printEmpty
+        )}</td></tr>`
       : data.accounts
           .map((acc) => {
             const debitVal = Number(acc.debit ?? 0);
@@ -4786,7 +5953,7 @@ const buildCoaReportHtml = (data: ExportPrintPayload): string => {
           .join("");
 
   return `<!DOCTYPE html>
-<html lang="id">
+<html lang="${escapeHtml(labels.lang)}">
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(data.reportName)}</title>
@@ -4820,17 +5987,23 @@ const buildCoaReportHtml = (data: ExportPrintPayload): string => {
   <div class="header">
     <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
     <div class="report-title">${escapeHtml(data.reportName)}</div>
-    <div class="print-meta">Dicetak pada: ${escapeHtml(printedAt)}</div>
+    <div class="print-meta">${escapeHtml(labels.printedAt)} ${escapeHtml(
+    printedAt
+  )}</div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th rowspan="2" style="width: 11%;">CoA</th>
-        <th rowspan="2" style="width: 35%;">Nama Account</th>
-        <th rowspan="2" style="width: 6%;">Pos</th>
-        <th colspan="2" style="width: 32%;">Saldo</th>
-        <th rowspan="2" style="width: 16%;">SISA SALDO</th>
+        <th rowspan="2" style="width: 11%;">${escapeHtml(labels.colCode)}</th>
+        <th rowspan="2" style="width: 35%;">${escapeHtml(labels.colName)}</th>
+        <th rowspan="2" style="width: 6%;">${escapeHtml(labels.colPos)}</th>
+        <th colspan="2" style="width: 32%;">${escapeHtml(
+          labels.colBalanceGroup
+        )}</th>
+        <th rowspan="2" style="width: 16%;">${escapeHtml(
+          labels.colNetBalance
+        )}</th>
       </tr>
       <tr>
         <th style="width: 16%;">D</th>
@@ -4842,16 +6015,16 @@ const buildCoaReportHtml = (data: ExportPrintPayload): string => {
     </tbody>
     <tfoot>
       <tr>
-        <td colspan="3" class="right">TOTAL NERACA SALDO (MUTASI DETAIL)</td>
+        <td colspan="3" class="right">${escapeHtml(labels.footerTotal)}</td>
         <td class="right">${escapeHtml(
           formatRp(Number(data.grandTotalDebit ?? 0))
         )}</td>
         <td class="right">${escapeHtml(
           formatRp(Number(data.grandTotalKredit ?? 0))
         )}</td>
-        <td class="center ${isBal ? "bal-ok" : "bal-err"}">${
-    isBal ? "SEIMBANG (BALANCE)" : "TIDAK SEIMBANG"
-  }</td>
+        <td class="center ${isBal ? "bal-ok" : "bal-err"}">${escapeHtml(
+    isBal ? labels.balanced : labels.unbalanced
+  )}</td>
       </tr>
     </tfoot>
   </table>
@@ -4859,8 +6032,11 @@ const buildCoaReportHtml = (data: ExportPrintPayload): string => {
 </html>`;
 };
 
-const printCoaReportDirect = (data: ExportPrintPayload) => {
-  const html = buildCoaReportHtml(data);
+const printCoaReportDirect = (
+  data: ExportPrintPayload,
+  labels: CoaPrintLabels
+) => {
+  const html = buildCoaReportHtml(data, labels);
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
   iframe.style.right = "0";
@@ -4905,6 +6081,21 @@ const printCoaReportDirect = (data: ExportPrintPayload) => {
 };
 
 export default function AccountPage() {
+  const { t, locale } = useLanguage();
+  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+  const colLabels = useMemo<Record<AccSortCol, string>>(
+    () => ({
+      code: t("accounts.colCode"),
+      name: t("accounts.colName"),
+      pos: t("accounts.colPos"),
+      debit: t("accounts.colDebit"),
+      kredit: t("accounts.colCredit"),
+      sisa: t("accounts.colNetBalance"),
+    }),
+    [t]
+  );
+
   const initialCacheRef = useRef<AccountPageCache | null>(
     readSwrCache<AccountPageCache>(CACHE_KEY)
   );
@@ -4927,7 +6118,6 @@ export default function AccountPage() {
       }
   );
 
-  // Real-time 0ms Search & Per-Column Filter/Sort
   const [searchQuery, setSearchQuery] = useState("");
   const {
     columnFilters,
@@ -4954,7 +6144,6 @@ export default function AccountPage() {
     msg: string;
   } | null>(null);
 
-  // Modal Create / Edit
   const [showModal, setShowModal] = useState(false);
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [formCode, setFormCode] = useState("");
@@ -4963,37 +6152,40 @@ export default function AccountPage() {
   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
   const [formLevel, setFormLevel] = useState<number>(0);
 
-  const fetchAccounts = useCallback(async (forceRefresh = false) => {
-    try {
-      const res = await api.get("/accounts", {
-        params: forceRefresh ? { refresh: 1 } : undefined,
-      });
-      const d = res.data?.data;
-      const fresh: AccountPageCache = {
-        accounts: d?.accounts ?? [],
-        grandTotalDebit: Number(d?.grandTotalDebit ?? 0),
-        grandTotalKredit: Number(d?.grandTotalKredit ?? 0),
-        permissions: d?.permissions ?? {
-          can_create: true,
-          can_update: true,
-          can_delete: true,
-        },
-      };
+  const fetchAccounts = useCallback(
+    async (forceRefresh = false) => {
+      try {
+        const res = await api.get("/accounts", {
+          params: forceRefresh ? { refresh: 1 } : undefined,
+        });
+        const d = res.data?.data;
+        const fresh: AccountPageCache = {
+          accounts: d?.accounts ?? [],
+          grandTotalDebit: Number(d?.grandTotalDebit ?? 0),
+          grandTotalKredit: Number(d?.grandTotalKredit ?? 0),
+          permissions: d?.permissions ?? {
+            can_create: true,
+            can_update: true,
+            can_delete: true,
+          },
+        };
 
-      setAccounts(fresh.accounts);
-      setGrandTotalDebit(fresh.grandTotalDebit);
-      setGrandTotalKredit(fresh.grandTotalKredit);
-      setPermissions(fresh.permissions);
-      writeSwrCache(CACHE_KEY, fresh);
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        msg: extractApiError(err, "Gagal memuat data Chart of Accounts."),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        setAccounts(fresh.accounts);
+        setGrandTotalDebit(fresh.grandTotalDebit);
+        setGrandTotalKredit(fresh.grandTotalKredit);
+        setPermissions(fresh.permissions);
+        writeSwrCache(CACHE_KEY, fresh);
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          msg: extractApiError(err, t("accounts.errLoad")),
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
     fetchAccounts(false);
@@ -5098,7 +6290,7 @@ export default function AccountPage() {
 
       setFeedback({
         type: "success",
-        msg: res.data?.message || "Akun berhasil disimpan.",
+        msg: res.data?.message || t("accounts.saveSuccess"),
       });
       setShowModal(false);
       invalidateDependentSwr();
@@ -5107,17 +6299,16 @@ export default function AccountPage() {
     } catch (err) {
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal menyimpan akun CoA."),
+        msg: extractApiError(err, t("accounts.errSave")),
       });
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Optimistic Delete (otomatis rollback jika akun masih punya riwayat jurnal)
   const handleDelete = async (acc: AccountRow) => {
     const confirmed = window.confirm(
-      `Hapus Akun [${acc.code}] ${acc.name} secara permanen?\nPastikan belum ada transaksi Buku Besar yang menggunakan akun ini.`
+      t("accounts.confirmDelete", { code: acc.code, name: acc.name })
     );
     if (!confirmed) return;
 
@@ -5139,7 +6330,7 @@ export default function AccountPage() {
       );
       setFeedback({
         type: "success",
-        msg: res.data?.message || "Akun berhasil dihapus.",
+        msg: res.data?.message || t("accounts.deleteSuccess"),
       });
       invalidateDependentSwr();
       writeSwrCache(CACHE_KEY, {
@@ -5159,7 +6350,7 @@ export default function AccountPage() {
       });
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal menghapus akun CoA."),
+        msg: extractApiError(err, t("accounts.errDelete")),
       });
     }
   };
@@ -5189,13 +6380,26 @@ export default function AccountPage() {
         });
         const d: ExportPrintPayload | undefined = res.data?.data;
         if (d) {
-          printCoaReportDirect(d);
+          printCoaReportDirect(d, {
+            lang: locale === "en" ? "en" : "id",
+            dateLocale,
+            printedAt: t("accounts.printedAt"),
+            printEmpty: t("accounts.printEmpty"),
+            colCode: t("accounts.colCode"),
+            colName: t("accounts.colName"),
+            colPos: t("accounts.colPos"),
+            colBalanceGroup: t("accounts.colBalanceGroup"),
+            colNetBalance: t("accounts.colNetBalance"),
+            footerTotal: t("accounts.footerTotal"),
+            balanced: t("accounts.balanced"),
+            unbalanced: t("accounts.unbalanced"),
+          });
         }
       }
     } catch (err) {
       setFeedback({
         type: "error",
-        msg: extractApiError(err, "Gagal mengekspor laporan CoA."),
+        msg: extractApiError(err, t("accounts.errExport")),
       });
     } finally {
       setExporting(false);
@@ -5232,11 +6436,11 @@ export default function AccountPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
-            <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" /> Chart
-            of Accounts
+            <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" />{" "}
+            {t("accounts.title")}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Kelola master data akun keuangan
+            {t("accounts.subtitle")}
           </p>
         </div>
 
@@ -5249,12 +6453,12 @@ export default function AccountPage() {
               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
             >
               <Printer className="w-4 h-4" />{" "}
-              {exporting ? "Menyiapkan..." : "Ekspor Laporan CoA"}
+              {exporting ? t("accounts.preparing") : t("accounts.exportBtn")}
             </button>
             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
-                  Lap. Internal (Asli)
+                  {t("accounts.internalReport")}
                 </div>
                 <button
                   type="button"
@@ -5262,7 +6466,7 @@ export default function AccountPage() {
                   onClick={() => handleExport("internal", "csv")}
                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  Unduh Excel (XLS)
+                  {t("accounts.downloadExcel")}
                 </button>
                 <button
                   type="button"
@@ -5270,11 +6474,11 @@ export default function AccountPage() {
                   onClick={() => handleExport("internal", "pdf")}
                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
                 >
-                  Cetak PDF / Layar
+                  {t("accounts.printPdf")}
                 </button>
 
                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
-                  Lap. Pajak (Tax)
+                  {t("accounts.taxReport")}
                 </div>
                 <button
                   type="button"
@@ -5282,7 +6486,7 @@ export default function AccountPage() {
                   onClick={() => handleExport("pajak", "csv")}
                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  Unduh Excel (XLS)
+                  {t("accounts.downloadExcel")}
                 </button>
                 <button
                   type="button"
@@ -5290,7 +6494,7 @@ export default function AccountPage() {
                   onClick={() => handleExport("pajak", "pdf")}
                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  Cetak PDF / Layar
+                  {t("accounts.printPdf")}
                 </button>
               </div>
             </div>
@@ -5302,7 +6506,7 @@ export default function AccountPage() {
               onClick={openCreateModal}
               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
             >
-              <Plus className="w-4 h-4" /> Tambah Akun
+              <Plus className="w-4 h-4" /> {t("accounts.addBtn")}
             </button>
           )}
         </div>
@@ -5317,7 +6521,7 @@ export default function AccountPage() {
                 PT. BERLIAN MANDIRI PERKASA
               </h2>
               <p className="text-lg font-semibold mt-1 text-slate-700 dark:text-slate-300">
-                Chart of Account
+                {t("accounts.tableSubtitle")}
               </p>
             </div>
 
@@ -5329,7 +6533,7 @@ export default function AccountPage() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode, nama akun, atau pos (real-time)..."
+                  placeholder={t("accounts.searchPlaceholder")}
                   className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 font-medium"
                 />
                 {searchQuery && (
@@ -5352,7 +6556,7 @@ export default function AccountPage() {
                   }}
                   className="px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  <RotateCcw className="w-3.5 h-3.5" /> {t("accounts.reset")}
                 </button>
               )}
             </div>
@@ -5361,15 +6565,10 @@ export default function AccountPage() {
           {!loading && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                Menampilkan{" "}
-                <b className="text-slate-800 dark:text-white">
-                  {displayedAccounts.length}
-                </b>{" "}
-                dari{" "}
-                <b className="text-slate-800 dark:text-white">
-                  {accounts.length}
-                </b>{" "}
-                akun
+                {t("accounts.showingCount", {
+                  shown: displayedAccounts.length,
+                  total: accounts.length,
+                })}
               </span>
 
               {hasAnyFilterOrSort && (
@@ -5382,8 +6581,9 @@ export default function AccountPage() {
                         key={col}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
                       >
-                        {ACC_COL_LABELS[col]}:
-                        {f.firstLetter && ` Awal "${f.firstLetter}"`}
+                        {colLabels[col]}:
+                        {f.firstLetter &&
+                          ` ${t("accounts.startsWith")} "${f.firstLetter}"`}
                         {f.firstLetter && f.text.trim() && " +"}
                         {f.text.trim() && ` "${f.text.trim()}"`}
                         <button
@@ -5398,7 +6598,7 @@ export default function AccountPage() {
                   })}
                   {sortConfig && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
-                      Urut: {ACC_COL_LABELS[sortConfig.key]} (
+                      {t("accounts.sortPrefix")} {colLabels[sortConfig.key]} (
                       {sortConfig.direction === "asc" ? "Asc" : "Desc"})
                       <button
                         type="button"
@@ -5423,7 +6623,7 @@ export default function AccountPage() {
                 className="border border-slate-400 dark:border-slate-600 p-2 w-28"
               >
                 <TextColumnHeader
-                  label="CoA"
+                  label={colLabels.code}
                   colKey="code"
                   sortConfig={sortConfig}
                   filter={columnFilters.code}
@@ -5438,7 +6638,7 @@ export default function AccountPage() {
                 className="border border-slate-400 dark:border-slate-600 p-2"
               >
                 <TextColumnHeader
-                  label="Nama Account"
+                  label={colLabels.name}
                   colKey="name"
                   sortConfig={sortConfig}
                   filter={columnFilters.name}
@@ -5452,7 +6652,7 @@ export default function AccountPage() {
                 className="border border-slate-400 dark:border-slate-600 p-2 w-24"
               >
                 <TextColumnHeader
-                  label="Pos"
+                  label={colLabels.pos}
                   colKey="pos"
                   sortConfig={sortConfig}
                   filter={columnFilters.pos}
@@ -5466,14 +6666,14 @@ export default function AccountPage() {
                 colSpan={2}
                 className="border border-slate-400 dark:border-slate-600 p-2 text-center"
               >
-                Saldo
+                {t("accounts.colBalanceGroup")}
               </th>
               <th
                 rowSpan={2}
                 className="border border-slate-400 dark:border-slate-600 p-2 w-40"
               >
                 <NumericColumnHeader
-                  label="SISA SALDO"
+                  label={colLabels.sisa}
                   colKey="sisa"
                   sortConfig={sortConfig}
                   onToggleSort={toggleSort}
@@ -5484,7 +6684,7 @@ export default function AccountPage() {
                 rowSpan={2}
                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
               >
-                Aksi
+                {t("accounts.colAction")}
               </th>
             </tr>
             <tr>
@@ -5528,7 +6728,7 @@ export default function AccountPage() {
                   colSpan={7}
                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
                 >
-                  Belum ada data akun. Silakan tambah data.
+                  {t("accounts.empty")}
                 </td>
               </tr>
             ) : displayedAccounts.length === 0 ? (
@@ -5537,7 +6737,7 @@ export default function AccountPage() {
                   colSpan={7}
                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
                 >
-                  Tidak ada akun yang cocok dengan pencarian atau filter kolom.
+                  {t("accounts.emptyFiltered")}
                 </td>
               </tr>
             ) : (
@@ -5594,7 +6794,7 @@ export default function AccountPage() {
                           type="button"
                           onClick={() => openEditModal(acc)}
                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
-                          title="Edit Akun"
+                          title={t("accounts.editTitle")}
                         >
                           <Edit className="w-4 h-4" />
                         </button>
@@ -5604,7 +6804,7 @@ export default function AccountPage() {
                           type="button"
                           onClick={() => handleDelete(acc)}
                           className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
-                          title="Hapus Akun"
+                          title={t("accounts.deleteTitle")}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -5624,7 +6824,7 @@ export default function AccountPage() {
                   colSpan={3}
                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
                 >
-                  TOTAL NERACA SALDO (MUTASI DETAIL)
+                  {t("accounts.footerTotal")}
                 </td>
                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
                   {formatRp(grandTotalDebit)}
@@ -5635,14 +6835,16 @@ export default function AccountPage() {
                 <td className="border border-slate-600 p-4 text-center">
                   {isBalanced ? (
                     <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold">
-                      SEIMBANG (BALANCE)
+                      {t("accounts.balanced")}
                     </span>
                   ) : (
                     <span
                       className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold"
-                      title={`Selisih: ${formatRp(selisih)}`}
+                      title={t("accounts.diffTooltip", {
+                        amount: formatRp(selisih),
+                      })}
                     >
-                      TIDAK SEIMBANG
+                      {t("accounts.unbalanced")}
                     </span>
                   )}
                 </td>
@@ -5656,7 +6858,7 @@ export default function AccountPage() {
       {/* POPOVER FILTER KOLOM */}
       <ColumnFilterPopover
         openFilterCol={openFilterCol}
-        columnLabels={ACC_COL_LABELS}
+        columnLabels={colLabels}
         columnFilters={columnFilters}
         availableLetters={availableLetters}
         sortConfig={sortConfig}
@@ -5678,7 +6880,9 @@ export default function AccountPage() {
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
-                {editingCode ? "Edit Data Akun" : "Tambah Akun CoA Baru"}
+                {editingCode
+                  ? t("accounts.modalEditTitle")
+                  : t("accounts.modalCreateTitle")}
               </h3>
               <button
                 type="button"
@@ -5692,7 +6896,7 @@ export default function AccountPage() {
             <form onSubmit={handleSave} className="p-6 space-y-5">
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Kode Akun (CoA)
+                  {t("accounts.labelCode")}
                 </label>
                 <input
                   type="text"
@@ -5700,7 +6904,7 @@ export default function AccountPage() {
                   readOnly={Boolean(editingCode)}
                   value={formCode}
                   onChange={(e) => setFormCode(e.target.value)}
-                  placeholder="Misal: 115"
+                  placeholder={t("accounts.codePlaceholder")}
                   className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono outline-none focus:ring-2 focus:ring-blue-500 ${
                     editingCode
                       ? "bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed"
@@ -5711,14 +6915,14 @@ export default function AccountPage() {
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Nama Akun
+                  {t("accounts.labelName")}
                 </label>
                 <input
                   type="text"
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Misal: Bank BNI"
+                  placeholder={t("accounts.namePlaceholder")}
                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -5731,14 +6935,14 @@ export default function AccountPage() {
                   className="w-5 h-5 text-blue-600 rounded cursor-pointer"
                 />
                 <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                  Jadikan Sebagai Akun Induk (Header)
+                  {t("accounts.labelIsHeader")}
                 </span>
               </label>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Pos Saldo
+                    {t("accounts.labelPos")}
                   </label>
                   <select
                     value={formPos}
@@ -5747,14 +6951,14 @@ export default function AccountPage() {
                     }
                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    <option value="-">- (Netral)</option>
-                    <option value="D">D (Debit)</option>
-                    <option value="K">K (Kredit)</option>
+                    <option value="-">{t("accounts.posNeutral")}</option>
+                    <option value="D">{t("accounts.posDebit")}</option>
+                    <option value="K">{t("accounts.posCredit")}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Level Indentasi
+                    {t("accounts.labelLevel")}
                   </label>
                   <input
                     type="number"
@@ -5773,7 +6977,7 @@ export default function AccountPage() {
                   onClick={() => setShowModal(false)}
                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
                 >
-                  Batal
+                  {t("accounts.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -5781,7 +6985,7 @@ export default function AccountPage() {
                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
                 >
                   <Save className="w-4 h-4" />{" "}
-                  {submitting ? "Menyimpan..." : "Simpan Akun"}
+                  {submitting ? t("accounts.saving") : t("accounts.saveBtn")}
                 </button>
               </div>
             </form>
