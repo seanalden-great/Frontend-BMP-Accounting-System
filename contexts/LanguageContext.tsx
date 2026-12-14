@@ -2643,6 +2643,21 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesAging.waBtn": "Tagih WA",
     "salesAging.waTooltip": "Kirim pesan penagihan otomatis via WhatsApp",
     "salesAging.waNoPhoneTooltip": "Nomor telepon / WA belum terdaftar pada kontak ini",
+
+    "profile.labelFullName": "Nama Lengkap",
+    "profile.labelDisplayName": "Nama Panggilan (Display)",
+    "profile.labelPhone": "Nomor Telepon / WA",
+    "profile.labelEmail": "Alamat Email",
+    "profile.credentialsSecurity": "Kredensial & Keamanan",
+    "profile.labelUsername": "Username (Untuk Login)",
+    "profile.systemPreferences": "Preferensi Sistem",
+    "profile.changePasswordBanner": "Ganti Kata Sandi (Kosongkan jika tidak ingin mengubah sandi)",
+    "profile.newPasswordPh": "Kata Sandi Baru (Min. 6 Karakter)",
+    "profile.confirmPasswordPh": "Ulangi Kata Sandi Baru",
+    "profile.colIp": "Alamat IP (Jaringan)",
+    "profile.saveSuccess": "Data profil dan keamanan berhasil diperbarui!",
+    "profile.errLoad": "Gagal memuat data profil pengguna.",
+    "profile.errSave": "Gagal memperbarui data profil.",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5261,6 +5276,21 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesAging.waBtn": "Remind WA",
     "salesAging.waTooltip": "Send automated payment reminder via WhatsApp",
     "salesAging.waNoPhoneTooltip": "Phone / WhatsApp number is not registered for this contact",
+
+    "profile.labelFullName": "Full Name",
+    "profile.labelDisplayName": "Display Name",
+    "profile.labelPhone": "Phone / WhatsApp Number",
+    "profile.labelEmail": "Email Address",
+    "profile.credentialsSecurity": "Credentials & Security",
+    "profile.labelUsername": "Username (For Login)",
+    "profile.systemPreferences": "System Preferences",
+    "profile.changePasswordBanner": "Change Password (Leave blank if you do not want to change it)",
+    "profile.newPasswordPh": "New Password (Min. 6 Characters)",
+    "profile.confirmPasswordPh": "Confirm New Password",
+    "profile.colIp": "IP Address (Network)",
+    "profile.saveSuccess": "Profile and security settings updated successfully!",
+    "profile.errLoad": "Failed to load user profile data.",
+    "profile.errSave": "Failed to update profile data.",
   },
 };
 
