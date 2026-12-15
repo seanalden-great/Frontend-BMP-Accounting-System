@@ -2658,6 +2658,23 @@ const translations: Record<Locale, Record<string, string>> = {
     "profile.saveSuccess": "Data profil dan keamanan berhasil diperbarui!",
     "profile.errLoad": "Gagal memuat data profil pengguna.",
     "profile.errSave": "Gagal memperbarui data profil.",
+
+    "salesOrder.quickAddCustomer": "+ Customer Baru",
+    "salesOrder.quickCustomerTitle": "Tambah Customer Baru",
+    "salesOrder.quickCustomerName": "Nama Customer / Perusahaan",
+    "salesOrder.quickCustomerNamePh": "Cth: PT Sumber Makmur Jaya",
+    "salesOrder.quickCustomerSuccess": "Customer \"{name}\" berhasil ditambahkan dan dipilih.",
+
+    "purchaseOrder.quickAddSupplier": "+ Supplier Baru",
+    "purchaseOrder.quickSupplierTitle": "Tambah Supplier Baru",
+    "purchaseOrder.quickSupplierName": "Nama Supplier / Pabrik Gula",
+    "purchaseOrder.quickSupplierNamePh": "Cth: PG Krebet Baru / CV Mitra Tani",
+    "purchaseOrder.quickSupplierSuccess": "Supplier \"{name}\" berhasil ditambahkan dan dipilih.",
+
+    "contacts.quickPhone": "No. Telepon / WA (Opsional)",
+    "contacts.quickEmail": "Email (Opsional)",
+    "contacts.quickAddress": "Alamat Lengkap (Opsional)",
+    "contacts.quickSaveBtn": "Simpan & Pilih",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5291,6 +5308,23 @@ const translations: Record<Locale, Record<string, string>> = {
     "profile.saveSuccess": "Profile and security settings updated successfully!",
     "profile.errLoad": "Failed to load user profile data.",
     "profile.errSave": "Failed to update profile data.",
+
+    "salesOrder.quickAddCustomer": "+ New Customer",
+    "salesOrder.quickCustomerTitle": "Add New Customer",
+    "salesOrder.quickCustomerName": "Customer / Company Name",
+    "salesOrder.quickCustomerNamePh": "e.g., PT Sumber Makmur Jaya",
+    "salesOrder.quickCustomerSuccess": "Customer \"{name}\" added and selected.",
+
+    "purchaseOrder.quickAddSupplier": "+ New Supplier",
+    "purchaseOrder.quickSupplierTitle": "Add New Supplier",
+    "purchaseOrder.quickSupplierName": "Supplier / Factory Name",
+    "purchaseOrder.quickSupplierNamePh": "e.g., PG Krebet Baru / CV Mitra Tani",
+    "purchaseOrder.quickSupplierSuccess": "Supplier \"{name}\" added and selected.",
+
+    "contacts.quickPhone": "Phone / WhatsApp (Optional)",
+    "contacts.quickEmail": "Email (Optional)",
+    "contacts.quickAddress": "Full Address (Optional)",
+    "contacts.quickSaveBtn": "Save & Select",
   },
 };
 
