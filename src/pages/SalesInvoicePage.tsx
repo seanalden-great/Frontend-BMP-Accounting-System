@@ -6570,6 +6570,7 @@ type SaleDoc = {
   id: number;
   date?: string;
   reference_no?: string | null;
+  invoice_no?: string | null;
   due_date?: string | null;
   total: number;
   total_tax?: number;
@@ -6694,10 +6695,32 @@ const INV_TEXT_COLS: readonly InvTextCol[] = [
 ];
 
 // const CACHE_KEY = "bmp_sales_invoices_v3";
-const CACHE_KEY = "bmp_sales_invoices_v4";
+// const CACHE_KEY = "bmp_sales_invoices_v4";
+const CACHE_KEY = "bmp_sales_invoices_v5";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+const toInvoiceNo = (
+  doc: Pick<SaleDoc, "id" | "reference_no" | "invoice_no">
+): string => {
+  if (doc.invoice_no && doc.invoice_no.trim() !== "") {
+    return doc.invoice_no.trim();
+  }
+  const raw = (doc.reference_no || "").trim();
+  if (!raw) return `INV #${doc.id}`;
+  if (/\/SO(\/|$)/i.test(raw)) {
+    return raw.replace(/\/SO(\/|$)/i, "/INV$1");
+  }
+  if (/^SO\b/i.test(raw)) {
+    return raw.replace(/^SO\b/i, "INV");
+  }
+  return raw;
+};
+
 const todayStr = () => new Date().toISOString().split("T")[0];
 
 const escapeHtml = (str?: string | null): string =>
@@ -6731,39 +6754,33 @@ const terbilangId = (value: number): string => {
     if (num < 12) return satuan[num];
     if (num < 20) return `${convert(num - 10)} Belas`;
     if (num < 100) {
-      return `${convert(Math.floor(num / 10))} Puluh${
-        num % 10 ? ` ${convert(num % 10)}` : ""
-      }`;
+      return `${convert(Math.floor(num / 10))} Puluh${num % 10 ? ` ${convert(num % 10)}` : ""
+        }`;
     }
     if (num < 200) {
       return `Seratus${num - 100 ? ` ${convert(num - 100)}` : ""}`;
     }
     if (num < 1000) {
-      return `${convert(Math.floor(num / 100))} Ratus${
-        num % 100 ? ` ${convert(num % 100)}` : ""
-      }`;
+      return `${convert(Math.floor(num / 100))} Ratus${num % 100 ? ` ${convert(num % 100)}` : ""
+        }`;
     }
     if (num < 2000) {
       return `Seribu${num - 1000 ? ` ${convert(num - 1000)}` : ""}`;
     }
     if (num < 1_000_000) {
-      return `${convert(Math.floor(num / 1000))} Ribu${
-        num % 1000 ? ` ${convert(num % 1000)}` : ""
-      }`;
+      return `${convert(Math.floor(num / 1000))} Ribu${num % 1000 ? ` ${convert(num % 1000)}` : ""
+        }`;
     }
     if (num < 1_000_000_000) {
-      return `${convert(Math.floor(num / 1_000_000))} Juta${
-        num % 1_000_000 ? ` ${convert(num % 1_000_000)}` : ""
-      }`;
+      return `${convert(Math.floor(num / 1_000_000))} Juta${num % 1_000_000 ? ` ${convert(num % 1_000_000)}` : ""
+        }`;
     }
     if (num < 1_000_000_000_000) {
-      return `${convert(Math.floor(num / 1_000_000_000))} Miliar${
-        num % 1_000_000_000 ? ` ${convert(num % 1_000_000_000)}` : ""
-      }`;
+      return `${convert(Math.floor(num / 1_000_000_000))} Miliar${num % 1_000_000_000 ? ` ${convert(num % 1_000_000_000)}` : ""
+        }`;
     }
-    return `${convert(Math.floor(num / 1_000_000_000_000))} Triliun${
-      num % 1_000_000_000_000 ? ` ${convert(num % 1_000_000_000_000)}` : ""
-    }`;
+    return `${convert(Math.floor(num / 1_000_000_000_000))} Triliun${num % 1_000_000_000_000 ? ` ${convert(num % 1_000_000_000_000)}` : ""
+      }`;
   };
 
   return `${convert(n).replace(/\s+/g, " ").trim()} Rupiah`;
@@ -8730,6 +8747,480 @@ const terbilangId = (value: number): string => {
 // </html>`;
 // };
 
+// const buildInvoiceHtml = (
+//   doc: SaleDoc,
+//   company: CompanyInfo | null,
+//   labels: InvoicePrintLabels,
+//   formatDateFn: (s?: string | null) => string
+// ): string => {
+//   const companyName = (company?.name || "PT. BERLIAN MANDIRI PERKASA").trim();
+//   const companyAddress = (company?.address || "Surabaya, Jawa Timur").trim();
+//   const companyContacts = [
+//     company?.phone ? `Telp: ${company.phone}` : "",
+//     company?.email ? `Email: ${company.email}` : "",
+//   ]
+//     .filter(Boolean)
+//     .join("  •  ");
+
+//   const invoiceNo = doc.reference_no || `INV-#${doc.id}`;
+//   const totalAmount = Number(doc.total ?? 0);
+//   const paidAmount = Number(doc.paid_amount ?? 0);
+//   const remainingAmount = Math.max(0, totalAmount - paidAmount);
+
+//   // NIK / NPWP dinamis di kolom Ditagihkan Kepada
+//   const rawTaxNumber = (doc.contact?.tax_id_number || "").trim();
+//   const taxIdLabel = doc.contact?.tax_id_type === "NIK" ? "NIK" : "NPWP";
+//   const taxIdLine = rawTaxNumber ? `${taxIdLabel}: ${rawTaxNumber}` : "";
+
+//   let brutoSum = 0;
+//   let discSum = 0;
+//   let taxSum = 0;
+
+//   const itemRowsHtml = doc.items
+//     .map((item, idx) => {
+//       const qty = Number(item.quantity ?? 0);
+//       const price = Number(item.price ?? 0);
+//       const bruto = qty * price;
+//       const disc = Math.min(bruto, Number(item.discount ?? 0));
+//       const dpp = bruto - disc;
+//       const taxRate = Number(item.tax_rate ?? 0);
+//       const taxAmt =
+//         item.tax_amount !== undefined && item.tax_amount !== null
+//           ? Number(item.tax_amount)
+//           : dpp * (taxRate / 100);
+//       const subTotal = Number(item.sub_total ?? dpp + taxAmt);
+
+//       brutoSum += bruto;
+//       discSum += disc;
+//       taxSum += taxAmt;
+
+//       return `
+//         <tr>
+//           <td class="c-center">${idx + 1}</td>
+//           <td>
+//             <span class="item-name">${escapeHtml(
+//               item.product?.name || item.product_sku
+//             )}</span>
+//             <span class="item-sku">(${escapeHtml(item.product_sku)})</span>
+//           </td>
+//           <td class="c-center">${qty.toLocaleString("id-ID")} ${escapeHtml(
+//         item.product?.unit || "Unit"
+//       )}</td>
+//           <td class="c-right">${formatRp(price)}</td>
+//           <td class="c-right">${disc > 0 ? `-${formatRp(disc)}` : "-"}</td>
+//           <td class="c-center">${taxRate > 0 ? `${taxRate}%` : "-"}</td>
+//           <td class="c-right bold">${formatRp(subTotal)}</td>
+//         </tr>`;
+//     })
+//     .join("");
+
+//   const effectiveDisc =
+//     doc.total_discount !== undefined && doc.total_discount !== null
+//       ? Number(doc.total_discount)
+//       : discSum;
+//   const effectiveTax =
+//     doc.total_tax !== undefined && doc.total_tax !== null
+//       ? Number(doc.total_tax)
+//       : taxSum;
+//   const dppTotal = Math.max(0, totalAmount - effectiveTax);
+
+//   const sjNumbers = Array.from(
+//     new Set(
+//       (doc.delivery_items ?? [])
+//         .map((d) =>
+//           d.delivery && d.delivery.status !== "Diretur"
+//             ? d.delivery.sj_number
+//             : null
+//         )
+//         .filter((v): v is string => Boolean(v))
+//     )
+//   );
+
+//   return `<!DOCTYPE html>
+// <html lang="${escapeHtml(labels.lang)}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>Invoice - ${escapeHtml(invoiceNo)}</title>
+//   <style>
+//     /* A5 Landscape (210mm x 148mm) — 100% Hitam Putih & Hemat Tinta */
+//     @page { size: 210mm 148mm; margin: 6mm 10mm; }
+//     * { box-sizing: border-box; }
+//     html, body {
+//       width: 100%;
+//       margin: 0;
+//       padding: 0;
+//       background: #ffffff;
+//       color: #000000;
+//     }
+//     body {
+//       font-family: 'Helvetica Neue', 'Helvetica', 'Arial', sans-serif;
+//       font-size: 9.5px;
+//       color: #000000;
+//       line-height: 1.3;
+//     }
+//     .sheet {
+//       width: 100%;
+//       max-width: 190mm;
+//       margin: 0 auto;
+//     }
+//     .header-grid {
+//       display: flex;
+//       justify-content: space-between;
+//       align-items: flex-start;
+//       gap: 12px;
+//       padding-bottom: 7px;
+//       border-bottom: 1.5px solid #000000;
+//       margin-bottom: 8px;
+//     }
+//     .company-block { max-width: 56%; }
+//     .company-name {
+//       font-size: 13.5px;
+//       font-weight: 800;
+//       color: #000000;
+//       letter-spacing: 0.2px;
+//       margin-bottom: 2px;
+//     }
+//     .company-meta { font-size: 8.5px; color: #000000; line-height: 1.35; }
+//     .invoice-block { text-align: right; max-width: 44%; }
+//     .invoice-title {
+//       font-size: 15px;
+//       font-weight: 900;
+//       color: #000000;
+//       letter-spacing: 0.8px;
+//       margin-bottom: 2px;
+//     }
+//     .invoice-no {
+//       font-family: 'Courier New', monospace;
+//       font-size: 10.5px;
+//       font-weight: 700;
+//       color: #000000;
+//     }
+
+//     .info-grid {
+//       display: flex;
+//       justify-content: space-between;
+//       gap: 10px;
+//       margin-bottom: 8px;
+//     }
+//     .bill-to {
+//       flex: 1;
+//       background: #ffffff;
+//       border: 1px solid #000000;
+//       padding: 6px 9px;
+//     }
+//     .meta-box {
+//       width: 215px;
+//       background: #ffffff;
+//       border: 1px solid #000000;
+//       padding: 6px 9px;
+//     }
+//     .section-eyebrow {
+//       font-size: 8px;
+//       font-weight: 800;
+//       text-transform: uppercase;
+//       letter-spacing: 0.6px;
+//       color: #000000;
+//       margin-bottom: 2px;
+//     }
+//     .customer-name { font-size: 11px; font-weight: 800; color: #000000; margin-bottom: 1px; }
+//     .customer-tax-id {
+//       font-family: 'Courier New', monospace;
+//       font-size: 8.5px;
+//       font-weight: 700;
+//       color: #000000;
+//       margin-bottom: 1.5px;
+//     }
+//     .customer-detail { font-size: 8.5px; color: #000000; }
+//     table.meta-table { width: 100%; border-collapse: collapse; font-size: 8.5px; }
+//     table.meta-table td { padding: 1.5px 0; vertical-align: top; color: #000000; }
+//     table.meta-table td:first-child { font-weight: 600; width: 46%; }
+//     table.meta-table td:last-child { font-weight: 700; text-align: right; }
+
+//     table.items {
+//       width: 100%;
+//       border-collapse: collapse;
+//       margin-bottom: 8px;
+//       border: 1px solid #000000;
+//     }
+//     table.items thead th {
+//       background: #ffffff;
+//       color: #000000;
+//       font-size: 8.5px;
+//       font-weight: 800;
+//       text-transform: uppercase;
+//       letter-spacing: 0.3px;
+//       padding: 5px 6px;
+//       border: 1px solid #000000;
+//       border-bottom: 1.5px solid #000000;
+//     }
+//     table.items tbody td {
+//       background: #ffffff;
+//       color: #000000;
+//       padding: 4px 6px;
+//       border: 1px solid #000000;
+//       vertical-align: top;
+//       font-size: 9px;
+//     }
+//     .item-name { font-weight: 700; color: #000000; }
+//     .item-sku { font-size: 8px; color: #000000; font-family: 'Courier New', monospace; margin-left: 4px; }
+
+//     .summary-grid {
+//       display: flex;
+//       justify-content: space-between;
+//       align-items: flex-start;
+//       gap: 12px;
+//       margin-bottom: 8px;
+//       page-break-inside: avoid;
+//     }
+//     .left-col { flex: 1; }
+//     .terbilang-box {
+//       background: #ffffff;
+//       border: 1px dashed #000000;
+//       padding: 6px 9px;
+//     }
+//     .terbilang-text {
+//       font-size: 9.5px;
+//       font-weight: 700;
+//       font-style: italic;
+//       color: #000000;
+//     }
+
+//     .totals-box {
+//       width: 225px;
+//       background: #ffffff;
+//       border: 1px solid #000000;
+//     }
+//     table.totals-table { width: 100%; border-collapse: collapse; font-size: 9px; }
+//     table.totals-table td {
+//       background: #ffffff;
+//       color: #000000;
+//       padding: 3.5px 8px;
+//       border-bottom: 1px solid #000000;
+//     }
+//     table.totals-table tr:last-child td { border-bottom: none; }
+//     table.totals-table td:last-child { text-align: right; font-weight: 700; }
+//     tr.grand-row td {
+//       background: #ffffff;
+//       color: #000000;
+//       font-size: 10.5px;
+//       font-weight: 900;
+//       padding: 5px 8px;
+//       border-top: 1.5px solid #000000;
+//       border-bottom: 1.5px solid #000000;
+//     }
+//     tr.balance-row td {
+//       background: #ffffff;
+//       color: #000000;
+//       font-size: 10px;
+//       font-weight: 800;
+//       padding: 4.5px 8px;
+//       border-top: 1px solid #000000;
+//       border-bottom: none;
+//     }
+
+//     .signatures {
+//       display: flex;
+//       justify-content: space-between;
+//       margin-top: 10px;
+//       padding-top: 4px;
+//       page-break-inside: avoid;
+//     }
+//     .sig-col {
+//       width: 36%;
+//       text-align: center;
+//       font-size: 9px;
+//       color: #000000;
+//     }
+//     .sig-space { height: 34px; }
+//     .sig-line {
+//       border-top: 1px solid #000000;
+//       padding-top: 3px;
+//       font-weight: 700;
+//       color: #000000;
+//       font-size: 9.5px;
+//     }
+//     .sig-sub { font-size: 8px; color: #000000; }
+
+//     .footer-note {
+//       margin-top: 8px;
+//       padding-top: 5px;
+//       border-top: 1px solid #000000;
+//       text-align: center;
+//       font-size: 8px;
+//       color: #000000;
+//     }
+
+//     .c-center { text-align: center; }
+//     .c-right { text-align: right; }
+//     .bold { font-weight: 700; }
+//     .mono { font-family: 'Courier New', monospace; }
+//   </style>
+// </head>
+// <body>
+//   <div class="sheet">
+//     <div class="header-grid">
+//       <div class="company-block">
+//         <div class="company-name">${escapeHtml(companyName)}</div>
+//         <div class="company-meta">
+//           <div>${escapeHtml(companyAddress)}</div>
+//           ${companyContacts ? `<div>${escapeHtml(companyContacts)}</div>` : ""}
+//         </div>
+//       </div>
+//       <div class="invoice-block">
+//         <div class="invoice-title">${escapeHtml(labels.title)}</div>
+//         <div class="invoice-no">${escapeHtml(invoiceNo)}</div>
+//       </div>
+//     </div>
+
+//     <div class="info-grid">
+//       <div class="bill-to">
+//         <div class="section-eyebrow">${escapeHtml(labels.billTo)}</div>
+//         <div class="customer-name">${escapeHtml(doc.contact?.name || "-")}</div>
+//         ${
+//           taxIdLine
+//             ? `<div class="customer-tax-id">${escapeHtml(taxIdLine)}</div>`
+//             : ""
+//         }
+//         ${
+//           doc.contact?.address
+//             ? `<div class="customer-detail">${escapeHtml(
+//                 doc.contact.address
+//               )}</div>`
+//             : ""
+//         }
+//         ${
+//           doc.contact?.phone
+//             ? `<div class="customer-detail">Telp: ${escapeHtml(
+//                 doc.contact.phone
+//               )}</div>`
+//             : ""
+//         }
+//       </div>
+
+//       <div class="meta-box">
+//         <table class="meta-table">
+//           <tr>
+//             <td>${escapeHtml(labels.invNo)}</td>
+//             <td class="mono">${escapeHtml(invoiceNo)}</td>
+//           </tr>
+//           <tr>
+//             <td>${escapeHtml(labels.invDate)}</td>
+//             <td>${escapeHtml(formatDateFn(doc.date || doc.due_date))}</td>
+//           </tr>
+//           <tr>
+//             <td>${escapeHtml(labels.dueDate)}</td>
+//             <td>${escapeHtml(formatDateFn(doc.due_date))}</td>
+//           </tr>
+//           ${
+//             sjNumbers.length > 0
+//               ? `<tr>
+//                   <td>${escapeHtml(labels.deliveryRef)}</td>
+//                   <td class="mono">${escapeHtml(sjNumbers.join(", "))}</td>
+//                 </tr>`
+//               : ""
+//           }
+//         </table>
+//       </div>
+//     </div>
+
+//     <table class="items">
+//       <thead>
+//         <tr>
+//           <th style="width:24px;" class="c-center">No</th>
+//           <th>${escapeHtml(labels.colDesc)}</th>
+//           <th style="width:68px;" class="c-center">${escapeHtml(labels.colQty)}</th>
+//           <th style="width:86px;" class="c-right">${escapeHtml(
+//             labels.colPrice
+//           )}</th>
+//           <th style="width:74px;" class="c-right">${escapeHtml(
+//             labels.colDisc
+//           )}</th>
+//           <th style="width:40px;" class="c-center">${escapeHtml(
+//             labels.colTax
+//           )}</th>
+//           <th style="width:94px;" class="c-right">${escapeHtml(
+//             labels.colAmount
+//           )}</th>
+//         </tr>
+//       </thead>
+//       <tbody>
+//         ${itemRowsHtml}
+//       </tbody>
+//     </table>
+
+//     <div class="summary-grid">
+//       <div class="left-col">
+//         <div class="terbilang-box">
+//           <div class="section-eyebrow">${escapeHtml(labels.terbilang)}</div>
+//           <div class="terbilang-text"># ${escapeHtml(
+//             terbilangId(totalAmount)
+//           )} #</div>
+//         </div>
+//       </div>
+
+//       <div class="totals-box">
+//         <table class="totals-table">
+//           <tr>
+//             <td>${escapeHtml(labels.subtotalBruto)}</td>
+//             <td>${formatRp(brutoSum)}</td>
+//           </tr>
+//           ${
+//             effectiveDisc > 0
+//               ? `<tr>
+//                   <td>${escapeHtml(labels.totalDisc)}</td>
+//                   <td>-${formatRp(effectiveDisc)}</td>
+//                 </tr>`
+//               : ""
+//           }
+//           <tr>
+//             <td>${escapeHtml(labels.dpp)}</td>
+//             <td>${formatRp(dppTotal)}</td>
+//           </tr>
+//           ${
+//             effectiveTax > 0
+//               ? `<tr>
+//                   <td>${escapeHtml(labels.totalTax)}</td>
+//                   <td>${formatRp(effectiveTax)}</td>
+//                 </tr>`
+//               : ""
+//           }
+//           <tr class="grand-row">
+//             <td>${escapeHtml(labels.grandTotal)}</td>
+//             <td>${formatRp(totalAmount)}</td>
+//           </tr>
+//           <tr>
+//             <td>${escapeHtml(labels.paidAmount)}</td>
+//             <td>${formatRp(paidAmount)}</td>
+//           </tr>
+//           <tr class="balance-row">
+//             <td>${escapeHtml(labels.remainingDue)}</td>
+//             <td>${formatRp(remainingAmount)}</td>
+//           </tr>
+//         </table>
+//       </div>
+//     </div>
+
+//     <div class="signatures">
+//       <div class="sig-col">
+//         <div>${escapeHtml(labels.receiverSig)}</div>
+//         <div class="sig-space"></div>
+//         <div class="sig-line">${escapeHtml(doc.contact?.name || "Pelanggan")}</div>
+//         <div class="sig-sub">Customer</div>
+//       </div>
+//       <div class="sig-col">
+//         <div>${escapeHtml(labels.senderSig)}</div>
+//         <div class="sig-space"></div>
+//         <div class="sig-line">${escapeHtml(companyName)}</div>
+//         <div class="sig-sub">Finance / Accounting</div>
+//       </div>
+//     </div>
+
+//     <div class="footer-note">${escapeHtml(labels.footerNote)}</div>
+//   </div>
+// </body>
+// </html>`;
+// };
+
 const buildInvoiceHtml = (
   doc: SaleDoc,
   company: CompanyInfo | null,
@@ -8745,7 +9236,7 @@ const buildInvoiceHtml = (
     .filter(Boolean)
     .join("  •  ");
 
-  const invoiceNo = doc.reference_no || `INV-#${doc.id}`;
+  const invoiceNo = toInvoiceNo(doc);
   const totalAmount = Number(doc.total ?? 0);
   const paidAmount = Number(doc.paid_amount ?? 0);
   const remainingAmount = Math.max(0, totalAmount - paidAmount);
@@ -8782,8 +9273,8 @@ const buildInvoiceHtml = (
           <td class="c-center">${idx + 1}</td>
           <td>
             <span class="item-name">${escapeHtml(
-              item.product?.name || item.product_sku
-            )}</span>
+        item.product?.name || item.product_sku
+      )}</span>
             <span class="item-sku">(${escapeHtml(item.product_sku)})</span>
           </td>
           <td class="c-center">${qty.toLocaleString("id-ID")} ${escapeHtml(
@@ -8825,8 +9316,8 @@ const buildInvoiceHtml = (
   <meta charset="UTF-8" />
   <title>Invoice - ${escapeHtml(invoiceNo)}</title>
   <style>
-    /* A5 Landscape (210mm x 148mm) — 100% Hitam Putih & Hemat Tinta */
-    @page { size: 210mm 148mm; margin: 6mm 10mm; }
+    /* A5 Landscape (210mm x 148mm) — 100% Hitam Putih, Hemat Tinta & Font Lebih Besar */
+    @page { size: 210mm 148mm; margin: 5mm 8mm; }
     * { box-sizing: border-box; }
     html, body {
       width: 100%;
@@ -8837,13 +9328,13 @@ const buildInvoiceHtml = (
     }
     body {
       font-family: 'Helvetica Neue', 'Helvetica', 'Arial', sans-serif;
-      font-size: 9.5px;
+      font-size: 11.5px;
       color: #000000;
-      line-height: 1.3;
+      line-height: 1.35;
     }
     .sheet {
       width: 100%;
-      max-width: 190mm;
+      max-width: 194mm;
       margin: 0 auto;
     }
     .header-grid {
@@ -8851,22 +9342,22 @@ const buildInvoiceHtml = (
       justify-content: space-between;
       align-items: flex-start;
       gap: 12px;
-      padding-bottom: 7px;
+      padding-bottom: 6px;
       border-bottom: 1.5px solid #000000;
       margin-bottom: 8px;
     }
     .company-block { max-width: 56%; }
     .company-name {
-      font-size: 13.5px;
+      font-size: 16px;
       font-weight: 800;
       color: #000000;
       letter-spacing: 0.2px;
       margin-bottom: 2px;
     }
-    .company-meta { font-size: 8.5px; color: #000000; line-height: 1.35; }
+    .company-meta { font-size: 10.5px; color: #000000; line-height: 1.35; }
     .invoice-block { text-align: right; max-width: 44%; }
     .invoice-title {
-      font-size: 15px;
+      font-size: 18px;
       font-weight: 900;
       color: #000000;
       letter-spacing: 0.8px;
@@ -8874,7 +9365,7 @@ const buildInvoiceHtml = (
     }
     .invoice-no {
       font-family: 'Courier New', monospace;
-      font-size: 10.5px;
+      font-size: 12.5px;
       font-weight: 700;
       color: #000000;
     }
@@ -8889,34 +9380,34 @@ const buildInvoiceHtml = (
       flex: 1;
       background: #ffffff;
       border: 1px solid #000000;
-      padding: 6px 9px;
+      padding: 6px 10px;
     }
     .meta-box {
-      width: 215px;
+      width: 255px;
       background: #ffffff;
       border: 1px solid #000000;
-      padding: 6px 9px;
+      padding: 6px 10px;
     }
     .section-eyebrow {
-      font-size: 8px;
+      font-size: 9.5px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.6px;
       color: #000000;
       margin-bottom: 2px;
     }
-    .customer-name { font-size: 11px; font-weight: 800; color: #000000; margin-bottom: 1px; }
+    .customer-name { font-size: 13px; font-weight: 800; color: #000000; margin-bottom: 1px; }
     .customer-tax-id {
       font-family: 'Courier New', monospace;
-      font-size: 8.5px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #000000;
-      margin-bottom: 1.5px;
+      margin-bottom: 2px;
     }
-    .customer-detail { font-size: 8.5px; color: #000000; }
-    table.meta-table { width: 100%; border-collapse: collapse; font-size: 8.5px; }
+    .customer-detail { font-size: 10.5px; color: #000000; }
+    table.meta-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
     table.meta-table td { padding: 1.5px 0; vertical-align: top; color: #000000; }
-    table.meta-table td:first-child { font-weight: 600; width: 46%; }
+    table.meta-table td:first-child { font-weight: 600; width: 42%; }
     table.meta-table td:last-child { font-weight: 700; text-align: right; }
 
     table.items {
@@ -8928,24 +9419,24 @@ const buildInvoiceHtml = (
     table.items thead th {
       background: #ffffff;
       color: #000000;
-      font-size: 8.5px;
+      font-size: 10.5px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.3px;
-      padding: 5px 6px;
+      padding: 5.5px 6px;
       border: 1px solid #000000;
       border-bottom: 1.5px solid #000000;
     }
     table.items tbody td {
       background: #ffffff;
       color: #000000;
-      padding: 4px 6px;
+      padding: 5px 6px;
       border: 1px solid #000000;
       vertical-align: top;
-      font-size: 9px;
+      font-size: 11px;
     }
     .item-name { font-weight: 700; color: #000000; }
-    .item-sku { font-size: 8px; color: #000000; font-family: 'Courier New', monospace; margin-left: 4px; }
+    .item-sku { font-size: 9.5px; color: #000000; font-family: 'Courier New', monospace; margin-left: 4px; }
 
     .summary-grid {
       display: flex;
@@ -8959,44 +9450,44 @@ const buildInvoiceHtml = (
     .terbilang-box {
       background: #ffffff;
       border: 1px dashed #000000;
-      padding: 6px 9px;
+      padding: 7px 10px;
     }
     .terbilang-text {
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 700;
       font-style: italic;
       color: #000000;
     }
 
     .totals-box {
-      width: 225px;
+      width: 265px;
       background: #ffffff;
       border: 1px solid #000000;
     }
-    table.totals-table { width: 100%; border-collapse: collapse; font-size: 9px; }
+    table.totals-table { width: 100%; border-collapse: collapse; font-size: 11px; }
     table.totals-table td {
       background: #ffffff;
       color: #000000;
-      padding: 3.5px 8px;
+      padding: 4px 8px;
       border-bottom: 1px solid #000000;
     }
     table.totals-table tr:last-child td { border-bottom: none; }
-    table.totals-table td:last-child { text-align: right; font-weight: 700; }
+    table.totals-table td:last-child { text-align: right; font-weight: 700; white-space: nowrap; }
     tr.grand-row td {
       background: #ffffff;
       color: #000000;
-      font-size: 10.5px;
+      font-size: 12.5px;
       font-weight: 900;
-      padding: 5px 8px;
+      padding: 5.5px 8px;
       border-top: 1.5px solid #000000;
       border-bottom: 1.5px solid #000000;
     }
     tr.balance-row td {
       background: #ffffff;
       color: #000000;
-      font-size: 10px;
+      font-size: 12px;
       font-weight: 800;
-      padding: 4.5px 8px;
+      padding: 5px 8px;
       border-top: 1px solid #000000;
       border-bottom: none;
     }
@@ -9009,9 +9500,9 @@ const buildInvoiceHtml = (
       page-break-inside: avoid;
     }
     .sig-col {
-      width: 36%;
+      width: 38%;
       text-align: center;
-      font-size: 9px;
+      font-size: 11px;
       color: #000000;
     }
     .sig-space { height: 34px; }
@@ -9020,16 +9511,16 @@ const buildInvoiceHtml = (
       padding-top: 3px;
       font-weight: 700;
       color: #000000;
-      font-size: 9.5px;
+      font-size: 11.5px;
     }
-    .sig-sub { font-size: 8px; color: #000000; }
+    .sig-sub { font-size: 9.5px; color: #000000; }
 
     .footer-note {
       margin-top: 8px;
       padding-top: 5px;
       border-top: 1px solid #000000;
       text-align: center;
-      font-size: 8px;
+      font-size: 9.5px;
       color: #000000;
     }
 
@@ -9059,25 +9550,22 @@ const buildInvoiceHtml = (
       <div class="bill-to">
         <div class="section-eyebrow">${escapeHtml(labels.billTo)}</div>
         <div class="customer-name">${escapeHtml(doc.contact?.name || "-")}</div>
-        ${
-          taxIdLine
-            ? `<div class="customer-tax-id">${escapeHtml(taxIdLine)}</div>`
-            : ""
-        }
-        ${
-          doc.contact?.address
-            ? `<div class="customer-detail">${escapeHtml(
-                doc.contact.address
-              )}</div>`
-            : ""
-        }
-        ${
-          doc.contact?.phone
-            ? `<div class="customer-detail">Telp: ${escapeHtml(
-                doc.contact.phone
-              )}</div>`
-            : ""
-        }
+        ${taxIdLine
+      ? `<div class="customer-tax-id">${escapeHtml(taxIdLine)}</div>`
+      : ""
+    }
+        ${doc.contact?.address
+      ? `<div class="customer-detail">${escapeHtml(
+        doc.contact.address
+      )}</div>`
+      : ""
+    }
+        ${doc.contact?.phone
+      ? `<div class="customer-detail">Telp: ${escapeHtml(
+        doc.contact.phone
+      )}</div>`
+      : ""
+    }
       </div>
 
       <div class="meta-box">
@@ -9094,14 +9582,13 @@ const buildInvoiceHtml = (
             <td>${escapeHtml(labels.dueDate)}</td>
             <td>${escapeHtml(formatDateFn(doc.due_date))}</td>
           </tr>
-          ${
-            sjNumbers.length > 0
-              ? `<tr>
+          ${sjNumbers.length > 0
+      ? `<tr>
                   <td>${escapeHtml(labels.deliveryRef)}</td>
                   <td class="mono">${escapeHtml(sjNumbers.join(", "))}</td>
                 </tr>`
-              : ""
-          }
+      : ""
+    }
         </table>
       </div>
     </div>
@@ -9109,21 +9596,21 @@ const buildInvoiceHtml = (
     <table class="items">
       <thead>
         <tr>
-          <th style="width:24px;" class="c-center">No</th>
+          <th style="width:28px;" class="c-center">No</th>
           <th>${escapeHtml(labels.colDesc)}</th>
-          <th style="width:68px;" class="c-center">${escapeHtml(labels.colQty)}</th>
-          <th style="width:86px;" class="c-right">${escapeHtml(
-            labels.colPrice
-          )}</th>
-          <th style="width:74px;" class="c-right">${escapeHtml(
-            labels.colDisc
-          )}</th>
-          <th style="width:40px;" class="c-center">${escapeHtml(
-            labels.colTax
-          )}</th>
-          <th style="width:94px;" class="c-right">${escapeHtml(
-            labels.colAmount
-          )}</th>
+          <th style="width:76px;" class="c-center">${escapeHtml(labels.colQty)}</th>
+          <th style="width:98px;" class="c-right">${escapeHtml(
+      labels.colPrice
+    )}</th>
+          <th style="width:84px;" class="c-right">${escapeHtml(
+      labels.colDisc
+    )}</th>
+          <th style="width:44px;" class="c-center">${escapeHtml(
+      labels.colTax
+    )}</th>
+          <th style="width:110px;" class="c-right">${escapeHtml(
+      labels.colAmount
+    )}</th>
         </tr>
       </thead>
       <tbody>
@@ -9136,8 +9623,8 @@ const buildInvoiceHtml = (
         <div class="terbilang-box">
           <div class="section-eyebrow">${escapeHtml(labels.terbilang)}</div>
           <div class="terbilang-text"># ${escapeHtml(
-            terbilangId(totalAmount)
-          )} #</div>
+      terbilangId(totalAmount)
+    )} #</div>
         </div>
       </div>
 
@@ -9147,26 +9634,24 @@ const buildInvoiceHtml = (
             <td>${escapeHtml(labels.subtotalBruto)}</td>
             <td>${formatRp(brutoSum)}</td>
           </tr>
-          ${
-            effectiveDisc > 0
-              ? `<tr>
+          ${effectiveDisc > 0
+      ? `<tr>
                   <td>${escapeHtml(labels.totalDisc)}</td>
                   <td>-${formatRp(effectiveDisc)}</td>
                 </tr>`
-              : ""
-          }
+      : ""
+    }
           <tr>
             <td>${escapeHtml(labels.dpp)}</td>
             <td>${formatRp(dppTotal)}</td>
           </tr>
-          ${
-            effectiveTax > 0
-              ? `<tr>
+          ${effectiveTax > 0
+      ? `<tr>
                   <td>${escapeHtml(labels.totalTax)}</td>
                   <td>${formatRp(effectiveTax)}</td>
                 </tr>`
-              : ""
-          }
+      : ""
+    }
           <tr class="grand-row">
             <td>${escapeHtml(labels.grandTotal)}</td>
             <td>${formatRp(totalAmount)}</td>
@@ -9256,6 +9741,57 @@ const buildInvoiceHtml = (
 //   }, 150);
 // };
 
+// const printInvoiceDirect = (
+//   doc: SaleDoc,
+//   company: CompanyInfo | null,
+//   labels: InvoicePrintLabels,
+//   formatDateFn: (s?: string | null) => string
+// ) => {
+//   const html = buildInvoiceHtml(doc, company, labels, formatDateFn);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   const safeRef = (doc.reference_no || `SO-${doc.id}`).replace(/\//g, "-");
+//   document.title = `Invoice_${safeRef}`;
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
 const printInvoiceDirect = (
   doc: SaleDoc,
   company: CompanyInfo | null,
@@ -9280,7 +9816,7 @@ const printInvoiceDirect = (
   }
 
   const prevTitle = document.title;
-  const safeRef = (doc.reference_no || `SO-${doc.id}`).replace(/\//g, "-");
+  const safeRef = toInvoiceNo(doc).replace(/\//g, "-");
   document.title = `Invoice_${safeRef}`;
 
   let cleaned = false;
@@ -9568,11 +10104,29 @@ export default function SalesInvoicePage() {
     return out;
   }, [filter, readyDeliveries, invoices, t, getDeliveryBadgeText]);
 
+  // const extractTextCol = useCallback(
+  //   (row: UnifiedInvoiceRow, col: InvTextCol): string => {
+  //     switch (col) {
+  //       case "reference_no":
+  //         return row.reference_no || `SO #${row.id}`;
+  //       case "customer":
+  //         return row.contact?.name || "";
+  //       case "product":
+  //         return getFirstProductName(row.items);
+  //       case "delivery_status":
+  //         return row.displayDeliveryStatus;
+  //       case "status":
+  //         return row.displayStatus;
+  //     }
+  //   },
+  //   []
+  // );
+
   const extractTextCol = useCallback(
     (row: UnifiedInvoiceRow, col: InvTextCol): string => {
       switch (col) {
         case "reference_no":
-          return row.reference_no || `SO #${row.id}`;
+          return toInvoiceNo(row);
         case "customer":
           return row.contact?.name || "";
         case "product":
@@ -9594,12 +10148,33 @@ export default function SalesInvoicePage() {
   const displayedRows = useMemo(() => {
     const q = search.trim().toLowerCase();
 
+    // const filtered = unifiedRows.filter((row) => {
+    //   const refLabel = row.reference_no || `SO #${row.id}`;
+
+    //   if (q !== "") {
+    //     const haystack = [
+    //       refLabel,
+    //       row.contact?.name || "",
+    //       row.displayStatus,
+    //       row.displayDeliveryStatus,
+    //       formatDate(row.due_date),
+    //       getItemsSummary(row.items),
+    //     ]
+    //       .join(" ")
+    //       .toLowerCase();
+    //     if (!haystack.includes(q)) return false;
+    //   }
+
+    //   if (!matchesTextColumnFilter(refLabel, columnFilters.reference_no))
+    //     return false;
+
     const filtered = unifiedRows.filter((row) => {
-      const refLabel = row.reference_no || `SO #${row.id}`;
+      const invLabel = toInvoiceNo(row);
 
       if (q !== "") {
         const haystack = [
-          refLabel,
+          invLabel,
+          row.reference_no || "",
           row.contact?.name || "",
           row.displayStatus,
           row.displayDeliveryStatus,
@@ -9611,7 +10186,7 @@ export default function SalesInvoicePage() {
         if (!haystack.includes(q)) return false;
       }
 
-      if (!matchesTextColumnFilter(refLabel, columnFilters.reference_no))
+      if (!matchesTextColumnFilter(invLabel, columnFilters.reference_no))
         return false;
       if (!matchesTextColumnFilter(row.contact?.name, columnFilters.customer))
         return false;
@@ -9823,11 +10398,10 @@ export default function SalesInvoicePage() {
     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
-            feedback.type === "success"
-              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
-              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
-          }`}
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
+            ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+            : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+            }`}
         >
           <span>{feedback.msg}</span>
           <button
@@ -9865,11 +10439,10 @@ export default function SalesInvoicePage() {
         <button
           type="button"
           onClick={() => setFilter("all")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
-            filter === "all"
-              ? "bg-rose-600 text-white shadow-sm"
-              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${filter === "all"
+            ? "bg-rose-600 text-white shadow-sm"
+            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+            }`}
         >
           {t("salesInvoice.filterAll")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-black/15 dark:bg-white/15">
@@ -9879,11 +10452,10 @@ export default function SalesInvoicePage() {
         <button
           type="button"
           onClick={() => setFilter("unpaid")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
-            filter === "unpaid"
-              ? "bg-rose-600 text-white shadow-sm"
-              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${filter === "unpaid"
+            ? "bg-rose-600 text-white shadow-sm"
+            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+            }`}
         >
           {t("salesInvoice.filterUnpaidDp")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400">
@@ -9893,11 +10465,10 @@ export default function SalesInvoicePage() {
         <button
           type="button"
           onClick={() => setFilter("paid")}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${
-            filter === "paid"
-              ? "bg-rose-600 text-white shadow-sm"
-              : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors ${filter === "paid"
+            ? "bg-rose-600 text-white shadow-sm"
+            : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+            }`}
         >
           {t("salesInvoice.filterPaid")}{" "}
           <span className="px-2 py-0.5 text-xs rounded-full bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400">
@@ -10155,8 +10726,11 @@ export default function SalesInvoicePage() {
                       key={`u-${row.id}`}
                       className="border-b border-slate-100 dark:border-slate-700 bg-amber-50/40 dark:bg-amber-900/10 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
                     >
-                      <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                      {/* <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
                         {row.reference_no || `SO #${row.id}`}
+                      </td> */}
+                      <td className="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                        {toInvoiceNo(row)}
                       </td>
                       <td className="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">
                         {row.contact?.name || "-"}
@@ -10170,8 +10744,8 @@ export default function SalesInvoicePage() {
                       <td className="p-4 text-sm italic text-slate-400 dark:text-slate-500">
                         {row.due_date
                           ? `${t("salesInvoice.duePrefix")} ${formatDate(
-                              row.due_date
-                            )}`
+                            row.due_date
+                          )}`
                           : "-"}
                       </td>
                       <td className="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">
@@ -10191,11 +10765,10 @@ export default function SalesInvoicePage() {
                       </td>
                       <td className="p-4 text-center">
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${
-                            row.paidCalc > 0
-                              ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40"
-                              : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40"
-                          }`}
+                          className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${row.paidCalc > 0
+                            ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40"
+                            : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40"
+                            }`}
                         >
                           {row.displayStatus}
                         </span>
@@ -10322,9 +10895,12 @@ export default function SalesInvoicePage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 gap-3">
-              <h3 className="text-xl font-bold text-slate-800 dark:text-white truncate">
+              {/* <h3 className="text-xl font-bold text-slate-800 dark:text-white truncate">
                 {t("salesInvoice.modalDetailTitle")}{" "}
                 {detailDoc.reference_no || `#${detailDoc.id}`}
+              </h3> */}
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white truncate">
+                {t("salesInvoice.modalDetailTitle")} {toInvoiceNo(detailDoc)}
               </h3>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -10522,9 +11098,13 @@ export default function SalesInvoicePage() {
                       Number(so.total) - Number(so.paid_amount ?? 0)
                     );
                     return (
+                      // <option key={so.id} value={so.id}>
+                      //   [{so.reference_no || `SO #${so.id}`}] {so.contact?.name}{" "}
+                      //   - {t("salesInvoice.remainingHint")} {formatRp(rem)}
+                      // </option>
                       <option key={so.id} value={so.id}>
-                        [{so.reference_no || `SO #${so.id}`}] {so.contact?.name}{" "}
-                        - {t("salesInvoice.remainingHint")} {formatRp(rem)}
+                        [{toInvoiceNo(so)}] {so.contact?.name} -{" "}
+                        {t("salesInvoice.remainingHint")} {formatRp(rem)}
                       </option>
                     );
                   })}
