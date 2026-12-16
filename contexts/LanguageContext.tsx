@@ -2803,6 +2803,11 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesInvoice.printReceiverSig": "Diterima Oleh,",
     "salesInvoice.printSenderSig": "Hormat Kami,",
     "salesInvoice.printFooterNote": "Harap cantumkan Nomor Invoice pada berita transfer. Dokumen ini diterbitkan secara elektronik dan sah tanpa tanda tangan basah.",
+    
+    "contacts.colTaxId": "NIK / NPWP",
+    "contacts.labelTaxId": "NIK / NPWP (Opsional)",
+    "contacts.nikPlaceholder": "Masukkan 16 digit NIK...",
+    "contacts.npwpPlaceholder": "Cth: 01.234.567.8-901.000",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5581,6 +5586,11 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesInvoice.printReceiverSig": "Received By,",
     "salesInvoice.printSenderSig": "Authorized Signature,",
     "salesInvoice.printFooterNote": "Please include the Invoice Number as your payment reference. This is a computer-generated invoice.",
+
+    "contacts.colTaxId": "NIK / NPWP",
+    "contacts.labelTaxId": "NIK / NPWP (Optional)",
+    "contacts.nikPlaceholder": "Enter 16-digit NIK...",
+    "contacts.npwpPlaceholder": "e.g., 01.234.567.8-901.000",
   },
 };
 
