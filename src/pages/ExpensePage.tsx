@@ -19416,6 +19416,73 @@ export default function ExpensesPage() {
                 </div>
             )} */}
 
+            {/* MODAL PRATINJAU BUKTI PEMBAYARAN */}
+            {viewingProof && (
+                <div
+                    className="fixed inset-0 bg-black/80 flex items-center justify-center z-[70] p-4 backdrop-blur-sm"
+                    onClick={() => setViewingProof(null)}
+                >
+                    <div
+                        className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-200 dark:border-slate-700"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex justify-between items-center px-5 py-3.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 gap-3">
+                            <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2 truncate">
+                                <Paperclip className="w-4 h-4 text-blue-600 shrink-0" />
+                                <span className="truncate">
+                                    {t("expenses.proofModalTitle")} — {viewingProof.title}
+                                </span>
+                            </h3>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const target = viewingProof.uploadTarget;
+                                        setViewingProof(null);
+                                        openProofUploadModal(target);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors"
+                                >
+                                    <Upload className="w-3.5 h-3.5" />{" "}
+                                    {t("expenses.replaceProofBtn")}
+                                </button>
+                                <a
+                                    href={viewingProof.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-bold hover:bg-blue-100"
+                                >
+                                    <ExternalLink className="w-3.5 h-3.5" />{" "}
+                                    {t("expenses.openNewTab")}
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewingProof(null)}
+                                    className="p-1 text-slate-400 hover:text-red-500 rounded-full"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="p-4 bg-slate-100 dark:bg-slate-900 flex items-center justify-center max-h-[75vh] overflow-auto">
+                            {isImageUrl(viewingProof.url) ? (
+                                <img
+                                    src={viewingProof.url}
+                                    alt={viewingProof.title}
+                                    className="max-w-full max-h-[68vh] object-contain rounded-lg shadow"
+                                />
+                            ) : (
+                                <iframe
+                                    src={viewingProof.url}
+                                    title={viewingProof.title}
+                                    className="w-full h-[65vh] rounded-lg border border-slate-300 dark:border-slate-700 bg-white"
+                                />
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* MODAL UPLOAD / GANTI BUKTI BAYAR SUSULAN (BIAYA SUDAH LUNAS) */}
             {proofUploadTarget && (
                 <div
