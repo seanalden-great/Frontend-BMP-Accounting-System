@@ -2700,6 +2700,15 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.filterAllStatus": "Semua Status",
     "expenses.kbdTitle": "ANGGARAN DANA",
     "expenses.printFinanceBy": "Finance",
+
+    "expenses.labelKbdNo": "No. KBD (Opsional)",
+    "expenses.kbdNoPlaceholder": "Kosongkan utk auto saat ekspor / pilih KBD",
+    "expenses.payKbdBannerTitle": "Pelunasan Cepat per No. KBD:",
+    "expenses.payKbdBtn": "Bayar KBD",
+    "expenses.payKbdModalTitle": "Pelunasan Sekaligus per No. KBD",
+    "expenses.payKbdConfirmBtn": "Bayar Semua ({count} Item)",
+    "expenses.payKbdItemsCount": "{count} item belum dibayar",
+    "expenses.payKbdSuccess": "Seluruh biaya pada No. KBD berhasil dilunasi!",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5375,6 +5384,15 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.filterAllStatus": "All Statuses",
     "expenses.kbdTitle": "BUDGET REQUEST",
     "expenses.printFinanceBy": "Finance",
+
+    "expenses.labelKbdNo": "KBD No. (Optional)",
+    "expenses.kbdNoPlaceholder": "Leave blank to auto-generate on export",
+    "expenses.payKbdBannerTitle": "Quick Settlement by KBD No.:",
+    "expenses.payKbdBtn": "Pay KBD",
+    "expenses.payKbdModalTitle": "Pay All Items by KBD No.",
+    "expenses.payKbdConfirmBtn": "Pay All ({count} Items)",
+    "expenses.payKbdItemsCount": "{count} unpaid items",
+    "expenses.payKbdSuccess": "All expenses in this KBD have been paid!",
   },
 };
 

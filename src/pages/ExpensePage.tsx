@@ -12461,6 +12461,1823 @@
 //   );
 // }
 
+// // src/pages/ExpensePage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   FileText,
+//   Printer,
+//   Plus,
+//   Filter,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   ChevronDown,
+//   Search,
+//   RotateCcw,
+//   Clock,
+//   CheckCircle,
+//   Wallet,
+//   Info,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type AccountOption = {
+//   code: string;
+//   name: string;
+// };
+
+// type ExpenseStatus = "Belum Dibayar" | "Lunas";
+
+// type ExpenseRow = {
+//   id: number;
+//   date: string;
+//   kbd_no?: string | null;
+//   reference_no?: string | null;
+//   contact_id?: number | null;
+//   account_code: string;
+//   payment_code?: string | null;
+//   status?: ExpenseStatus | string;
+//   paid_at?: string | null;
+//   amount: number;
+//   ppn_amount?: number;
+//   pph_amount?: number;
+//   description: string;
+//   account?: AccountOption;
+//   payment_account?: AccountOption;
+// };
+
+// type KbdPrintData = {
+//   expenses: ExpenseRow[];
+//   kbdNo: string;
+//   total: number;
+//   dateStr: string;
+//   creatorName: string;
+//   reportTitle: string;
+// };
+
+// type KbdPrintLabels = {
+//   lang: string;
+//   purpose: string;
+//   preparedBy: string;
+//   financeBy: string;
+//   acknowledgedBy: string;
+// };
+
+// type ExpenseCache = {
+//   expenses: ExpenseRow[];
+//   expenseAccounts: AccountOption[];
+//   paymentAccounts: AccountOption[];
+// };
+
+// type ExpTextCol = "kbd_no" | "description" | "status";
+// type ExpSortCol = ExpTextCol | "date" | "amount";
+
+// const EXP_TEXT_COLS: readonly ExpTextCol[] = [
+//   "kbd_no",
+//   "description",
+//   "status",
+// ];
+
+// const CACHE_PREFIX = "bmp_expenses_v2_";
+// const buildCacheKey = (sDate: string, eDate: string) =>
+//   `${CACHE_PREFIX}${sDate || "all"}_${eDate || "all"}`;
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// const isExpensePaid = (exp: ExpenseRow): boolean =>
+//   exp.status === "Lunas" || (!exp.status && Boolean(exp.payment_code));
+
+// const escapeHtml = (str?: string | null): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
+//   const rowsHtml = data.expenses
+//     .map((exp, idx) => {
+//       const amount = Number(exp.amount ?? 0);
+//       const ppn = Number(exp.ppn_amount ?? 0);
+//       const pph = Number(exp.pph_amount ?? 0);
+//       const netPaid = amount + ppn - pph;
+
+//       let taxDetailHtml = "";
+//       if (ppn > 0 || pph > 0) {
+//         const parts: string[] = [`DPP: ${formatRp(amount)}`];
+//         if (ppn > 0) {
+//           parts.push(
+//             `<span style="color:#047857;">+ PPN: ${formatRp(ppn)}</span>`
+//           );
+//         }
+//         if (pph > 0) {
+//           parts.push(
+//             `<span style="color:#be123c;">- PPh: ${formatRp(pph)}</span>`
+//           );
+//         }
+//         taxDetailHtml = `<div class="tax-sub">(${parts.join(" | ")})</div>`;
+//       }
+
+//       return `
+//         <tr>
+//           <td class="col-no">${idx + 1}</td>
+//           <td class="col-desc">
+//             <div>${escapeHtml(exp.description)}</div>
+//             ${taxDetailHtml}
+//           </td>
+//           <td class="col-rp">Rp</td>
+//           <td class="col-amt">${Math.round(netPaid).toLocaleString("id-ID")}</td>
+//         </tr>`;
+//     })
+//     .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="${escapeHtml(labels.lang)}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>KBD - ${escapeHtml(data.kbdNo)}</title>
+//   <style>
+//     @page { size: A4 portrait; margin: 16mm 18mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 13px; color: #000; margin: 0; padding: 0; line-height: 1.45; }
+//     .company-name { font-size: 15px; font-weight: bold; margin-bottom: 24px; }
+//     .title-block { text-align: center; font-weight: bold; margin-bottom: 18px; }
+//     .report-title { font-size: 15px; }
+//     .kbd-no { font-size: 13px; margin-top: 4px; }
+//     .divider { border-top: 1.5px solid #000; margin-bottom: 12px; }
+//     .section-label { font-weight: bold; margin-bottom: 8px; }
+//     table.items { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+//     table.items td { vertical-align: top; padding: 4px 2px; }
+//     .col-no { width: 32px; text-align: center; }
+//     .col-desc { width: 64%; }
+//     .col-rp { width: 32px; text-align: left; }
+//     .col-amt { width: 130px; text-align: right; }
+//     .tax-sub { font-size: 11px; color: #475569; margin-top: 2px; }
+//     .spacer-row td { height: 14px; }
+//     .total-row td { font-weight: bold; }
+//     .total-cell { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px !important; }
+//     .date-line { margin-top: 22px; margin-bottom: 18px; }
+//     table.signatures { width: 100%; border-collapse: collapse; margin-top: 20px; }
+//     table.signatures td { width: 33.33%; }
+//     .sig-left { text-align: left; }
+//     .sig-center { text-align: center; }
+//     .sig-right { text-align: right; }
+//     .sig-name { font-weight: bold; padding-top: 64px; }
+//   </style>
+// </head>
+// <body>
+//   <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+
+//   <div class="title-block">
+//     <div class="report-title">ANGGARAN DANA</div>
+//     <div class="kbd-no">No. ${escapeHtml(data.kbdNo)}</div>
+//   </div>
+
+//   <div class="divider"></div>
+
+//   <div class="section-label">${escapeHtml(labels.purpose)}</div>
+
+//   <table class="items">
+//     <tbody>
+//       ${rowsHtml}
+//       <tr class="spacer-row">
+//         <td colspan="4"></td>
+//       </tr>
+//       <tr class="total-row">
+//         <td colspan="2"></td>
+//         <td class="col-rp total-cell">Rp</td>
+//         <td class="col-amt total-cell">${Math.round(
+//           Number(data.total ?? 0)
+//         ).toLocaleString("id-ID")}</td>
+//       </tr>
+//     </tbody>
+//   </table>
+
+//   <div class="date-line">Surabaya, ${escapeHtml(data.dateStr)}</div>
+
+//   <table class="signatures">
+//     <tbody>
+//       <tr>
+//         <td class="sig-left">${escapeHtml(labels.preparedBy)}</td>
+//         <td class="sig-center">${escapeHtml(labels.financeBy)}</td>
+//         <td class="sig-right">${escapeHtml(labels.acknowledgedBy)}</td>
+//       </tr>
+//       <tr>
+//         <td class="sig-left sig-name">${escapeHtml(data.creatorName)}</td>
+//         <td class="sig-center sig-name">Melisa</td>
+//         <td class="sig-right sig-name">Reynold Tomy Harijanto</td>
+//       </tr>
+//     </tbody>
+//   </table>
+// </body>
+// </html>`;
+// };
+
+// const printKbdDirect = (data: KbdPrintData, labels: KbdPrintLabels) => {
+//   const html = buildKbdHtml(data, labels);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   document.title = `KBD - ${data.kbdNo}`;
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
+// export default function ExpensesPage() {
+//   const { t, locale } = useLanguage();
+//   const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+//   const formatDate = useCallback(
+//     (s?: string | null) =>
+//       s ? new Date(s).toLocaleDateString(dateLocale) : "-",
+//     [dateLocale]
+//   );
+
+//   const getStatusLabel = useCallback(
+//     (exp: ExpenseRow) =>
+//       isExpensePaid(exp)
+//         ? t("expenses.statusPaid")
+//         : t("expenses.statusUnpaid"),
+//     [t]
+//   );
+
+//   const colLabels = useMemo<Record<ExpSortCol, string>>(
+//     () => ({
+//       date: t("expenses.colDate"),
+//       kbd_no: t("expenses.colKbdNo"),
+//       description: t("expenses.colDescription"),
+//       status: t("expenses.colStatus"),
+//       amount: t("expenses.colAmount"),
+//     }),
+//     [t]
+//   );
+
+//   const initialCacheRef = useRef<ExpenseCache | null>(
+//     readSwrCache<ExpenseCache>(buildCacheKey("", ""))
+//   );
+
+//   const [expenses, setExpenses] = useState<ExpenseRow[]>(
+//     () => initialCacheRef.current?.expenses ?? []
+//   );
+//   const [expenseAccounts, setExpenseAccounts] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.expenseAccounts ?? []
+//   );
+//   const [paymentAccounts, setPaymentAccounts] = useState<AccountOption[]>(
+//     () => initialCacheRef.current?.paymentAccounts ?? []
+//   );
+//   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+//   // Filter Periode Backend + Filter Status Cepat
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+//   const [statusFilter, setStatusFilter] = useState<"" | "Belum Dibayar" | "Lunas">("");
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<ExpTextCol, ExpSortCol>(EXP_TEXT_COLS);
+
+//   // UI state
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [exporting, setExporting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Modal Tahap 1: Create / Edit Expense (Debit Biaya)
+//   const [showExpModal, setShowExpModal] = useState(false);
+//   const [editingId, setEditingId] = useState<number | null>(null);
+//   const [editingIsPaid, setEditingIsPaid] = useState(false);
+//   const [formDate, setFormDate] = useState(todayStr());
+//   const [formRefNo, setFormRefNo] = useState("");
+//   const [formAccountCode, setFormAccountCode] = useState("");
+//   const [formPaymentCode, setFormPaymentCode] = useState("");
+//   const [formPaidAt, setFormPaidAt] = useState(todayStr());
+//   const [formAmount, setFormAmount] = useState<number>(0);
+//   const [formPpn, setFormPpn] = useState<number>(0);
+//   const [formPph, setFormPph] = useState<number>(0);
+//   const [formDescription, setFormDescription] = useState("");
+
+//   // Modal Tahap 2: Pembayaran Biaya (Kredit Kas/Bank)
+//   const [payTarget, setPayTarget] = useState<ExpenseRow | null>(null);
+//   const [payAccountCode, setPayAccountCode] = useState("");
+//   const [payDate, setPayDate] = useState(todayStr());
+//   const [paying, setPaying] = useState(false);
+
+//   // Modal Quick Account CoA
+//   const [showAccModal, setShowAccModal] = useState(false);
+//   const [accCode, setAccCode] = useState("");
+//   const [accName, setAccName] = useState("");
+//   const [accIsHeader, setAccIsHeader] = useState(false);
+//   const [accNormalBalance, setAccNormalBalance] = useState("D");
+//   const [accLevel, setAccLevel] = useState(1);
+//   const [savingAcc, setSavingAcc] = useState(false);
+
+//   const fetchExpenses = useCallback(
+//     async (sDate = "", eDate = "", forceRefresh = false) => {
+//       const key = buildCacheKey(sDate, eDate);
+//       const cached = !forceRefresh ? readSwrCache<ExpenseCache>(key) : null;
+
+//       if (cached) {
+//         setExpenses(cached.expenses);
+//         setExpenseAccounts(cached.expenseAccounts);
+//         setPaymentAccounts(cached.paymentAccounts);
+//         setLoading(false);
+//       } else if (!forceRefresh) {
+//         setLoading(true);
+//       }
+
+//       try {
+//         const params: Record<string, string | number> = {};
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+//         if (forceRefresh) params.refresh = 1;
+
+//         const res = await api.get("/expenses", { params });
+//         const d = res.data?.data;
+//         const fresh: ExpenseCache = {
+//           expenses: d?.expenses ?? [],
+//           expenseAccounts: d?.expenseAccounts ?? [],
+//           paymentAccounts: d?.paymentAccounts ?? [],
+//         };
+
+//         setExpenses(fresh.expenses);
+//         setExpenseAccounts(fresh.expenseAccounts);
+//         setPaymentAccounts(fresh.paymentAccounts);
+//         setSelectedIds((prev) =>
+//           prev.filter((id) => fresh.expenses.some((e) => e.id === id))
+//         );
+//         writeSwrCache(key, fresh);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, t("expenses.errLoad")),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [t]
+//   );
+
+//   useEffect(() => {
+//     fetchExpenses("", "", false);
+//   }, [fetchExpenses]);
+
+//   useEffect(() => {
+//     const handleUpdated = () => fetchExpenses(startDate, endDate, true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchExpenses, startDate, endDate]);
+
+//   const extractTextCol = useCallback(
+//     (exp: ExpenseRow, col: ExpTextCol): string => {
+//       switch (col) {
+//         case "kbd_no":
+//           return exp.kbd_no || "";
+//         case "description":
+//           return exp.description || "";
+//         case "status":
+//           return getStatusLabel(exp);
+//       }
+//     },
+//     [getStatusLabel]
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(expenses, EXP_TEXT_COLS, extractTextCol),
+//     [expenses, extractTextCol]
+//   );
+
+//   // Real-time 0ms Client-Side Filtering & Sorting
+//   const displayedExpenses = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = expenses.filter((exp) => {
+//       const paid = isExpensePaid(exp);
+//       const statusText = getStatusLabel(exp);
+
+//       if (statusFilter === "Lunas" && !paid) return false;
+//       if (statusFilter === "Belum Dibayar" && paid) return false;
+
+//       if (q !== "") {
+//         const haystack = [
+//           exp.kbd_no || "",
+//           exp.description || "",
+//           exp.reference_no || "",
+//           exp.account_code || "",
+//           exp.account?.name || "",
+//           exp.payment_code || "",
+//           exp.payment_account?.name || "",
+//           statusText,
+//           formatDate(exp.date),
+//           formatDate(exp.paid_at),
+//           String(exp.amount ?? ""),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(exp.kbd_no, columnFilters.kbd_no)) {
+//         return false;
+//       }
+
+//       if (!matchesTextColumnFilter(statusText, columnFilters.status)) {
+//         return false;
+//       }
+
+//       const descFilter = columnFilters.description;
+//       if (descFilter.text.trim() || descFilter.firstLetter) {
+//         const combinedDesc = `${exp.description || ""} ${
+//           exp.reference_no || ""
+//         }`.toLowerCase();
+//         if (
+//           descFilter.text.trim() &&
+//           !combinedDesc.includes(descFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           descFilter.firstLetter &&
+//           !matchesTextColumnFilter(exp.description, {
+//             text: "",
+//             firstLetter: descFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "date") {
+//         cmp = compareDateStrings(a.date, b.date);
+//       } else if (key === "amount") {
+//         cmp = Number(a.amount ?? 0) - Number(b.amount ?? 0);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [
+//     expenses,
+//     search,
+//     statusFilter,
+//     columnFilters,
+//     sortConfig,
+//     extractTextCol,
+//     formatDate,
+//     getStatusLabel,
+//   ]);
+
+//   const hasAnyTableFilterOrSort =
+//     search.trim() !== "" ||
+//     statusFilter !== "" ||
+//     hasActiveColumnFilters ||
+//     sortConfig !== null;
+
+//   const resetTableFilters = () => {
+//     setSearch("");
+//     setStatusFilter("");
+//     resetAllColumnControls();
+//   };
+
+//   const handleFilterSubmit = (e: FormEvent) => {
+//     e.preventDefault();
+//     setSelectedIds([]);
+//     fetchExpenses(startDate, endDate, false);
+//   };
+
+//   const handleResetFilter = () => {
+//     setStartDate("");
+//     setEndDate("");
+//     setSelectedIds([]);
+//     fetchExpenses("", "", false);
+//   };
+
+//   // Checkbox selection (mengikuti baris yang sedang tampil)
+//   const isAllChecked =
+//     displayedExpenses.length > 0 &&
+//     displayedExpenses.every((e) => selectedIds.includes(e.id));
+
+//   const toggleAll = (checked: boolean) => {
+//     if (checked) {
+//       const visibleIds = displayedExpenses.map((e) => e.id);
+//       setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+//     } else {
+//       const visibleSet = new Set(displayedExpenses.map((e) => e.id));
+//       setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+//     }
+//   };
+
+//   const toggleOne = (id: number) => {
+//     setSelectedIds((prev) =>
+//       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+//     );
+//   };
+
+//   // Export KBD (CSV atau Print PDF langsung — Judul tunggal "ANGGARAN DANA")
+//   const handleExportKbd = async (format: "csv" | "print") => {
+//     if (exporting) return;
+//     if (selectedIds.length === 0) {
+//       setFeedback({
+//         type: "error",
+//         msg: t("expenses.errSelectMinOne"),
+//       });
+//       return;
+//     }
+
+//     setExporting(true);
+//     setFeedback(null);
+//     const idsParam = selectedIds.join(",");
+
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `KBD_${todayStr()}.csv`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//         clearSwrCacheByPrefix(CACHE_PREFIX);
+//         await fetchExpenses(startDate, endDate, true);
+//       } else {
+//         const res = await api.get("/expenses/export-kbd", {
+//           params: { ids: idsParam, format: "json" },
+//         });
+//         const d: KbdPrintData | undefined = res.data?.data;
+//         if (d) {
+//           printKbdDirect(d, {
+//             lang: locale === "en" ? "en" : "id",
+//             purpose: t("expenses.printPurpose"),
+//             preparedBy: t("expenses.printPreparedBy"),
+//             financeBy: t("expenses.printFinanceBy"),
+//             acknowledgedBy: t("expenses.printAcknowledgedBy"),
+//           });
+//           clearSwrCacheByPrefix(CACHE_PREFIX);
+//           void fetchExpenses(startDate, endDate, true);
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("expenses.errExport")),
+//       });
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   // Open Create / Edit Modal
+//   const openCreateModal = () => {
+//     setEditingId(null);
+//     setEditingIsPaid(false);
+//     setFormDate(todayStr());
+//     setFormRefNo("");
+//     setFormAccountCode("");
+//     setFormPaymentCode("");
+//     setFormPaidAt(todayStr());
+//     setFormAmount(0);
+//     setFormPpn(0);
+//     setFormPph(0);
+//     setFormDescription("");
+//     setShowExpModal(true);
+//   };
+
+//   const openEditModal = (exp: ExpenseRow) => {
+//     const paid = isExpensePaid(exp);
+//     setEditingId(exp.id);
+//     setEditingIsPaid(paid);
+//     setFormDate(exp.date.split("T")[0]);
+//     setFormRefNo(exp.reference_no || "");
+//     setFormAccountCode(exp.account_code);
+//     setFormPaymentCode(exp.payment_code || "");
+//     setFormPaidAt((exp.paid_at || exp.date).split("T")[0]);
+//     setFormAmount(Math.floor(Number(exp.amount) || 0));
+//     setFormPpn(Math.floor(Number(exp.ppn_amount) || 0));
+//     setFormPph(Math.floor(Number(exp.pph_amount) || 0));
+//     setFormDescription(exp.description);
+//     setShowExpModal(true);
+//   };
+
+//   const openPayModal = (exp: ExpenseRow) => {
+//     setPayTarget(exp);
+//     setPayDate(todayStr());
+//     setPayAccountCode(paymentAccounts[0]?.code || "");
+//   };
+
+//   const handleSaveExpense = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     const payload: Record<string, unknown> = {
+//       date: formDate,
+//       reference_no: formRefNo.trim() || null,
+//       account_code: formAccountCode,
+//       amount: formAmount,
+//       ppn_amount: formPpn || 0,
+//       pph_amount: formPph || 0,
+//       description: formDescription.trim(),
+//     };
+
+//     if (editingId && editingIsPaid) {
+//       payload.payment_code = formPaymentCode || null;
+//       payload.paid_at = formPaidAt || formDate;
+//     }
+
+//     try {
+//       const res = editingId
+//         ? await api.put(`/expenses/${editingId}`, payload)
+//         : await api.post("/expenses", payload);
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("expenses.saveSuccess"),
+//       });
+//       setShowExpModal(false);
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       clearSwrCacheByPrefix("bmp_journals_");
+//       await fetchExpenses(startDate, endDate, true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("expenses.errSave")),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   // Tahap 2: Proses Pembayaran (Kredit Kas/Bank)
+//   const handleConfirmPayment = async (e: FormEvent) => {
+//     e.preventDefault();
+//     if (!payTarget || !payAccountCode) return;
+
+//     setPaying(true);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(`/expenses/${payTarget.id}/pay`, {
+//         payment_code: payAccountCode,
+//         paid_at: payDate,
+//       });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("expenses.paySuccess"),
+//       });
+//       setPayTarget(null);
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       clearSwrCacheByPrefix("bmp_journals_");
+//       await fetchExpenses(startDate, endDate, true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("expenses.errPay")),
+//       });
+//     } finally {
+//       setPaying(false);
+//     }
+//   };
+
+//   // Optimistic Delete
+//   const handleDeleteExpense = async (id: number) => {
+//     if (!window.confirm(t("expenses.confirmDelete"))) return;
+
+//     const prevExpenses = expenses;
+//     const nextExpenses = expenses.filter((e) => e.id !== id);
+//     const currentKey = buildCacheKey(startDate, endDate);
+
+//     setExpenses(nextExpenses);
+//     setSelectedIds((prev) => prev.filter((item) => item !== id));
+//     writeSwrCache(currentKey, {
+//       expenses: nextExpenses,
+//       expenseAccounts,
+//       paymentAccounts,
+//     });
+
+//     try {
+//       const res = await api.delete(`/expenses/${id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("expenses.deleteSuccess"),
+//       });
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       clearSwrCacheByPrefix("bmp_journals_");
+//       writeSwrCache(currentKey, {
+//         expenses: nextExpenses,
+//         expenseAccounts,
+//         paymentAccounts,
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setExpenses(prevExpenses);
+//       writeSwrCache(currentKey, {
+//         expenses: prevExpenses,
+//         expenseAccounts,
+//         paymentAccounts,
+//       });
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("expenses.errDelete")),
+//       });
+//     }
+//   };
+
+//   // Quick Add Account CoA
+//   const handleSaveQuickAccount = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSavingAcc(true);
+//     try {
+//       const res = await api.post("/accounts", {
+//         code: accCode.trim(),
+//         name: accName.trim(),
+//         is_header: accIsHeader ? 1 : 0,
+//         normal_balance: accNormalBalance,
+//         level: accLevel,
+//       });
+
+//       const created: AccountOption | undefined =
+//         res.data?.account ?? res.data?.data;
+
+//       if (created?.code) {
+//         if (["6", "7", "8", "9"].includes(created.code.charAt(0))) {
+//           setExpenseAccounts((prev) => [...prev, created]);
+//           setFormAccountCode(created.code);
+//         } else {
+//           setPaymentAccounts((prev) => [...prev, created]);
+//           if (payTarget) {
+//             setPayAccountCode(created.code);
+//           } else {
+//             setFormPaymentCode(created.code);
+//           }
+//         }
+//       }
+
+//       clearSwrCacheByPrefix(CACHE_PREFIX);
+//       setShowAccModal(false);
+//       setAccCode("");
+//       setAccName("");
+//       setAccIsHeader(false);
+//       setFeedback({
+//         type: "success",
+//         msg: t("expenses.accSaveSuccess"),
+//       });
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("expenses.errAccSave")),
+//       });
+//     } finally {
+//       setSavingAcc(false);
+//     }
+//   };
+
+//   const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
+//   const payTargetNet = payTarget
+//     ? Math.max(
+//         0,
+//         Number(payTarget.amount) +
+//           Number(payTarget.ppn_amount ?? 0) -
+//           Number(payTarget.pph_amount ?? 0)
+//       )
+//     : 0;
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
+//       {/* FEEDBACK BANNER */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <FileText className="text-orange-600 dark:text-orange-400 w-7 h-7" />{" "}
+//             {t("expenses.title")}
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             {t("expenses.subtitle")}
+//           </p>
+//         </div>
+
+//         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR KBD (TUNGGAL: ANGGARAN DANA) */}
+//           <div className="relative group z-20 flex-1 sm:flex-none">
+//             <button
+//               type="button"
+//               disabled={exporting}
+//               className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+//             >
+//               <Printer className="w-4 h-4" />{" "}
+//               {exporting
+//                 ? t("expenses.preparing")
+//                 : t("expenses.exportSelected")}
+//               {selectedIds.length > 0 && (
+//                 <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 dark:bg-emerald-500 text-white">
+//                   {selectedIds.length}
+//                 </span>
+//               )}
+//               <ChevronDown className="w-4 h-4" />
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-52 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-500 dark:text-slate-300 uppercase">
+//                   {t("expenses.kbdTitle")}
+//                 </div>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExportKbd("csv")}
+//                   className="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-100 dark:border-slate-700 transition-colors"
+//                 >
+//                   {t("expenses.downloadCsv")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExportKbd("print")}
+//                   className="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+//                 >
+//                   {t("expenses.printPdf")}
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="flex-1 sm:flex-none bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+//           >
+//             <Plus className="w-4 h-4" /> {t("expenses.addBtn")}
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* FILTER TANGGAL + STATUS + LIVE SEARCH 0ms */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+//         <form
+//           onSubmit={handleFilterSubmit}
+//           className="flex flex-col sm:flex-row flex-wrap items-end sm:items-center gap-4 w-full"
+//         >
+//           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+//             <label className="font-semibold text-slate-500 dark:text-slate-300 text-sm">
+//               {t("expenses.periodLabel")}
+//             </label>
+//             <input
+//               type="date"
+//               value={startDate}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
+//             />
+//             <span className="text-slate-400 dark:text-slate-500 font-bold">
+//               -
+//             </span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium transition-colors dark:[color-scheme:dark]"
+//             />
+//           </div>
+//           <div className="flex items-center gap-2 w-full sm:w-auto">
+//             <button
+//               type="submit"
+//               className="bg-orange-100 dark:bg-orange-900/30 hover:bg-orange-200 dark:hover:bg-orange-900/50 text-orange-700 dark:text-orange-400 px-5 py-2 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 justify-center flex-1 sm:flex-none transition-colors"
+//             >
+//               <Filter className="w-4 h-4" /> {t("expenses.filterBtn")}
+//             </button>
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={handleResetFilter}
+//                 className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 px-3.5 py-2 rounded-lg font-bold text-sm transition-colors"
+//                 title={t("expenses.clearPeriodTitle")}
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+//         </form>
+
+//         {/* Search Bar Real-Time 0ms + Status Filter */}
+//         <div className="pt-3 border-t border-slate-100 dark:border-slate-700 space-y-2.5">
+//           <div className="flex flex-col sm:flex-row items-center gap-3">
+//             <select
+//               value={statusFilter}
+//               onChange={(e) =>
+//                 setStatusFilter(
+//                   e.target.value as "" | "Belum Dibayar" | "Lunas"
+//                 )
+//               }
+//               className="w-full sm:w-52 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg px-3 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-orange-500"
+//             >
+//               <option value="">{t("expenses.filterAllStatus")}</option>
+//               <option value="Belum Dibayar">
+//                 {t("expenses.statusUnpaid")}
+//               </option>
+//               <option value="Lunas">{t("expenses.statusPaid")}</option>
+//             </select>
+
+//             <div className="relative flex-1 w-full">
+//               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+//               <input
+//                 type="text"
+//                 value={search}
+//                 onChange={(e) => setSearch(e.target.value)}
+//                 placeholder={t("expenses.searchPlaceholder")}
+//                 className="w-full pl-9 pr-9 py-2 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 text-sm font-medium"
+//               />
+//               {search && (
+//                 <button
+//                   type="button"
+//                   onClick={() => setSearch("")}
+//                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//                 >
+//                   <X className="w-4 h-4" />
+//                 </button>
+//               )}
+//             </div>
+
+//             {hasAnyTableFilterOrSort && (
+//               <button
+//                 type="button"
+//                 onClick={resetTableFilters}
+//                 className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//               >
+//                 <RotateCcw className="w-3.5 h-3.5" /> {t("expenses.resetFilter")}
+//               </button>
+//             )}
+//           </div>
+
+//           {!loading && (
+//             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//               <span>
+//                 {t("expenses.showingCount", {
+//                   shown: displayedExpenses.length,
+//                   total: expenses.length,
+//                 })}
+//               </span>
+
+//               {hasAnyTableFilterOrSort && (
+//                 <div className="flex flex-wrap items-center gap-1.5">
+//                   {EXP_TEXT_COLS.map((col) => {
+//                     const f = columnFilters[col];
+//                     if (!f.text.trim() && !f.firstLetter) return null;
+//                     return (
+//                       <span
+//                         key={col}
+//                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 font-semibold"
+//                       >
+//                         {colLabels[col]}:
+//                         {f.firstLetter &&
+//                           ` ${t("expenses.startsWith")} "${f.firstLetter}"`}
+//                         {f.firstLetter && f.text.trim() && " +"}
+//                         {f.text.trim() && ` "${f.text.trim()}"`}
+//                         <button
+//                           type="button"
+//                           onClick={() => resetColumnFilter(col)}
+//                           className="hover:text-red-500"
+//                         >
+//                           <X className="w-3 h-3" />
+//                         </button>
+//                       </span>
+//                     );
+//                   })}
+//                   {sortConfig && (
+//                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                       {t("expenses.sortPrefix")} {colLabels[sortConfig.key]} (
+//                       {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                       <button
+//                         type="button"
+//                         onClick={() => setSortConfig(null)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   )}
+//                 </div>
+//               )}
+//             </div>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL DAFTAR BIAYA */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[1040px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 transition-colors">
+//               <tr>
+//                 <th className="p-4 w-12 text-center">
+//                   <input
+//                     type="checkbox"
+//                     checked={isAllChecked}
+//                     onChange={(e) => toggleAll(e.target.checked)}
+//                     disabled={loading || displayedExpenses.length === 0}
+//                     className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer disabled:opacity-50"
+//                   />
+//                 </th>
+//                 <th className="p-4 w-32">
+//                   <NumericColumnHeader
+//                     label={colLabels.date}
+//                     colKey="date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 w-44">
+//                   <TextColumnHeader
+//                     label={colLabels.kbd_no}
+//                     colKey="kbd_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.kbd_no}
+//                     isOpen={openFilterCol?.key === "kbd_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.description}
+//                     colKey="description"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.description}
+//                     isOpen={openFilterCol?.key === "description"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4 text-center w-48">
+//                   <TextColumnHeader
+//                     label={colLabels.status}
+//                     colKey="status"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.status}
+//                     isOpen={openFilterCol?.key === "status"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right w-44">
+//                   <NumericColumnHeader
+//                     label={colLabels.amount}
+//                     colKey="amount"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold text-center w-44">
+//                   {t("expenses.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4 text-center">
+//                       <div className="h-4 w-4 bg-slate-200 dark:bg-slate-700 rounded mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-60" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-32 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-28 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : displayedExpenses.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={7}
+//                     className="p-8 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     {hasAnyTableFilterOrSort
+//                       ? t("expenses.emptyFiltered")
+//                       : t("expenses.empty")}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedExpenses.map((exp) => {
+//                   const ppn = Number(exp.ppn_amount ?? 0);
+//                   const pph = Number(exp.pph_amount ?? 0);
+//                   const net = Number(exp.amount) + ppn - pph;
+//                   const paid = isExpensePaid(exp);
+//                   const isSelected = selectedIds.includes(exp.id);
+
+//                   return (
+//                     <tr
+//                       key={exp.id}
+//                       className={`border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors ${
+//                         isSelected
+//                           ? "bg-orange-50/40 dark:bg-orange-900/15"
+//                           : ""
+//                       }`}
+//                     >
+//                       <td className="p-4 text-center">
+//                         <input
+//                           type="checkbox"
+//                           checked={isSelected}
+//                           onChange={() => toggleOne(exp.id)}
+//                           className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-orange-600 focus:ring-orange-500 cursor-pointer"
+//                         />
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">
+//                         {formatDate(exp.date)}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-orange-700 dark:text-orange-400 whitespace-nowrap">
+//                         {exp.kbd_no || "-"}
+//                       </td>
+//                       <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
+//                         <div>{exp.description}</div>
+//                         <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+//                           {exp.account && (
+//                             <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+//                               [{exp.account.code}] {exp.account.name}
+//                             </span>
+//                           )}
+//                           {exp.reference_no && (
+//                             <span>• {exp.reference_no}</span>
+//                           )}
+//                         </div>
+//                         {(ppn > 0 || pph > 0) && (
+//                           <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
+//                             {ppn > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-semibold">
+//                                 +PPN: {formatRp(ppn)}
+//                               </span>
+//                             )}
+//                             {pph > 0 && (
+//                               <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40 font-semibold">
+//                                 -PPh: {formatRp(pph)}
+//                               </span>
+//                             )}
+//                           </div>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         {paid ? (
+//                           <div className="flex flex-col items-center gap-1">
+//                             <span className="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                               <CheckCircle className="w-3.5 h-3.5" />{" "}
+//                               {t("expenses.statusPaid")}
+//                             </span>
+//                             {(exp.payment_account?.name || exp.paid_at) && (
+//                               <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+//                                 {exp.payment_account?.name || exp.payment_code}
+//                                 {exp.paid_at ? ` (${formatDate(exp.paid_at)})` : ""}
+//                               </span>
+//                             )}
+//                           </div>
+//                         ) : (
+//                           <span className="px-2.5 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                             <Clock className="w-3.5 h-3.5" />{" "}
+//                             {t("expenses.statusUnpaid")}
+//                           </span>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right whitespace-nowrap">
+//                         <div>{formatRp(exp.amount)}</div>
+//                         {(ppn > 0 || pph > 0) && (
+//                           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+//                             {t("expenses.netLabel")} {formatRp(net)}
+//                           </span>
+//                         )}
+//                       </td>
+//                       <td className="p-4 text-center">
+//                         <div className="flex items-center justify-center gap-1.5">
+//                           {!paid && (
+//                             <button
+//                               type="button"
+//                               onClick={() => openPayModal(exp)}
+//                               className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 shadow-sm transition-colors"
+//                               title={t("expenses.payTitle")}
+//                             >
+//                               <Wallet className="w-3.5 h-3.5" />{" "}
+//                               {t("expenses.payBtn")}
+//                             </button>
+//                           )}
+//                           <button
+//                             type="button"
+//                             onClick={() => openEditModal(exp)}
+//                             className="text-blue-500 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded transition-colors"
+//                             title={t("expenses.editTitle")}
+//                           >
+//                             <Edit className="w-4 h-4" />
+//                           </button>
+//                           <button
+//                             type="button"
+//                             onClick={() => handleDeleteExpense(exp.id)}
+//                             className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 p-2 rounded transition-colors"
+//                             title={t("expenses.deleteTitle")}
+//                           >
+//                             <Trash2 className="w-4 h-4" />
+//                           </button>
+//                         </div>
+//                       </td>
+//                     </tr>
+//                   );
+//                 })
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={colLabels}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL TAHAP 1: FORM CATAT / EDIT BIAYA (DEBIT BEBAN) */}
+//       {showExpModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowExpModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {editingId
+//                   ? t("expenses.modalEditTitle")
+//                   : t("expenses.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowExpModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form
+//               onSubmit={handleSaveExpense}
+//               className="p-6 space-y-4 max-h-[82vh] overflow-y-auto"
+//             >
+//               {!editingIsPaid && (
+//                 <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-300 font-semibold flex items-start gap-2">
+//                   <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+//                   <span>{t("expenses.accrualNote")}</span>
+//                 </div>
+//               )}
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("expenses.labelDate")}
+//                   </label>
+//                   <input
+//                     type="date"
+//                     required
+//                     value={formDate}
+//                     onChange={(e) => setFormDate(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark] transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("expenses.labelRefNo")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     value={formRefNo}
+//                     onChange={(e) => setFormRefNo(e.target.value)}
+//                     placeholder={t("expenses.refNoPlaceholder")}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
+//                 <div className="flex justify-between items-center mb-2">
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+//                     {t("expenses.labelJournal")}
+//                   </label>
+//                   <button
+//                     type="button"
+//                     onClick={() => setShowAccModal(true)}
+//                     className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded transition-colors"
+//                   >
+//                     <Plus className="w-3 h-3" /> {t("expenses.addQuickAccBtn")}
+//                   </button>
+//                 </div>
+
+//                 <div className="space-y-4 bg-orange-50 dark:bg-orange-900/20 p-4 rounded-lg border border-orange-100 dark:border-orange-900/30 transition-colors">
+//                   <div>
+//                     <label className="block text-sm font-bold text-orange-900 dark:text-orange-400 mb-1">
+//                       {t("expenses.labelExpenseAcc")}
+//                     </label>
+//                     <select
+//                       required
+//                       value={formAccountCode}
+//                       onChange={(e) => setFormAccountCode(e.target.value)}
+//                       className="w-full border border-orange-200 dark:border-orange-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
+//                     >
+//                       <option value="" disabled>
+//                         {t("expenses.selectExpensePlaceholder")}
+//                       </option>
+//                       {expenseAccounts.map((a) => (
+//                         <option key={a.code} value={a.code}>
+//                           [{a.code}] {a.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+
+//                   {/* Hanya tampil saat mengedit biaya yang sudah Lunas */}
+//                   {editingId && editingIsPaid && (
+//                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-orange-200/70 dark:border-orange-800/40">
+//                       <div>
+//                         <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                           {t("expenses.labelPaymentAcc")}
+//                         </label>
+//                         <select
+//                           required
+//                           value={formPaymentCode}
+//                           onChange={(e) => setFormPaymentCode(e.target.value)}
+//                           className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
+//                         >
+//                           <option value="" disabled>
+//                             {t("expenses.selectPaymentPlaceholder")}
+//                           </option>
+//                           {paymentAccounts.map((a) => (
+//                             <option key={a.code} value={a.code}>
+//                               [{a.code}] {a.name}
+//                             </option>
+//                           ))}
+//                         </select>
+//                       </div>
+//                       <div>
+//                         <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                           {t("expenses.payDateLabel")}
+//                         </label>
+//                         <input
+//                           type="date"
+//                           required
+//                           value={formPaidAt}
+//                           onChange={(e) => setFormPaidAt(e.target.value)}
+//                           className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm dark:[color-scheme:dark]"
+//                         />
+//                       </div>
+//                     </div>
+//                   )}
+//                 </div>
+//               </div>
+
+//               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("expenses.labelDpp")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     required
+//                     min={1}
+//                     value={formAmount || ""}
+//                     onChange={(e) => setFormAmount(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+//                     {t("expenses.labelPpn")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPpn || ""}
+//                     onChange={(e) => setFormPpn(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-emerald-500 transition-colors"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-rose-700 dark:text-rose-400 mb-1">
+//                     {t("expenses.labelPph")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     value={formPph || ""}
+//                     onChange={(e) => setFormPph(Number(e.target.value) || 0)}
+//                     placeholder="0"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-400 rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-rose-500 transition-colors"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2.5 flex justify-between items-center text-sm transition-colors">
+//                 <span className="font-semibold text-slate-600 dark:text-slate-300">
+//                   {t("expenses.netOutLabel")}
+//                 </span>
+//                 <span className="font-black text-orange-700 dark:text-orange-400 text-base">
+//                   {formatRp(netKeluarBank)}
+//                 </span>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("expenses.labelDescription")}
+//                 </label>
+//                 <textarea
+//                   required
+//                   rows={2}
+//                   value={formDescription}
+//                   onChange={(e) => setFormDescription(e.target.value)}
+//                   placeholder={t("expenses.descPlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 resize-none transition-colors"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowExpModal(false)}
+//                   className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("expenses.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors"
+//                 >
+//                   {submitting
+//                     ? t("expenses.saving")
+//                     : t("expenses.saveAndJournalBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL TAHAP 2: PEMBAYARAN BIAYA (KREDIT KAS / BANK) */}
+//       {payTarget && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setPayTarget(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border-t-4 border-emerald-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-emerald-50 dark:bg-emerald-900/20">
+//               <h3 className="text-lg font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+//                 <Wallet className="w-5 h-5" /> {t("expenses.payModalTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setPayTarget(null)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleConfirmPayment} className="p-6 space-y-4">
+//               <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-1.5 text-sm">
+//                 <div className="font-bold text-slate-800 dark:text-white">
+//                   {payTarget.description}
+//                 </div>
+//                 <div className="text-xs text-slate-500 dark:text-slate-400">
+//                   {payTarget.kbd_no ? `KBD: ${payTarget.kbd_no} • ` : ""}
+//                   {formatDate(payTarget.date)}
+//                   {payTarget.account
+//                     ? ` • [${payTarget.account.code}] ${payTarget.account.name}`
+//                     : ""}
+//                 </div>
+//                 <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
+//                   <span className="text-xs font-bold uppercase text-slate-500">
+//                     {t("expenses.netOutLabel")}
+//                   </span>
+//                   <span className="text-lg font-black text-emerald-700 dark:text-emerald-400">
+//                     {formatRp(payTargetNet)}
+//                   </span>
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("expenses.payDateLabel")}
+//                 </label>
+//                 <input
+//                   type="date"
+//                   required
+//                   value={payDate}
+//                   onChange={(e) => setPayDate(e.target.value)}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500 dark:[color-scheme:dark]"
+//                 />
+//               </div>
+
+//               <div>
+//                 <div className="flex justify-between items-center mb-1">
+//                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+//                     {t("expenses.labelPaymentAcc")}
+//                   </label>
+//                   <button
+//                     type="button"
+//                     onClick={() => setShowAccModal(true)}
+//                     className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+//                   >
+//                     <Plus className="w-3 h-3" /> {t("expenses.addQuickAccBtn")}
+//                   </button>
+//                 </div>
+//                 <select
+//                   required
+//                   value={payAccountCode}
+//                   onChange={(e) => setPayAccountCode(e.target.value)}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+//                 >
+//                   <option value="" disabled>
+//                     {t("expenses.selectPaymentPlaceholder")}
+//                   </option>
+//                   {paymentAccounts.map((a) => (
+//                     <option key={a.code} value={a.code}>
+//                       [{a.code}] {a.name}
+//                     </option>
+//                   ))}
+//                 </select>
+//               </div>
+
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setPayTarget(null)}
+//                   className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("expenses.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={paying || !payAccountCode}
+//                   className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors"
+//                 >
+//                   <CheckCircle className="w-4 h-4" />
+//                   {paying
+//                     ? t("expenses.payProcessing")
+//                     : t("expenses.payConfirmBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL MINI: TAMBAH AKUN COA CEPAT */}
+//       {showAccModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm"
+//           onClick={() => setShowAccModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-blue-600 dark:border-blue-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="font-bold text-slate-800 dark:text-white">
+//                 {t("expenses.quickAccTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowAccModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form onSubmit={handleSaveQuickAccount} className="p-5 space-y-4">
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("expenses.labelAccCode")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accCode}
+//                   onChange={(e) => setAccCode(e.target.value)}
+//                   placeholder={t("expenses.accCodePlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-mono bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("expenses.labelAccName")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={accName}
+//                   onChange={(e) => setAccName(e.target.value)}
+//                   placeholder={t("expenses.accNamePlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-medium bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+//               <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={accIsHeader}
+//                   onChange={(e) => setAccIsHeader(e.target.checked)}
+//                   className="w-4 h-4 text-blue-600 bg-white dark:bg-slate-700 border-slate-300 dark:border-slate-600 rounded"
+//                 />
+//                 {t("expenses.labelIsHeader")}
+//               </label>
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("expenses.labelNormalBalance")}
+//                   </label>
+//                   <select
+//                     value={accNormalBalance}
+//                     onChange={(e) => setAccNormalBalance(e.target.value)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="-">{t("expenses.posNeutral")}</option>
+//                     <option value="D">{t("expenses.posDebit")}</option>
+//                     <option value="K">{t("expenses.posCredit")}</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("expenses.labelIndentLevel")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={accLevel}
+//                     onChange={(e) => setAccLevel(Number(e.target.value))}
+//                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                 </div>
+//               </div>
+//               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowAccModal(false)}
+//                   className="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold text-sm hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   {t("expenses.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingAcc}
+//                   className="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {savingAcc ? t("expenses.saving") : t("expenses.saveAccBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/ExpensePage.tsx
 import {
   useEffect,
@@ -12486,6 +14303,7 @@ import {
   CheckCircle,
   Wallet,
   Info,
+  Layers,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -12528,6 +14346,13 @@ type ExpenseRow = {
   description: string;
   account?: AccountOption;
   payment_account?: AccountOption;
+};
+
+type KbdGroupSummary = {
+  kbdNo: string;
+  unpaidItems: ExpenseRow[];
+  unpaidTotal: number;
+  totalItems: number;
 };
 
 type KbdPrintData = {
@@ -12573,6 +14398,14 @@ const todayStr = () => new Date().toISOString().split("T")[0];
 
 const isExpensePaid = (exp: ExpenseRow): boolean =>
   exp.status === "Lunas" || (!exp.status && Boolean(exp.payment_code));
+
+const calcExpenseNet = (exp: ExpenseRow): number =>
+  Math.max(
+    0,
+    Number(exp.amount ?? 0) +
+      Number(exp.ppn_amount ?? 0) -
+      Number(exp.pph_amount ?? 0)
+  );
 
 const escapeHtml = (str?: string | null): string =>
   String(str ?? "")
@@ -12793,7 +14626,9 @@ export default function ExpensesPage() {
   // Filter Periode Backend + Filter Status Cepat
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "Belum Dibayar" | "Lunas">("");
+  const [statusFilter, setStatusFilter] = useState<
+    "" | "Belum Dibayar" | "Lunas"
+  >("");
 
   // Real-time 0ms Search & Per-Column Filter/Sort
   const [search, setSearch] = useState("");
@@ -12828,6 +14663,7 @@ export default function ExpensesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingIsPaid, setEditingIsPaid] = useState(false);
   const [formDate, setFormDate] = useState(todayStr());
+  const [formKbdNo, setFormKbdNo] = useState("");
   const [formRefNo, setFormRefNo] = useState("");
   const [formAccountCode, setFormAccountCode] = useState("");
   const [formPaymentCode, setFormPaymentCode] = useState("");
@@ -12837,11 +14673,19 @@ export default function ExpensesPage() {
   const [formPph, setFormPph] = useState<number>(0);
   const [formDescription, setFormDescription] = useState("");
 
-  // Modal Tahap 2: Pembayaran Biaya (Kredit Kas/Bank)
+  // Modal Tahap 2 (Satuan): Pembayaran 1 Biaya
   const [payTarget, setPayTarget] = useState<ExpenseRow | null>(null);
   const [payAccountCode, setPayAccountCode] = useState("");
   const [payDate, setPayDate] = useState(todayStr());
   const [paying, setPaying] = useState(false);
+
+  // Modal Tahap 2 (Massal per KBD): Pembayaran 1 Nomor KBD Sekaligus
+  const [payKbdTarget, setPayKbdTarget] = useState<KbdGroupSummary | null>(
+    null
+  );
+  const [payKbdAccountCode, setPayKbdAccountCode] = useState("");
+  const [payKbdDate, setPayKbdDate] = useState(todayStr());
+  const [payingKbd, setPayingKbd] = useState(false);
 
   // Modal Quick Account CoA
   const [showAccModal, setShowAccModal] = useState(false);
@@ -12908,6 +14752,39 @@ export default function ExpensesPage() {
     window.addEventListener("finance-updated", handleUpdated);
     return () => window.removeEventListener("finance-updated", handleUpdated);
   }, [fetchExpenses, startDate, endDate]);
+
+  // Pengelompokan biaya berdasarkan No. KBD untuk tombol "Bayar per KBD" & autocomplete
+  const { kbdMap, unpaidKbdGroups, existingKbdList } = useMemo(() => {
+    const map = new Map<string, KbdGroupSummary>();
+
+    for (const exp of expenses) {
+      const kbd = (exp.kbd_no || "").trim();
+      if (!kbd) continue;
+
+      let group = map.get(kbd);
+      if (!group) {
+        group = { kbdNo: kbd, unpaidItems: [], unpaidTotal: 0, totalItems: 0 };
+        map.set(kbd, group);
+      }
+
+      group.totalItems += 1;
+      if (!isExpensePaid(exp)) {
+        group.unpaidItems.push(exp);
+        group.unpaidTotal += calcExpenseNet(exp);
+      }
+    }
+
+    const unpaidGroups = Array.from(map.values()).filter(
+      (g) => g.unpaidItems.length > 0
+    );
+    const allKbdNumbers = Array.from(map.keys());
+
+    return {
+      kbdMap: map,
+      unpaidKbdGroups: unpaidGroups,
+      existingKbdList: allKbdNumbers,
+    };
+  }, [expenses]);
 
   const extractTextCol = useCallback(
     (exp: ExpenseRow, col: ExpTextCol): string => {
@@ -13062,7 +14939,7 @@ export default function ExpensesPage() {
     );
   };
 
-  // Export KBD (CSV atau Print PDF langsung — Judul tunggal "ANGGARAN DANA")
+  // Export KBD (CSV atau Print PDF langsung — Sinkron No. KBD ke seluruh item terpilih)
   const handleExportKbd = async (format: "csv" | "print") => {
     if (exporting) return;
     if (selectedIds.length === 0) {
@@ -13097,6 +14974,16 @@ export default function ExpensesPage() {
         });
         const d: KbdPrintData | undefined = res.data?.data;
         if (d) {
+          // Segera perbarui No. KBD pada semua baris terpilih di layar sebelum dialog print muncul
+          const selectedSet = new Set(selectedIds);
+          setExpenses((prev) =>
+            prev.map((row) =>
+              selectedSet.has(row.id) ? { ...row, kbd_no: d.kbdNo } : row
+            )
+          );
+          clearSwrCacheByPrefix(CACHE_PREFIX);
+          await fetchExpenses(startDate, endDate, true);
+
           printKbdDirect(d, {
             lang: locale === "en" ? "en" : "id",
             purpose: t("expenses.printPurpose"),
@@ -13104,8 +14991,6 @@ export default function ExpensesPage() {
             financeBy: t("expenses.printFinanceBy"),
             acknowledgedBy: t("expenses.printAcknowledgedBy"),
           });
-          clearSwrCacheByPrefix(CACHE_PREFIX);
-          void fetchExpenses(startDate, endDate, true);
         }
       }
     } catch (err) {
@@ -13123,6 +15008,7 @@ export default function ExpensesPage() {
     setEditingId(null);
     setEditingIsPaid(false);
     setFormDate(todayStr());
+    setFormKbdNo("");
     setFormRefNo("");
     setFormAccountCode("");
     setFormPaymentCode("");
@@ -13139,6 +15025,7 @@ export default function ExpensesPage() {
     setEditingId(exp.id);
     setEditingIsPaid(paid);
     setFormDate(exp.date.split("T")[0]);
+    setFormKbdNo(exp.kbd_no || "");
     setFormRefNo(exp.reference_no || "");
     setFormAccountCode(exp.account_code);
     setFormPaymentCode(exp.payment_code || "");
@@ -13156,6 +15043,12 @@ export default function ExpensesPage() {
     setPayAccountCode(paymentAccounts[0]?.code || "");
   };
 
+  const openPayKbdModal = (group: KbdGroupSummary) => {
+    setPayKbdTarget(group);
+    setPayKbdDate(todayStr());
+    setPayKbdAccountCode(paymentAccounts[0]?.code || "");
+  };
+
   const handleSaveExpense = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -13163,6 +15056,7 @@ export default function ExpensesPage() {
 
     const payload: Record<string, unknown> = {
       date: formDate,
+      kbd_no: formKbdNo.trim() || null,
       reference_no: formRefNo.trim() || null,
       account_code: formAccountCode,
       amount: formAmount,
@@ -13200,7 +15094,7 @@ export default function ExpensesPage() {
     }
   };
 
-  // Tahap 2: Proses Pembayaran (Kredit Kas/Bank)
+  // Tahap 2 (Satuan): Proses Pembayaran 1 Biaya
   const handleConfirmPayment = async (e: FormEvent) => {
     e.preventDefault();
     if (!payTarget || !payAccountCode) return;
@@ -13229,6 +15123,39 @@ export default function ExpensesPage() {
       });
     } finally {
       setPaying(false);
+    }
+  };
+
+  // Tahap 2 (Massal per KBD): Proses Pembayaran Semua Item dalam 1 No. KBD
+  const handleConfirmPayKbd = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!payKbdTarget || !payKbdAccountCode) return;
+
+    setPayingKbd(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/expenses/pay-kbd", {
+        kbd_no: payKbdTarget.kbdNo,
+        payment_code: payKbdAccountCode,
+        paid_at: payKbdDate,
+      });
+
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || t("expenses.payKbdSuccess"),
+      });
+      setPayKbdTarget(null);
+      clearSwrCacheByPrefix(CACHE_PREFIX);
+      clearSwrCacheByPrefix("bmp_journals_");
+      await fetchExpenses(startDate, endDate, true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, t("expenses.errPay")),
+      });
+    } finally {
+      setPayingKbd(false);
     }
   };
 
@@ -13298,7 +15225,9 @@ export default function ExpensesPage() {
           setFormAccountCode(created.code);
         } else {
           setPaymentAccounts((prev) => [...prev, created]);
-          if (payTarget) {
+          if (payKbdTarget) {
+            setPayKbdAccountCode(created.code);
+          } else if (payTarget) {
             setPayAccountCode(created.code);
           } else {
             setFormPaymentCode(created.code);
@@ -13326,14 +15255,7 @@ export default function ExpensesPage() {
   };
 
   const netKeluarBank = Math.max(0, formAmount + formPpn - formPph);
-  const payTargetNet = payTarget
-    ? Math.max(
-        0,
-        Number(payTarget.amount) +
-          Number(payTarget.ppn_amount ?? 0) -
-          Number(payTarget.pph_amount ?? 0)
-      )
-    : 0;
+  const payTargetNet = payTarget ? calcExpenseNet(payTarget) : 0;
 
   return (
     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
@@ -13422,6 +15344,37 @@ export default function ExpensesPage() {
           </button>
         </div>
       </div>
+
+      {/* PANEL CEPAT: BAYAR SEMUA ITEM PER NO. KBD SEKALIGUS */}
+      {!loading && unpaidKbdGroups.length > 0 && (
+        <div className="bg-emerald-50/70 dark:bg-emerald-900/15 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4 space-y-2.5 transition-colors">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+            <Layers className="w-4 h-4" />
+            <span>{t("expenses.payKbdBannerTitle")}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {unpaidKbdGroups.map((group) => (
+              <button
+                key={group.kbdNo}
+                type="button"
+                onClick={() => openPayKbdModal(group)}
+                className="bg-white dark:bg-slate-800 hover:bg-emerald-600 dark:hover:bg-emerald-600 text-slate-800 dark:text-slate-100 hover:text-white border border-emerald-300 dark:border-emerald-700 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm transition-all flex items-center gap-2.5 group"
+              >
+                <span className="font-mono font-bold text-orange-700 dark:text-orange-400 group-hover:text-white">
+                  {group.kbdNo}
+                </span>
+                <span className="text-slate-500 dark:text-slate-400 group-hover:text-emerald-100">
+                  ({group.unpaidItems.length} item •{" "}
+                  {formatRp(group.unpaidTotal)})
+                </span>
+                <span className="inline-flex items-center gap-1 bg-emerald-600 group-hover:bg-white text-white group-hover:text-emerald-700 px-2 py-0.5 rounded font-bold">
+                  <Wallet className="w-3 h-3" /> {t("expenses.payKbdBtn")}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* FILTER TANGGAL + STATUS + LIVE SEARCH 0ms */}
       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
@@ -13576,7 +15529,7 @@ export default function ExpensesPage() {
       {/* TABEL DAFTAR BIAYA */}
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[1040px]">
+          <table className="w-full text-left border-collapse min-w-[1060px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 transition-colors">
               <tr>
                 <th className="p-4 w-12 text-center">
@@ -13597,7 +15550,7 @@ export default function ExpensesPage() {
                     align="left"
                   />
                 </th>
-                <th className="p-4 w-44">
+                <th className="p-4 w-52">
                   <TextColumnHeader
                     label={colLabels.kbd_no}
                     colKey="kbd_no"
@@ -13659,7 +15612,7 @@ export default function ExpensesPage() {
                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
                     </td>
                     <td className="p-4">
-                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+                      <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-36" />
                     </td>
                     <td className="p-4">
                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-60" />
@@ -13693,6 +15646,8 @@ export default function ExpensesPage() {
                   const net = Number(exp.amount) + ppn - pph;
                   const paid = isExpensePaid(exp);
                   const isSelected = selectedIds.includes(exp.id);
+                  const trimmedKbd = (exp.kbd_no || "").trim();
+                  const kbdGroup = trimmedKbd ? kbdMap.get(trimmedKbd) : undefined;
 
                   return (
                     <tr
@@ -13714,8 +15669,20 @@ export default function ExpensesPage() {
                       <td className="p-4 text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {formatDate(exp.date)}
                       </td>
-                      <td className="p-4 text-sm font-bold text-orange-700 dark:text-orange-400 whitespace-nowrap">
-                        {exp.kbd_no || "-"}
+                      <td className="p-4 text-sm whitespace-nowrap">
+                        <div className="font-bold text-orange-700 dark:text-orange-400">
+                          {trimmedKbd || "-"}
+                        </div>
+                        {!paid && kbdGroup && kbdGroup.unpaidItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => openPayKbdModal(kbdGroup)}
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded transition-colors"
+                          >
+                            <Layers className="w-3 h-3" />
+                            {t("expenses.payKbdBtn")} ({kbdGroup.unpaidItems.length})
+                          </button>
+                        )}
                       </td>
                       <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
                         <div>{exp.description}</div>
@@ -13862,7 +15829,7 @@ export default function ExpensesPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     {t("expenses.labelDate")}
@@ -13877,6 +15844,24 @@ export default function ExpensesPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    {t("expenses.labelKbdNo")}
+                  </label>
+                  <input
+                    type="text"
+                    list="existing-kbd-options"
+                    value={formKbdNo}
+                    onChange={(e) => setFormKbdNo(e.target.value)}
+                    placeholder={t("expenses.kbdNoPlaceholder")}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
+                  />
+                  <datalist id="existing-kbd-options">
+                    {existingKbdList.map((kbd) => (
+                      <option key={kbd} value={kbd} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     {t("expenses.labelRefNo")}
                   </label>
                   <input
@@ -13884,7 +15869,7 @@ export default function ExpensesPage() {
                     value={formRefNo}
                     onChange={(e) => setFormRefNo(e.target.value)}
                     placeholder={t("expenses.refNoPlaceholder")}
-                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 transition-colors"
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-orange-500 text-sm transition-colors"
                   />
                 </div>
               </div>
@@ -14054,7 +16039,7 @@ export default function ExpensesPage() {
         </div>
       )}
 
-      {/* MODAL TAHAP 2: PEMBAYARAN BIAYA (KREDIT KAS / BANK) */}
+      {/* MODAL TAHAP 2 (SATUAN): PEMBAYARAN 1 BIAYA */}
       {payTarget && (
         <div
           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
@@ -14159,6 +16144,145 @@ export default function ExpensesPage() {
                   {paying
                     ? t("expenses.payProcessing")
                     : t("expenses.payConfirmBtn")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TAHAP 2 (MASSAL): PELUNASAN 1 NO. KBD SEKALIGUS */}
+      {payKbdTarget && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setPayKbdTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-xl overflow-hidden border-t-4 border-emerald-600 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-emerald-50 dark:bg-emerald-900/20">
+              <div>
+                <h3 className="text-lg font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                  <Layers className="w-5 h-5" /> {t("expenses.payKbdModalTitle")}
+                </h3>
+                <p className="text-xs font-mono font-bold text-orange-700 dark:text-orange-400 mt-0.5">
+                  No. {payKbdTarget.kbdNo} •{" "}
+                  {t("expenses.payKbdItemsCount", {
+                    count: payKbdTarget.unpaidItems.length,
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayKbdTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleConfirmPayKbd}
+              className="p-6 space-y-4 max-h-[82vh] overflow-y-auto"
+            >
+              {/* Rincian seluruh item yang akan dilunasi */}
+              <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-700">
+                  {payKbdTarget.unpaidItems.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      className="px-3.5 py-2.5 flex justify-between items-start gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 dark:text-slate-100">
+                          {idx + 1}. {item.description}
+                        </div>
+                        <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                          {formatDate(item.date)}
+                          {item.account
+                            ? ` • [${item.account.code}] ${item.account.name}`
+                            : ""}
+                        </div>
+                      </div>
+                      <span className="font-bold text-slate-800 dark:text-white shrink-0">
+                        {formatRp(calcExpenseNet(item))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-3.5 py-3 bg-emerald-50/80 dark:bg-emerald-900/25 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
+                  <span className="text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                    {t("expenses.netOutLabel")}
+                  </span>
+                  <span className="text-lg font-black text-emerald-700 dark:text-emerald-400">
+                    {formatRp(payKbdTarget.unpaidTotal)}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("expenses.payDateLabel")}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={payKbdDate}
+                  onChange={(e) => setPayKbdDate(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-emerald-500 dark:[color-scheme:dark]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+                    {t("expenses.labelPaymentAcc")}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAccModal(true)}
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> {t("expenses.addQuickAccBtn")}
+                  </button>
+                </div>
+                <select
+                  required
+                  value={payKbdAccountCode}
+                  onChange={(e) => setPayKbdAccountCode(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="" disabled>
+                    {t("expenses.selectPaymentPlaceholder")}
+                  </option>
+                  {paymentAccounts.map((a) => (
+                    <option key={a.code} value={a.code}>
+                      [{a.code}] {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setPayKbdTarget(null)}
+                  className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+                >
+                  {t("expenses.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={payingKbd || !payKbdAccountCode}
+                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors"
+                >
+                  <CheckCircle className="w-4 h-4" />
+                  {payingKbd
+                    ? t("expenses.payProcessing")
+                    : t("expenses.payKbdConfirmBtn", {
+                        count: payKbdTarget.unpaidItems.length,
+                      })}
                 </button>
               </div>
             </form>
