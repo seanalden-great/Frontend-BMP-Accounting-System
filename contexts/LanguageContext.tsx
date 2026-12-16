@@ -2709,6 +2709,9 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.payKbdConfirmBtn": "Bayar Semua ({count} Item)",
     "expenses.payKbdItemsCount": "{count} item belum dibayar",
     "expenses.payKbdSuccess": "Seluruh biaya pada No. KBD berhasil dilunasi!",
+
+    "expenses.reprintPdfTitle": "Cetak ulang PDF untuk KBD {kbd}",
+    "expenses.downloadCsvKbdTitle": "Unduh CSV untuk KBD {kbd}",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5393,6 +5396,9 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.payKbdConfirmBtn": "Pay All ({count} Items)",
     "expenses.payKbdItemsCount": "{count} unpaid items",
     "expenses.payKbdSuccess": "All expenses in this KBD have been paid!",
+
+    "expenses.reprintPdfTitle": "Reprint PDF for KBD {kbd}",
+    "expenses.downloadCsvKbdTitle": "Download CSV for KBD {kbd}",
   },
 };
 

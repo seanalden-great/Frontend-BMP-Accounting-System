@@ -14290,6 +14290,7 @@ import {
 import {
   FileText,
   Printer,
+  Download,
   Plus,
   Filter,
   X,
@@ -15003,6 +15004,55 @@ export default function ExpensesPage() {
     }
   };
 
+  // Cetak ulang PDF atau Unduh CSV 1 No. KBD secara langsung (1 klik tanpa centang)
+  const handleExportSingleKbd = async (
+    kbdNo: string,
+    format: "csv" | "print"
+  ) => {
+    const trimmed = kbdNo.trim();
+    if (!trimmed || exporting) return;
+
+    setExporting(true);
+    setFeedback(null);
+
+    try {
+      if (format === "csv") {
+        const res = await api.get("/expenses/export-kbd", {
+          params: { kbd_no: trimmed, format: "csv" },
+          responseType: "blob",
+        });
+        const safeName = trimmed.replace(/\//g, "-");
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `KBD_${safeName}.csv`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+      } else {
+        const res = await api.get("/expenses/export-kbd", {
+          params: { kbd_no: trimmed, format: "json" },
+        });
+        const d: KbdPrintData | undefined = res.data?.data;
+        if (d) {
+          printKbdDirect(d, {
+            lang: locale === "en" ? "en" : "id",
+            purpose: t("expenses.printPurpose"),
+            preparedBy: t("expenses.printPreparedBy"),
+            financeBy: t("expenses.printFinanceBy"),
+            acknowledgedBy: t("expenses.printAcknowledgedBy"),
+          });
+        }
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, t("expenses.errExport")),
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // Open Create / Edit Modal
   const openCreateModal = () => {
     setEditingId(null);
@@ -15346,7 +15396,7 @@ export default function ExpensesPage() {
       </div>
 
       {/* PANEL CEPAT: BAYAR SEMUA ITEM PER NO. KBD SEKALIGUS */}
-      {!loading && unpaidKbdGroups.length > 0 && (
+      {/* {!loading && unpaidKbdGroups.length > 0 && (
         <div className="bg-emerald-50/70 dark:bg-emerald-900/15 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4 space-y-2.5 transition-colors">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
             <Layers className="w-4 h-4" />
@@ -15371,6 +15421,61 @@ export default function ExpensesPage() {
                   <Wallet className="w-3 h-3" /> {t("expenses.payKbdBtn")}
                 </span>
               </button>
+            ))}
+          </div>
+        </div>
+      )} */}
+
+      {/* PANEL CEPAT: CETAK & BAYAR PER NO. KBD SEKALIGUS */}
+      {!loading && unpaidKbdGroups.length > 0 && (
+        <div className="bg-emerald-50/70 dark:bg-emerald-900/15 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4 space-y-2.5 transition-colors">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+            <Layers className="w-4 h-4" />
+            <span>{t("expenses.payKbdBannerTitle")}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {unpaidKbdGroups.map((group) => (
+              <div
+                key={group.kbdNo}
+                className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-emerald-300 dark:border-emerald-700 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm flex flex-wrap items-center gap-2"
+              >
+                <span className="font-mono font-bold text-orange-700 dark:text-orange-400">
+                  {group.kbdNo}
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  ({group.unpaidItems.length} item •{" "}
+                  {formatRp(group.unpaidTotal)})
+                </span>
+                <div className="flex items-center gap-1 ml-1">
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => handleExportSingleKbd(group.kbdNo, "print")}
+                    title={t("expenses.reprintPdfTitle", { kbd: group.kbdNo })}
+                    className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-700 hover:bg-indigo-600 dark:hover:bg-indigo-600 text-slate-700 dark:text-slate-200 hover:text-white disabled:opacity-50 px-2 py-1 rounded font-bold transition-colors"
+                  >
+                    <Printer className="w-3 h-3" /> PDF
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exporting}
+                    onClick={() => handleExportSingleKbd(group.kbdNo, "csv")}
+                    title={t("expenses.downloadCsvKbdTitle", {
+                      kbd: group.kbdNo,
+                    })}
+                    className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-700 hover:bg-blue-600 dark:hover:bg-blue-600 text-slate-700 dark:text-slate-200 hover:text-white disabled:opacity-50 px-2 py-1 rounded font-bold transition-colors"
+                  >
+                    <Download className="w-3 h-3" /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPayKbdModal(group)}
+                    className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold transition-colors"
+                  >
+                    <Wallet className="w-3 h-3" /> {t("expenses.payKbdBtn")}
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -15669,7 +15774,7 @@ export default function ExpensesPage() {
                       <td className="p-4 text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">
                         {formatDate(exp.date)}
                       </td>
-                      <td className="p-4 text-sm whitespace-nowrap">
+                      {/* <td className="p-4 text-sm whitespace-nowrap">
                         <div className="font-bold text-orange-700 dark:text-orange-400">
                           {trimmedKbd || "-"}
                         </div>
@@ -15682,6 +15787,54 @@ export default function ExpensesPage() {
                             <Layers className="w-3 h-3" />
                             {t("expenses.payKbdBtn")} ({kbdGroup.unpaidItems.length})
                           </button>
+                        )}
+                      </td> */}
+                      <td className="p-4 text-sm whitespace-nowrap">
+                        <div className="font-bold text-orange-700 dark:text-orange-400">
+                          {trimmedKbd || "-"}
+                        </div>
+                        {trimmedKbd && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={exporting}
+                              onClick={() =>
+                                handleExportSingleKbd(trimmedKbd, "print")
+                              }
+                              title={t("expenses.reprintPdfTitle", {
+                                kbd: trimmedKbd,
+                              })}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 disabled:opacity-50 px-1.5 py-0.5 rounded transition-colors"
+                            >
+                              <Printer className="w-3 h-3" /> PDF
+                            </button>
+                            <button
+                              type="button"
+                              disabled={exporting}
+                              onClick={() =>
+                                handleExportSingleKbd(trimmedKbd, "csv")
+                              }
+                              title={t("expenses.downloadCsvKbdTitle", {
+                                kbd: trimmedKbd,
+                              })}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-900/30 hover:bg-sky-100 dark:hover:bg-sky-900/50 border border-sky-200 dark:border-sky-800 disabled:opacity-50 px-1.5 py-0.5 rounded transition-colors"
+                            >
+                              <Download className="w-3 h-3" /> CSV
+                            </button>
+                            {!paid &&
+                              kbdGroup &&
+                              kbdGroup.unpaidItems.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openPayKbdModal(kbdGroup)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded transition-colors"
+                                >
+                                  <Layers className="w-3 h-3" />
+                                  {t("expenses.payKbdBtn")} (
+                                  {kbdGroup.unpaidItems.length})
+                                </button>
+                              )}
+                          </div>
                         )}
                       </td>
                       <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
