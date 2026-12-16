@@ -2557,7 +2557,7 @@ const translations: Record<Locale, Record<string, string>> = {
     "auditLog.noOldData": "(Tidak ada data lama)",
     "auditLog.noNewData": "(Tidak ada data baru)",
     "auditLog.errLoad": "Gagal memuat data Activity Log.",
-    
+
     "settings.adminLabel": "Administrator",
     "settings.userListTitle": "Daftar Pengguna",
     "settings.manageStaff": "Kelola {count} staf terdaftar",
@@ -2765,6 +2765,16 @@ const translations: Record<Locale, Record<string, string>> = {
     "workspace.confirmDeleteBoard": "Hapus board ini beserta seluruh kolom, kartu, dan file di dalamnya?",
     "workspace.confirmDeleteList": "Hapus kolom ini beserta seluruh kartu di dalamnya?",
     "workspace.confirmDeleteCard": "Hapus kartu ini beserta seluruh lampirannya secara permanen?",
+
+    "expenses.proofLabel": "Bukti Pembayaran (JPG / PNG / PDF — Maks 5MB)",
+    "expenses.proofUploadHint": "Klik untuk pilih file bukti transfer / kwitansi (Opsional)",
+    "expenses.viewProofBtn": "Bukti Bayar",
+    "expenses.proofModalTitle": "Bukti Pembayaran",
+    "expenses.openNewTab": "Buka di Tab Baru",
+    "expenses.groupItemBadge": "{count} Item KBD",
+    "expenses.groupClickHint": "Klik untuk lihat rincian {count} item",
+    "expenses.groupHideHint": "Klik untuk sembunyikan rincian",
+    "expenses.statusPartialPaid": "Sebagian Lunas ({paid}/{total})",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5505,6 +5515,16 @@ const translations: Record<Locale, Record<string, string>> = {
     "workspace.confirmDeleteBoard": "Delete this board along with all lists, cards, and files inside?",
     "workspace.confirmDeleteList": "Delete this list and all cards inside it?",
     "workspace.confirmDeleteCard": "Permanently delete this card and all its attachments?",
+
+    "expenses.proofLabel": "Payment Proof (JPG / PNG / PDF — Max 5MB)",
+    "expenses.proofUploadHint": "Click to upload transfer receipt / proof (Optional)",
+    "expenses.viewProofBtn": "View Proof",
+    "expenses.proofModalTitle": "Payment Proof",
+    "expenses.openNewTab": "Open in New Tab",
+    "expenses.groupItemBadge": "{count} KBD Items",
+    "expenses.groupClickHint": "Click to expand {count} items",
+    "expenses.groupHideHint": "Click to collapse items",
+    "expenses.statusPartialPaid": "Partially Paid ({paid}/{total})",
   },
 };
 
