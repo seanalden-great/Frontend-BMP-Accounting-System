@@ -2808,6 +2808,18 @@ const translations: Record<Locale, Record<string, string>> = {
     "contacts.labelTaxId": "NIK / NPWP (Opsional)",
     "contacts.nikPlaceholder": "Masukkan 16 digit NIK...",
     "contacts.npwpPlaceholder": "Cth: 01.234.567.8-901.000",
+
+    "expenses.uploadProofBtn": "Upload Bukti",
+    "expenses.uploadProofKbdBtn": "Upload Bukti KBD",
+    "expenses.replaceProofBtn": "Ganti Bukti",
+    "expenses.uploadProofModalTitle": "Upload Bukti Pembayaran",
+    "expenses.replaceProofModalTitle": "Ganti Bukti Pembayaran",
+    "expenses.uploadProofRequiredHint": "Pilih file bukti transfer / kwitansi (JPG / PNG / PDF — Maks 5MB)",
+    "expenses.uploadProofSaveBtn": "Simpan Bukti Bayar",
+    "expenses.uploadProofProcessing": "Mengunggah...",
+    "expenses.uploadProofSuccess": "Bukti pembayaran berhasil diunggah!",
+    "expenses.errUploadProof": "Gagal mengunggah bukti pembayaran.",
+    "expenses.proofKbdApplyNote": "File ini akan otomatis diterapkan ke seluruh {count} item berstatus Lunas pada KBD ini.",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5591,6 +5603,18 @@ const translations: Record<Locale, Record<string, string>> = {
     "contacts.labelTaxId": "NIK / NPWP (Optional)",
     "contacts.nikPlaceholder": "Enter 16-digit NIK...",
     "contacts.npwpPlaceholder": "e.g., 01.234.567.8-901.000",
+
+    "expenses.uploadProofBtn": "Upload Proof",
+    "expenses.uploadProofKbdBtn": "Upload KBD Proof",
+    "expenses.replaceProofBtn": "Replace Proof",
+    "expenses.uploadProofModalTitle": "Upload Payment Proof",
+    "expenses.replaceProofModalTitle": "Replace Payment Proof",
+    "expenses.uploadProofRequiredHint": "Select transfer receipt / proof file (JPG / PNG / PDF — Max 5MB)",
+    "expenses.uploadProofSaveBtn": "Save Proof",
+    "expenses.uploadProofProcessing": "Uploading...",
+    "expenses.uploadProofSuccess": "Payment proof uploaded successfully!",
+    "expenses.errUploadProof": "Failed to upload payment proof.",
+    "expenses.proofKbdApplyNote": "This file will be applied to all {count} paid items in this KBD.",
   },
 };
 
