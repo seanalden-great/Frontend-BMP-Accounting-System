@@ -611,6 +611,8 @@ import PrintPurchaseQuotationPage from "./pages/PrintPurchaseQuotationPage";
 import PrintSaleQuotationPage from "./pages/PrintSaleQuotationPage";
 import PrintDeliveryNotePage from "./pages/PrintDeliveryNotePage";
 
+import WorkspaceBoardPage from "./pages/WorkspaceBoardPage";
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -640,6 +642,8 @@ export default function App() {
                   element={<PrintDeliveryNotePage />}
                 />
               </Route>
+
+              <Route path="/workspace" element={<WorkspaceBoardPage />} />
 
               {/* Halaman Utama dengan Layout */}
               <Route path="/" element={<Layout />}>

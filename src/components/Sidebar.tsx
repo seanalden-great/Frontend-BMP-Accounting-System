@@ -2172,6 +2172,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   AlertTriangle,
+  LayoutGrid,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
@@ -2317,6 +2318,13 @@ export default function Sidebar() {
       icon: CheckSquare,
       path: "/approvals",
       activeColorClass: "text-emerald-400 font-bold",
+    },
+    {
+      labelKey: "sidebar.workspace",
+      fallbackLabel: "Workspace & Arsip",
+      icon: LayoutGrid,
+      path: "/workspace",
+      activeColorClass: "text-sky-400 font-bold",
     },
     {
       labelKey: "sidebar.sales",
