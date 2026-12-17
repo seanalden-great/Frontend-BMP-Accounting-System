@@ -6588,6 +6588,148 @@ const escapeHtml = (str?: string | null): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
+// const buildSuratJalanHtml = (
+//   doc: SaleDeliveryDoc,
+//   company: CompanyInfo
+// ): string => {
+//   const invoiceRefs = getUniqueInvoiceRefs(doc.items);
+//   const invoicesStr = invoiceRefs.length > 0 ? invoiceRefs.join(", ") : "-";
+//   const shipDate = doc.delivery_date
+//     ? new Date(doc.delivery_date).toLocaleDateString("id-ID", {
+//         day: "2-digit",
+//         month: "long",
+//         year: "numeric",
+//       })
+//     : "-";
+
+//   const rowsHtml = doc.items
+//     .map(
+//       (item, index) => `
+//         <tr>
+//           <td class="center">${index + 1}</td>
+//           <td class="center font-mono">${escapeHtml(
+//             item.sale?.reference_no || `SO #${item.sale_id}`
+//           )}</td>
+//           <td class="center font-mono">${escapeHtml(item.product_sku)}</td>
+//           <td style="font-weight: bold;">${escapeHtml(
+//             item.product?.name || "Produk tidak dikenal"
+//           )}</td>
+//           <td class="center" style="font-size: 13px; font-weight: bold;">${Math.round(
+//             Number(item.quantity || 0)
+//           ).toLocaleString("id-ID")}</td>
+//           <td class="center">${escapeHtml(item.product?.unit || "Pcs")}</td>
+//         </tr>`
+//     )
+//     .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="id">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>Surat Jalan - ${escapeHtml(doc.sj_number)}</title>
+//   <style>
+//     @page { size: A5 landscape; margin: 10mm; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 11px; color: #333; margin: 0; padding: 0; }
+//     .header { border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+//     .company-name { font-size: 16px; font-weight: bold; font-family: 'Arial Black', 'Arial', sans-serif; text-transform: uppercase; }
+//     .company-info { font-size: 10px; margin-top: 3px; line-height: 1.4; }
+//     .doc-title { font-size: 18px; font-weight: bold; letter-spacing: 2px; color: #333; text-align: right; line-height: 1.2; }
+//     .doc-subtitle { font-size: 11px; font-weight: normal; letter-spacing: 1px; }
+//     .info-grid { display: flex; justify-content: space-between; margin-bottom: 12px; gap: 12px; }
+//     .info-box { width: 49%; line-height: 1.45; }
+//     table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+//     th, td { border: 1px solid #333; padding: 5px 7px; }
+//     th { background-color: #f1f5f9; text-align: center; font-size: 10px; text-transform: uppercase; }
+//     .center { text-align: center; }
+//     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; }
+//     .notes-area { font-size: 9.5px; font-style: italic; color: #555; line-height: 1.4; }
+//     .signatures { display: flex; justify-content: space-between; margin-top: 22px; text-align: center; }
+//     .sign-box { width: 28%; }
+//     .sign-line { border-top: 1px solid #333; margin-top: 46px; width: 92%; margin-left: auto; margin-right: auto; padding-top: 4px; font-weight: bold; font-size: 10px; }
+//   </style>
+// </head>
+// <body>
+//   <div class="header">
+//     <div>
+//       <div class="company-name">${escapeHtml(company.name)}</div>
+//       <div class="company-info">${escapeHtml(
+//         company.address
+//       )}<br />Telp: ${escapeHtml(company.phone)} | Email: ${escapeHtml(
+//     company.email
+//   )}</div>
+//     </div>
+//     <div class="doc-title">SURAT JALAN<br /><span class="doc-subtitle">(DELIVERY NOTE)</span></div>
+//   </div>
+
+//   <div class="info-grid">
+//     <div class="info-box">
+//       <p style="margin: 0 0 2px 0;"><strong>Kepada Yth,</strong></p>
+//       <p style="margin: 0; font-size: 13px;"><b>${escapeHtml(
+//         doc.contact?.name || "-"
+//       )}</b></p>
+//       <p style="margin: 2px 0;">${escapeHtml(
+//         doc.contact?.address || "Alamat tidak tercatat"
+//       )}</p>
+//       <p style="margin: 0;">Telp: ${escapeHtml(doc.contact?.phone || "-")}</p>
+//     </div>
+//     <div class="info-box" style="text-align: right;">
+//       <div><strong>No. Surat Jalan:</strong> <b>${escapeHtml(
+//         doc.sj_number
+//       )}</b></div>
+//       <div><strong>No. Invoice / SO:</strong> ${escapeHtml(invoicesStr)}</div>
+//       <div><strong>Tanggal Kirim:</strong> ${escapeHtml(shipDate)}</div>
+//       ${
+//         doc.driver_info
+//           ? `<div><strong>Supir / Nopol:</strong> ${escapeHtml(
+//               doc.driver_info
+//             )}</div>`
+//           : ""
+//       }
+//     </div>
+//   </div>
+
+//   <p style="margin-bottom: 6px; font-weight: bold;">Harap diterima dengan baik barang-barang di bawah ini:</p>
+
+//   <table>
+//     <thead>
+//       <tr>
+//         <th style="width: 5%;">No.</th>
+//         <th style="width: 22%;">No. Invoice</th>
+//         <th style="width: 15%;">Kode SKU</th>
+//         <th style="width: 38%;">Nama Barang / Deskripsi</th>
+//         <th style="width: 10%;">Qty</th>
+//         <th style="width: 10%;">Satuan</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       ${rowsHtml}
+//     </tbody>
+//   </table>
+
+//   <div class="notes-area">
+//     Catatan: Surat Jalan ini merupakan bukti sah penyerahan fisik barang. Barang yang sudah dibeli dan diterima dengan baik tidak dapat ditukar atau dikembalikan. Risiko kerusakan/kehilangan setelah serah terima menjadi tanggung jawab pembeli sepenuhnya.
+//   </div>
+
+//   <div class="signatures">
+//     <div class="sign-box">
+//       <p style="margin: 0;">Penerima / Pelanggan,</p>
+//       <div class="sign-line">( Tanda Tangan &amp; Cap )</div>
+//     </div>
+//     <div class="sign-box">
+//       <p style="margin: 0;">Pengirim / Supir,</p>
+//       <div class="sign-line">${escapeHtml(
+//         doc.driver_info || "( Nama Terang / Nomor Polisi )"
+//       )}</div>
+//     </div>
+//     <div class="sign-box">
+//       <p style="margin: 0;">Hormat Kami,</p>
+//       <div class="sign-line">${escapeHtml(company.name)}</div>
+//     </div>
+//   </div>
+// </body>
+// </html>`;
+// };
+
 const buildSuratJalanHtml = (
   doc: SaleDeliveryDoc,
   company: CompanyInfo
@@ -6628,24 +6770,53 @@ const buildSuratJalanHtml = (
   <meta charset="UTF-8" />
   <title>Surat Jalan - ${escapeHtml(doc.sj_number)}</title>
   <style>
-    @page { size: A5 landscape; margin: 10mm; }
-    body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 11px; color: #333; margin: 0; padding: 0; }
-    .header { border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
+    /* margin: 0 menghilangkan header (tanggal & judul) serta footer (URL & 1/1) bawaan browser */
+    @page { size: 210mm 148mm; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #000000;
+    }
+    body {
+      font-family: 'Helvetica', 'Arial', sans-serif;
+      font-size: 11px;
+      color: #000000;
+      padding: 8mm 10mm;
+    }
+    .header { border-bottom: 2px solid #000000; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
     .company-name { font-size: 16px; font-weight: bold; font-family: 'Arial Black', 'Arial', sans-serif; text-transform: uppercase; }
     .company-info { font-size: 10px; margin-top: 3px; line-height: 1.4; }
-    .doc-title { font-size: 18px; font-weight: bold; letter-spacing: 2px; color: #333; text-align: right; line-height: 1.2; }
+    .doc-title { font-size: 18px; font-weight: bold; letter-spacing: 2px; color: #000000; text-align: right; line-height: 1.2; }
     .doc-subtitle { font-size: 11px; font-weight: normal; letter-spacing: 1px; }
     .info-grid { display: flex; justify-content: space-between; margin-bottom: 12px; gap: 12px; }
     .info-box { width: 49%; line-height: 1.45; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    th, td { border: 1px solid #333; padding: 5px 7px; }
-    th { background-color: #f1f5f9; text-align: center; font-size: 10px; text-transform: uppercase; }
+    th, td { border: 1px solid #000000; padding: 5px 7px; }
+    th { background-color: #ffffff; color: #000000; text-align: center; font-size: 10px; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid #000000; }
     .center { text-align: center; }
     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; }
-    .notes-area { font-size: 9.5px; font-style: italic; color: #555; line-height: 1.4; }
-    .signatures { display: flex; justify-content: space-between; margin-top: 22px; text-align: center; }
-    .sign-box { width: 28%; }
-    .sign-line { border-top: 1px solid #333; margin-top: 46px; width: 92%; margin-left: auto; margin-right: auto; padding-top: 4px; font-weight: bold; font-size: 10px; }
+    .notes-area { font-size: 9.5px; font-style: italic; color: #333333; line-height: 1.4; }
+    .signatures {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 20px;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .sign-box { width: 30%; font-size: 11.5px; font-weight: 600; }
+    .sign-line {
+      border-top: 1.2px solid #000000;
+      margin-top: 78px;
+      width: 94%;
+      margin-left: auto;
+      margin-right: auto;
+      padding-top: 5px;
+      font-weight: bold;
+      font-size: 11.5px;
+    }
   </style>
 </head>
 <body>
