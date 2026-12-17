@@ -6267,21 +6267,62 @@ export default function AccountPage() {
     setShowModal(true);
   };
 
+  // const handleSave = async (e: FormEvent) => {
+  //   e.preventDefault();
+  //   setSubmitting(true);
+  //   setFeedback(null);
+
+  //   try {
+  //     const res = editingCode
+  //       ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+  //           name: formName.trim(),
+  //           is_header: formIsHeader,
+  //           normal_balance: formPos,
+  //           level: formLevel,
+  //         })
+  //       : await api.post("/accounts", {
+  //           code: formCode.trim(),
+  //           name: formName.trim(),
+  //           is_header: formIsHeader,
+  //           normal_balance: formPos,
+  //           level: formLevel,
+  //         });
+
+  //     setFeedback({
+  //       type: "success",
+  //       msg: res.data?.message || t("accounts.saveSuccess"),
+  //     });
+  //     setShowModal(false);
+  //     invalidateDependentSwr();
+  //     await fetchAccounts(true);
+  //     window.dispatchEvent(new CustomEvent("finance-updated"));
+  //   } catch (err) {
+  //     setFeedback({
+  //       type: "error",
+  //       msg: extractApiError(err, t("accounts.errSave")),
+  //     });
+  //   } finally {
+  //     setSubmitting(false);
+  //   }
+  // };
+
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setFeedback(null);
 
     try {
+      const trimmedCode = formCode.trim();
       const res = editingCode
         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+            code: trimmedCode,
             name: formName.trim(),
             is_header: formIsHeader,
             normal_balance: formPos,
             level: formLevel,
           })
         : await api.post("/accounts", {
-            code: formCode.trim(),
+            code: trimmedCode,
             name: formName.trim(),
             is_header: formIsHeader,
             normal_balance: formPos,
@@ -6894,7 +6935,7 @@ export default function AccountPage() {
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-5">
-              <div>
+              {/* <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {t("accounts.labelCode")}
                 </label>
@@ -6911,6 +6952,32 @@ export default function AccountPage() {
                       : "bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white"
                   }`}
                 />
+              </div> */}
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("accounts.labelCode")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formCode}
+                  onChange={(e) => setFormCode(e.target.value)}
+                  placeholder={t("accounts.codePlaceholder")}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-mono font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {editingCode && formCode.trim() !== editingCode && (
+                  <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-lg px-2.5 py-1.5">
+                    Kode akan diubah dari{" "}
+                    <span className="font-mono font-bold">{editingCode}</span>{" "}
+                    menjadi{" "}
+                    <span className="font-mono font-bold">
+                      {formCode.trim() || "-"}
+                    </span>
+                    . Seluruh saldo, jurnal, dan transaksi terkait akan otomatis
+                    mengikuti kode baru.
+                  </p>
+                )}
               </div>
 
               <div>
