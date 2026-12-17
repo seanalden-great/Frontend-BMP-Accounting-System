@@ -2042,7 +2042,7 @@ const translations: Record<Locale, Record<string, string>> = {
     "stockIn.labelPrice": "Harga Beli / Unit (Rp)",
     "stockIn.labelTaxType": "Tipe Pajak (PPN 11%)",
     "stockIn.labelUploadSj": "Upload Surat Jalan (JPG / PNG / PDF, Max 2MB)",
-    "stockIn.labelNotes": "Catatan / No. Surat Jalan (Opsional)",
+    "stockIn.labelNotes": "Catatan",
     "stockIn.notesPh": "Cth: SJ-001/PG-Krebet, driver Ahmad...",
     "stockIn.saveBtn": "Simpan Barang Masuk",
     "stockIn.saveSuccess": "Barang masuk berhasil dicatat.",
@@ -2845,6 +2845,14 @@ const translations: Record<Locale, Record<string, string>> = {
     "journals.detailEntriesTitle": "Rincian Jurnal Berpasangan (Double-Entry)",
     "journals.detailDuplicateAction": "Duplikat Jurnal Ini",
     "journals.close": "Tutup",
+
+    "inv.labelQtySak": "Jumlah (Sak)",
+    "inv.convertedKgLabel": "Konversi Otomatis (Kg)",
+    "inv.sakRateHint": "1 Sak = 50 Kg",
+    "inv.labelDriverName": "Nama Supir",
+    "inv.driverNamePh": "Masukkan nama supir...",
+    "inv.labelVehiclePlate": "No. Polisi / Plat",
+    "inv.selectPlatePh": "-- Pilih Plat Nomor --",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -4860,7 +4868,7 @@ const translations: Record<Locale, Record<string, string>> = {
     "stockIn.labelPrice": "Purchase Price / Unit (Rp)",
     "stockIn.labelTaxType": "Tax Type (VAT 11%)",
     "stockIn.labelUploadSj": "Upload Delivery Note (JPG / PNG / PDF, Max 2MB)",
-    "stockIn.labelNotes": "Notes / Delivery Note No. (Optional)",
+    "stockIn.labelNotes": "Notes",
     "stockIn.notesPh": "e.g., SJ-001/PG-Krebet, driver Ahmad...",
     "stockIn.saveBtn": "Save Stock In",
     "stockIn.saveSuccess": "Stock-in recorded successfully.",
@@ -5665,6 +5673,14 @@ const translations: Record<Locale, Record<string, string>> = {
     "journals.detailEntriesTitle": "Double-Entry Journal Breakdown",
     "journals.detailDuplicateAction": "Duplicate This Journal",
     "journals.close": "Close",
+    
+    "inv.labelQtySak": "Quantity (Sacks)",
+    "inv.convertedKgLabel": "Auto Conversion (Kg)",
+    "inv.sakRateHint": "1 Sack = 50 Kg",
+    "inv.labelDriverName": "Driver Name",
+    "inv.driverNamePh": "Enter driver name...",
+    "inv.labelVehiclePlate": "License Plate No.",
+    "inv.selectPlatePh": "-- Select License Plate --",
   },
 };
 
