@@ -2695,7 +2695,8 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.payProcessing": "Memproses...",
     "expenses.paySuccess": "Pembayaran biaya berhasil dicatat!",
     "expenses.errPay": "Gagal memproses pembayaran biaya.",
-    "expenses.accrualNote": "Tahap 1: Biaya akan disimpan berstatus Menunggu Pembayaran (Debit Beban / Kredit Hutang Biaya). Pilih akun Kas/Bank pada tombol Bayar saat pelunasan dilakukan.",
+    // "expenses.accrualNote": "Tahap 1: Biaya akan disimpan berstatus Menunggu Pembayaran (Debit Beban / Kredit Hutang Biaya). Pilih akun Kas/Bank pada tombol Bayar saat pelunasan dilakukan.",
+    "expenses.accrualNote": "Tahap 1: Biaya disimpan berstatus Menunggu Pembayaran (belum masuk jurnal). Jurnal Debit Beban & Kredit Kas/Bank otomatis terbentuk saat tombol Bayar dikonfirmasi.",
     "expenses.paidVia": "Dibayar via",
     "expenses.filterAllStatus": "Semua Status",
     "expenses.kbdTitle": "ANGGARAN DANA",
@@ -5523,7 +5524,8 @@ const translations: Record<Locale, Record<string, string>> = {
     "expenses.payProcessing": "Processing...",
     "expenses.paySuccess": "Expense payment recorded successfully!",
     "expenses.errPay": "Failed to record expense payment.",
-    "expenses.accrualNote": "Step 1: Expense will be recorded as Awaiting Payment (Debit Expense / Credit Accrued Payable). Select Cash/Bank via the Pay button once actually paid.",
+    // "expenses.accrualNote": "Step 1: Expense will be recorded as Awaiting Payment (Debit Expense / Credit Accrued Payable). Select Cash/Bank via the Pay button once actually paid.",
+    "expenses.accrualNote": "Step 1: Expense is saved as Awaiting Payment (not yet journaled). Debit Expense & Credit Cash/Bank journal will be created automatically upon payment confirmation.",
     "expenses.paidVia": "Paid via",
     "expenses.filterAllStatus": "All Statuses",
     "expenses.kbdTitle": "BUDGET REQUEST",
@@ -5673,7 +5675,7 @@ const translations: Record<Locale, Record<string, string>> = {
     "journals.detailEntriesTitle": "Double-Entry Journal Breakdown",
     "journals.detailDuplicateAction": "Duplicate This Journal",
     "journals.close": "Close",
-    
+
     "inv.labelQtySak": "Quantity (Sacks)",
     "inv.convertedKgLabel": "Auto Conversion (Kg)",
     "inv.sakRateHint": "1 Sack = 50 Kg",
