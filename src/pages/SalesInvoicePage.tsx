@@ -6510,6 +6510,9 @@ import {
   CheckCircle,
   Search,
   RotateCcw,
+  Edit, 
+  Trash2, 
+  Save
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -10425,6 +10428,22 @@ export default function SalesInvoicePage() {
   const [detailDoc, setDetailDoc] = useState<SaleDoc | null>(null);
   const [showPayModal, setShowPayModal] = useState(false);
 
+  // Modal Edit Jatuh Tempo & Catatan Invoice
+  const [editInvTarget, setEditInvTarget] = useState<SaleDoc | null>(null);
+  const [editInvDueDate, setEditInvDueDate] = useState(todayStr());
+  const [editInvNotes, setEditInvNotes] = useState("");
+
+  // Modal Edit Pembayaran (DP / Cicilan / Pelunasan)
+  const [editPayTarget, setEditPayTarget] = useState<{
+    sale: SaleDoc;
+    payment: SalePayment;
+  } | null>(null);
+  const [editPayDate, setEditPayDate] = useState(todayStr());
+  const [editPayType, setEditPayType] = useState<"DP" | "Cicilan" | "Pelunasan">("Pelunasan");
+  const [editPayAccount, setEditPayAccount] = useState("");
+  const [editPayAmount, setEditPayAmount] = useState<number>(0);
+  const [editPayNotes, setEditPayNotes] = useState("");
+
   // Form Payment
   const [selectedSoId, setSelectedSoId] = useState("");
   const [paymentType, setPaymentType] = useState<
@@ -10454,6 +10473,11 @@ export default function SalesInvoicePage() {
         setBanks(fresh.banks);
         setCompany(fresh.company);
         writeSwrCache(CACHE_KEY, fresh);
+        setDetailDoc((prev) => {
+          if (!prev) return prev;
+          const allDocs = [...fresh.readyDeliveries, ...fresh.invoices];
+          return allDocs.find((item) => item.id === prev.id) ?? null;
+        });
       } catch (err) {
         setFeedback({
           type: "error",
@@ -10821,6 +10845,149 @@ export default function SalesInvoicePage() {
         type: "error",
         msg: extractApiError(err, t("salesInvoice.errPayment")),
       });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditInvModal = (doc: SaleDoc) => {
+    setEditInvTarget(doc);
+    setEditInvDueDate(
+      doc.due_date ? doc.due_date.split("T")[0] : todayStr()
+    );
+    setEditInvNotes(doc.notes || "");
+  };
+
+  const handleEditInvSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editInvTarget) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.put(`/sales/${editInvTarget.id}`, {
+        due_date: editInvDueDate,
+        notes: editInvNotes.trim(),
+      });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Invoice berhasil diperbarui.",
+      });
+      setEditInvTarget(null);
+      clearSwrCacheByPrefix("bmp_sales_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memperbarui Invoice."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteInvoice = async (doc: SaleDoc) => {
+    const refLabel = toInvoiceNo(doc);
+    if (!window.confirm(t("salesInvoice.confirmDeleteInv", { ref: refLabel }))) {
+      return;
+    }
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/sales/${doc.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Dokumen Invoice berhasil dihapus.",
+      });
+      if (detailDoc?.id === doc.id) setDetailDoc(null);
+      clearSwrCacheByPrefix("bmp_sales_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, "Gagal menghapus Invoice.");
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditPayModal = (sale: SaleDoc, payment: SalePayment) => {
+    setEditPayTarget({ sale, payment });
+    setEditPayDate(payment.date ? payment.date.split("T")[0] : todayStr());
+    setEditPayType(
+      payment.payment_type === "DP" || payment.payment_type === "Cicilan"
+        ? payment.payment_type
+        : "Pelunasan"
+    );
+    setEditPayAccount(payment.payment_account_code || "");
+    setEditPayAmount(Math.round(Number(payment.amount) || 0));
+    setEditPayNotes(payment.notes || "");
+  };
+
+  const handleEditPaySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editPayTarget) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.put(
+        `/sales/payments/${editPayTarget.payment.id}`,
+        {
+          date: editPayDate,
+          payment_account: editPayAccount,
+          amount: editPayAmount,
+          payment_type: editPayType,
+          notes: editPayNotes.trim() || null,
+        }
+      );
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Pembayaran berhasil diperbarui.",
+      });
+      setEditPayTarget(null);
+      clearSwrCacheByPrefix("bmp_sales_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, "Gagal memperbarui pembayaran.");
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeletePayment = async (pay: SalePayment) => {
+    if (
+      !window.confirm(
+        t("salesInvoice.confirmDeletePay", {
+          amount: formatRp(pay.amount),
+          ref: pay.reference_no || `#${pay.id}`,
+        })
+      )
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/sales/payments/${pay.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Pembayaran berhasil dihapus.",
+      });
+      clearSwrCacheByPrefix("bmp_sales_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, "Gagal menghapus pembayaran.");
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -11292,6 +11459,22 @@ export default function SalesInvoicePage() {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditInvModal(row)}
+                            title={t("salesInvoice.editTitle")}
+                            className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteInvoice(row)}
+                            title={t("salesInvoice.deleteTitle")}
+                            className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -11438,6 +11621,7 @@ export default function SalesInvoicePage() {
                         <th className="p-3 text-right">
                           {t("salesInvoice.colSubtotal")}
                         </th>
+                        
                       </tr>
                     </thead>
                     <tbody>
@@ -11501,6 +11685,9 @@ export default function SalesInvoicePage() {
                         <th className="p-3 text-right">
                           {t("salesInvoice.colAmountIn")}
                         </th>
+                        <th className="p-3 text-center">
+                          {t("salesInvoice.colAction")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -11527,6 +11714,27 @@ export default function SalesInvoicePage() {
                             </td>
                             <td className="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                               {formatRp(pay.amount)}
+                            </td>
+                            <td className="p-3 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditPayModal(detailDoc, pay)}
+                                  title={t("salesInvoice.editPayTitle")}
+                                  className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-1.5 rounded-lg transition-colors"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => handleDeletePayment(pay)}
+                                  title={t("salesInvoice.deletePayTitle")}
+                                  className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50 p-1.5 rounded-lg transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -11706,6 +11914,220 @@ export default function SalesInvoicePage() {
                   {submitting
                     ? t("salesOrder.saving")
                     : t("salesInvoice.savePayBtn")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT JATUH TEMPO & CATATAN INVOICE */}
+      {editInvTarget && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm"
+          onClick={() => setEditInvTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-md overflow-hidden border-t-4 border-blue-600 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                  <Edit className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  {t("salesInvoice.modalEditInvTitle")}
+                </h3>
+                <p className="text-xs font-mono font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+                  {toInvoiceNo(editInvTarget)} • {editInvTarget.contact?.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditInvTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditInvSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesOrder.colDueDate")}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editInvDueDate}
+                  onChange={(e) => setEditInvDueDate(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesInvoice.notesOptional")}
+                </label>
+                <textarea
+                  rows={3}
+                  value={editInvNotes}
+                  onChange={(e) => setEditInvNotes(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setEditInvTarget(null)}
+                  className="px-4 py-2 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t("salesInvoice.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting
+                    ? t("salesOrder.saving")
+                    : t("salesInvoice.saveEditBtn")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT PEMBAYARAN INVOICE */}
+      {editPayTarget && (
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-[70] p-4 backdrop-blur-sm"
+          onClick={() => setEditPayTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-blue-600 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                  <Edit className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  {t("salesInvoice.modalEditPayTitle")}
+                </h3>
+                <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                  {toInvoiceNo(editPayTarget.sale)} •{" "}
+                  {editPayTarget.payment.reference_no ||
+                    `#${editPayTarget.payment.id}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditPayTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditPaySubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t("salesInvoice.payTypeLabel")}
+                  </label>
+                  <select
+                    value={editPayType}
+                    onChange={(e) =>
+                      setEditPayType(
+                        e.target.value as "DP" | "Cicilan" | "Pelunasan"
+                      )
+                    }
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="DP">{t("salesInvoice.payTypeDp")}</option>
+                    <option value="Cicilan">
+                      {t("salesInvoice.payTypeInstallment")}
+                    </option>
+                    <option value="Pelunasan">
+                      {t("salesInvoice.payTypeFull")}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t("salesInvoice.amountReceivedLabel")}
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={editPayAmount}
+                    onChange={(e) => setEditPayAmount(Number(e.target.value))}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-black text-right outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t("salesInvoice.selectBankLabel")}
+                  </label>
+                  <select
+                    required
+                    value={editPayAccount}
+                    onChange={(e) => setEditPayAccount(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 font-bold bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="" disabled>
+                      {t("salesInvoice.selectBankPlaceholder")}
+                    </option>
+                    {banks.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        [{b.code}] {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    {t("salesInvoice.payDateLabel")}
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={editPayDate}
+                    onChange={(e) => setEditPayDate(e.target.value)}
+                    className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesInvoice.notesOptional")}
+                </label>
+                <input
+                  type="text"
+                  value={editPayNotes}
+                  onChange={(e) => setEditPayNotes(e.target.value)}
+                  placeholder={t("salesInvoice.notesPlaceholder")}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setEditPayTarget(null)}
+                  className="px-4 py-2 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t("salesInvoice.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting
+                    ? t("salesOrder.saving")
+                    : t("salesInvoice.saveEditBtn")}
                 </button>
               </div>
             </form>

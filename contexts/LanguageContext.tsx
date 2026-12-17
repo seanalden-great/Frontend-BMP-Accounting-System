@@ -2854,6 +2854,29 @@ const translations: Record<Locale, Record<string, string>> = {
     "inv.driverNamePh": "Masukkan nama supir...",
     "inv.labelVehiclePlate": "No. Polisi / Plat",
     "inv.selectPlatePh": "-- Pilih Plat Nomor --",
+
+    "salesOrder.editTitle": "Edit Pesanan Penjualan",
+    "salesOrder.deleteTitle": "Hapus Pesanan Penjualan",
+    "salesOrder.modalEditTitle": "Edit Pesanan Penjualan (SO)",
+    "salesOrder.saveEditBtn": "Simpan Perubahan",
+    "salesOrder.confirmDelete": "Hapus dokumen {ref} secara permanen?",
+    "salesOrder.deleteSuccess": "Pesanan Penjualan berhasil dihapus.",
+
+    "salesDelivery.editTitle": "Edit Surat Jalan",
+    "salesDelivery.deleteTitle": "Hapus Surat Jalan",
+    "salesDelivery.modalEditTitle": "Edit Surat Jalan",
+    "salesDelivery.saveEditBtn": "Simpan Perubahan",
+    "salesDelivery.confirmDelete": "Hapus Surat Jalan {sj}? Stok barang akan dikembalikan ke gudang, jurnal pengiriman dibatalkan, dan status pengiriman Invoice akan direset.",
+
+    "salesInvoice.editTitle": "Edit Jatuh Tempo & Catatan Invoice",
+    "salesInvoice.deleteTitle": "Hapus Invoice / SO",
+    "salesInvoice.modalEditInvTitle": "Edit Invoice",
+    "salesInvoice.confirmDeleteInv": "Hapus dokumen Invoice {ref} secara permanen?",
+    "salesInvoice.editPayTitle": "Edit Pembayaran",
+    "salesInvoice.deletePayTitle": "Hapus Pembayaran",
+    "salesInvoice.modalEditPayTitle": "Edit Pembayaran",
+    "salesInvoice.confirmDeletePay": "Hapus pembayaran sebesar {amount} ({ref})? Jurnal Kas/Bank akan dihapus dan sisa tagihan akan bertambah kembali.",
+    "salesInvoice.saveEditBtn": "Simpan Perubahan",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5683,6 +5706,29 @@ const translations: Record<Locale, Record<string, string>> = {
     "inv.driverNamePh": "Enter driver name...",
     "inv.labelVehiclePlate": "License Plate No.",
     "inv.selectPlatePh": "-- Select License Plate --",
+
+    "salesOrder.editTitle": "Edit Sales Order",
+    "salesOrder.deleteTitle": "Delete Sales Order",
+    "salesOrder.modalEditTitle": "Edit Sales Order (SO)",
+    "salesOrder.saveEditBtn": "Save Changes",
+    "salesOrder.confirmDelete": "Permanently delete document {ref}?",
+    "salesOrder.deleteSuccess": "Sales Order deleted successfully.",
+
+    "salesDelivery.editTitle": "Edit Delivery Note",
+    "salesDelivery.deleteTitle": "Delete Delivery Note",
+    "salesDelivery.modalEditTitle": "Edit Delivery Note",
+    "salesDelivery.saveEditBtn": "Save Changes",
+    "salesDelivery.confirmDelete": "Delete Delivery Note {sj}? Warehouse stock will be restored, delivery journals reversed, and invoice delivery status reset.",
+
+    "salesInvoice.editTitle": "Edit Invoice Due Date & Notes",
+    "salesInvoice.deleteTitle": "Delete Invoice / SO",
+    "salesInvoice.modalEditInvTitle": "Edit Invoice",
+    "salesInvoice.confirmDeleteInv": "Permanently delete Invoice {ref}?",
+    "salesInvoice.editPayTitle": "Edit Payment",
+    "salesInvoice.deletePayTitle": "Delete Payment",
+    "salesInvoice.modalEditPayTitle": "Edit Payment",
+    "salesInvoice.confirmDeletePay": "Delete payment of {amount} ({ref})? Cash/Bank journal will be removed and balance due restored.",
+    "salesInvoice.saveEditBtn": "Save Changes",
   },
 };
 

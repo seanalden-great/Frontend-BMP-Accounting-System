@@ -8080,6 +8080,7 @@ import {
   Search,
   RotateCcw,
   AlertTriangle,
+  Edit
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -8123,13 +8124,29 @@ type SaleItemRow = {
   product?: { name: string; unit?: string };
 };
 
+// type SaleDoc = {
+//   id: number;
+//   date: string;
+//   due_date?: string | null;
+//   reference_no?: string | null;
+//   total: number;
+//   status: string;
+//   contact?: { name: string };
+//   items: SaleItemRow[];
+// };
+
 type SaleDoc = {
   id: number;
   date: string;
   due_date?: string | null;
   reference_no?: string | null;
+  contact_id?: number;
   total: number;
+  paid_amount?: number;
   status: string;
+  payment_status?: string;
+  delivery_status?: string;
+  notes?: string | null;
   contact?: { name: string };
   items: SaleItemRow[];
 };
@@ -8245,6 +8262,9 @@ export default function SalesOrderPage() {
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingSaleId, setEditingSaleId] = useState<number | null>(null);
+  const [editingRefNo, setEditingRefNo] = useState("");
+  const [editingStatus, setEditingStatus] = useState("");
   const [detailSale, setDetailSale] = useState<SaleDoc | null>(null);
 
   // Quick-Add Customer Pop-up State
@@ -8554,9 +8574,168 @@ export default function SalesOrderPage() {
 
   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
 
+  // const openCreateModal = () => {
+  //   setModalError("");
+  //   setShowCreateModal(true);
+  // };
+
+  // const handleSubmit = async (
+  //   e: SyntheticEvent,
+  //   action: "so" | "quotation"
+  // ) => {
+  //   e.preventDefault();
+  //   setModalError("");
+  //   setFeedback(null);
+
+  //   if (!contactId) {
+  //     const msg = t("salesOrder.errSelectCustomer");
+  //     setModalError(msg);
+  //     window.alert(msg);
+  //     return;
+  //   }
+
+  //   if (items.some((row) => !row.product_sku)) {
+  //     const msg = t("salesOrder.errSelectProduct");
+  //     setModalError(msg);
+  //     window.alert(msg);
+  //     return;
+  //   }
+
+  //   // Validasi stok kosong (0) atau stok kurang sebelum SO dibuat
+  //   if (action === "so") {
+  //     const requestedBySku = new Map<string, number>();
+  //     for (const row of items) {
+  //       requestedBySku.set(
+  //         row.product_sku,
+  //         (requestedBySku.get(row.product_sku) ?? 0) + Number(row.quantity || 0)
+  //       );
+  //     }
+
+  //     for (const [sku, reqQty] of requestedBySku.entries()) {
+  //       const prod = products.find((p) => p.sku === sku);
+  //       const availableStock = Number(prod?.total_stock ?? 0);
+  //       const prodName = prod?.name || sku;
+
+  //       if (availableStock <= 0) {
+  //         const msg = t("salesOrder.errOutOfStock", { name: prodName, sku });
+  //         setModalError(msg);
+  //         setFeedback({ type: "error", msg });
+  //         window.alert(msg);
+  //         return;
+  //       }
+
+  //       if (reqQty > availableStock) {
+  //         const msg = t("salesOrder.errInsufficientStock", {
+  //           name: prodName,
+  //           sku,
+  //           stock: availableStock,
+  //           qty: reqQty,
+  //         });
+  //         setModalError(msg);
+  //         setFeedback({ type: "error", msg });
+  //         window.alert(msg);
+  //         return;
+  //       }
+  //     }
+  //   }
+
+  //   setSubmitting(true);
+  //   try {
+  //     const res = await api.post("/sales", {
+  //       contact_id: Number(contactId),
+  //       date: soDate,
+  //       due_date: dueDate,
+  //       action,
+  //       items,
+  //     });
+  //     setFeedback({
+  //       type: "success",
+  //       msg: res.data?.message || t("salesOrder.savedSuccess"),
+  //     });
+  //     setShowCreateModal(false);
+  //     setModalError("");
+  //     setContactId("");
+  //     setItems([
+  //       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+  //     ]);
+  //     clearSwrCacheByPrefix("bmp_sales_");
+  //     await fetchData(true);
+  //     window.dispatchEvent(new CustomEvent("finance-updated"));
+  //   } catch (err) {
+  //     const errMsg = extractApiError(err, t("salesOrder.errSave"));
+  //     setModalError(errMsg);
+  //     setFeedback({ type: "error", msg: errMsg });
+  //     window.alert(errMsg);
+  //   } finally {
+  //     setSubmitting(false);
+  //   }
+  // };
+
   const openCreateModal = () => {
+    setEditingSaleId(null);
+    setEditingRefNo("");
+    setEditingStatus("");
+    setContactId("");
+    setSoDate(todayStr());
+    setDueDays(0);
+    setDueDate(todayStr());
+    setItems([
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+    ]);
     setModalError("");
     setShowCreateModal(true);
+  };
+
+  const openEditModal = (so: SaleDoc) => {
+    const startStr = so.date ? so.date.split("T")[0] : todayStr();
+    const dueStr = so.due_date ? so.due_date.split("T")[0] : startStr;
+    const diff = Math.round(
+      (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+
+    setEditingSaleId(so.id);
+    setEditingRefNo(so.reference_no || `SO #${so.id}`);
+    setEditingStatus(so.status);
+    setContactId(so.contact_id ? String(so.contact_id) : "");
+    setSoDate(startStr);
+    setDueDate(dueStr);
+    setDueDays(diff >= 0 ? diff : 0);
+    setItems(
+      so.items.length > 0
+        ? so.items.map((it) => ({
+            product_sku: it.product_sku,
+            quantity: Number(it.quantity) || 1,
+            price: Number(it.price) || 0,
+            discount: Number(it.discount) || 0,
+            tax_rate: Number(it.tax_rate ?? 0),
+          }))
+        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
+    );
+    setModalError("");
+    setShowCreateModal(true);
+  };
+
+  const handleDeleteSale = async (so: SaleDoc) => {
+    const refLabel = so.reference_no || `SO #${so.id}`;
+    if (!window.confirm(t("salesOrder.confirmDelete", { ref: refLabel }))) {
+      return;
+    }
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/sales/${so.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || t("salesOrder.deleteSuccess"),
+      });
+      clearSwrCacheByPrefix("bmp_sales_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, t("salesOrder.errAction"));
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
+    }
   };
 
   const handleSubmit = async (
@@ -8581,8 +8760,11 @@ export default function SalesOrderPage() {
       return;
     }
 
-    // Validasi stok kosong (0) atau stok kurang sebelum SO dibuat
-    if (action === "so") {
+    const shouldValidateStock = editingSaleId
+      ? !["Penawaran", "Ditolak", "Diretur"].includes(editingStatus)
+      : action === "so";
+
+    if (shouldValidateStock) {
       const requestedBySku = new Map<string, number>();
       for (const row of items) {
         requestedBySku.set(
@@ -8621,18 +8803,27 @@ export default function SalesOrderPage() {
 
     setSubmitting(true);
     try {
-      const res = await api.post("/sales", {
-        contact_id: Number(contactId),
-        date: soDate,
-        due_date: dueDate,
-        action,
-        items,
-      });
+      const res = editingSaleId
+        ? await api.put(`/sales/${editingSaleId}`, {
+            contact_id: Number(contactId),
+            date: soDate,
+            due_date: dueDate,
+            items,
+          })
+        : await api.post("/sales", {
+            contact_id: Number(contactId),
+            date: soDate,
+            due_date: dueDate,
+            action,
+            items,
+          });
+
       setFeedback({
         type: "success",
         msg: res.data?.message || t("salesOrder.savedSuccess"),
       });
       setShowCreateModal(false);
+      setEditingSaleId(null);
       setModalError("");
       setContactId("");
       setItems([
@@ -9066,6 +9257,22 @@ export default function SalesOrderPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(so)}
+                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          title={t("salesOrder.editTitle")}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSale(so)}
+                          className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
+                          title={t("salesOrder.deleteTitle")}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                         {so.status === "Penawaran" && (
                           <button
                             type="button"
@@ -9252,8 +9459,13 @@ export default function SalesOrderPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+              {/* <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                 {t("salesOrder.modalCreateTitle")}
+              </h3> */}
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                {editingSaleId
+                  ? `${t("salesOrder.modalEditTitle")} — ${editingRefNo}`
+                  : t("salesOrder.modalCreateTitle")}
               </h3>
               <button
                 type="button"
@@ -9359,7 +9571,8 @@ export default function SalesOrderPage() {
                     </label>
                     <input
                       type="text"
-                      value={nextDocNumber}
+                      // value={nextDocNumber}
+                      value={editingSaleId ? editingRefNo : nextDocNumber}
                       disabled
                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
                     />
@@ -9559,7 +9772,7 @@ export default function SalesOrderPage() {
                 >
                   {t("salesOrder.saveDraft")}
                 </button>
-                <button
+                {/* <button
                   type="button"
                   disabled={submitting}
                   onClick={(e) => handleSubmit(e, "so")}
@@ -9567,7 +9780,42 @@ export default function SalesOrderPage() {
                 >
                   <Check className="w-4 h-4" />{" "}
                   {submitting ? t("salesOrder.saving") : t("salesOrder.saveSo")}
-                </button>
+                </button> */}
+                {editingSaleId ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={(e) => handleSubmit(e, "so")}
+                    className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                  >
+                    <Check className="w-4 h-4" />{" "}
+                    {submitting
+                      ? t("salesOrder.saving")
+                      : t("salesOrder.saveEditBtn")}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={(e) => handleSubmit(e, "quotation")}
+                      className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+                    >
+                      {t("salesOrder.saveDraft")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={(e) => handleSubmit(e, "so")}
+                      className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                    >
+                      <Check className="w-4 h-4" />{" "}
+                      {submitting
+                        ? t("salesOrder.saving")
+                        : t("salesOrder.saveSo")}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </div>

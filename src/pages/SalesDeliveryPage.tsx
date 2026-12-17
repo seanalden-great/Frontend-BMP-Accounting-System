@@ -6444,6 +6444,9 @@ import {
   RotateCcw,
   Printer,
   CheckSquare,
+  Edit, 
+  Trash2, 
+  Save
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -7023,6 +7026,12 @@ export default function SalesDeliveryPage() {
   const [returnWhId, setReturnWhId] = useState("");
   const [returnReason, setReturnReason] = useState("");
 
+  // Modal Edit Surat Jalan
+  const [editTarget, setEditTarget] = useState<SaleDeliveryDoc | null>(null);
+  const [editDate, setEditDate] = useState(todayStr());
+  const [editDriver, setEditDriver] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+
   // Modal Buat Surat Jalan (1 Pelanggan -> Multi-Invoice -> Partial Qty)
   const [showDeliverModal, setShowDeliverModal] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
@@ -7316,6 +7325,71 @@ export default function SalesDeliveryPage() {
         type: "error",
         msg: extractApiError(err, t("salesDelivery.errReturn")),
       });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditDeliveryModal = (del: SaleDeliveryDoc) => {
+    setEditTarget(del);
+    setEditDate(del.delivery_date ? del.delivery_date.split("T")[0] : todayStr());
+    setEditDriver(del.driver_info || "");
+    setEditNotes(del.notes || "");
+  };
+
+  const handleUpdateDelivery = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.put(`/sales/deliveries/${editTarget.id}`, {
+        delivery_date: editDate,
+        driver_info: editDriver.trim() || null,
+        notes: editNotes.trim() || null,
+      });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Surat Jalan berhasil diperbarui.",
+      });
+      setEditTarget(null);
+      clearSwrCacheByPrefix("bmp_sales_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memperbarui Surat Jalan."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteDelivery = async (del: SaleDeliveryDoc) => {
+    if (!window.confirm(t("salesDelivery.confirmDelete", { sj: del.sj_number }))) {
+      return;
+    }
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/sales/deliveries/${del.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Surat Jalan berhasil dihapus.",
+      });
+      clearSwrCacheByPrefix("bmp_sales_");
+      clearSwrCacheByPrefix("bmp_products_");
+      clearSwrCacheByPrefix("bmp_inventory_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, "Gagal menghapus Surat Jalan.");
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -7765,6 +7839,22 @@ export default function SalesDeliveryPage() {
                             title={t("salesDelivery.viewDetail")}
                           >
                             <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditDeliveryModal(del)}
+                            className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                            title={t("salesDelivery.editTitle")}
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDelivery(del)}
+                            className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+                            title={t("salesDelivery.deleteTitle")}
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                           {del.status !== "Diretur" && (
                             <button
@@ -8303,6 +8393,95 @@ export default function SalesDeliveryPage() {
                   {submitting
                     ? t("header.processing")
                     : t("salesDelivery.processReturnBtn")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL EDIT SURAT JALAN */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setEditTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-blue-600 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                  <Edit className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  {t("salesDelivery.modalEditTitle")}
+                </h3>
+                <p className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 mt-0.5">
+                  {editTarget.sj_number} • {editTarget.contact?.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateDelivery} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesDelivery.colDeliveryDate")}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesDelivery.driverLabel")}
+                </label>
+                <input
+                  type="text"
+                  maxLength={150}
+                  value={editDriver}
+                  onChange={(e) => setEditDriver(e.target.value)}
+                  placeholder={t("salesDelivery.driverPlaceholder")}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("salesDelivery.notesOptional")}
+                </label>
+                <textarea
+                  rows={3}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder={t("salesDelivery.notesPlaceholder")}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t("salesOrder.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting
+                    ? t("header.processing")
+                    : t("salesDelivery.saveEditBtn")}
                 </button>
               </div>
             </form>
