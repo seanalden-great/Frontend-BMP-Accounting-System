@@ -6310,6 +6310,7 @@ import {
   CornerUpRight,
   Search,
   RotateCcw,
+  Edit
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -6349,13 +6350,27 @@ type PurchaseItemRow = {
   product?: { name: string; unit?: string };
 };
 
+// type PurchaseDoc = {
+//   id: number;
+//   date: string;
+//   due_date?: string | null;
+//   reference_no?: string | null;
+//   total: number;
+//   status: string;
+//   contact?: { name: string };
+//   items: PurchaseItemRow[];
+// };
+
 type PurchaseDoc = {
   id: number;
   date: string;
   due_date?: string | null;
   reference_no?: string | null;
+  contact_id?: number;
   total: number;
+  paid_amount?: number;
   status: string;
+  notes?: string | null;
   contact?: { name: string };
   items: PurchaseItemRow[];
 };
@@ -6470,6 +6485,8 @@ export default function PurchaseOrderPage() {
   } = useTableColumnControls<PoTextCol, PoSortCol>(PO_TEXT_COLS);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingPoId, setEditingPoId] = useState<number | null>(null);
+  const [editingRefNo, setEditingRefNo] = useState("");
   const [detailPo, setDetailPo] = useState<PurchaseDoc | null>(null);
 
   // Quick-Add Supplier Pop-up State
@@ -6773,26 +6790,140 @@ export default function PurchaseOrderPage() {
 
   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
 
+  const openCreateModal = () => {
+    setEditingPoId(null);
+    setEditingRefNo("");
+    setContactId("");
+    setPoDate(todayStr());
+    setDueDays(0);
+    setDueDate(todayStr());
+    setItems([
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+    ]);
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (po: PurchaseDoc) => {
+    const startStr = po.date ? po.date.split("T")[0] : todayStr();
+    const dueStr = po.due_date ? po.due_date.split("T")[0] : startStr;
+    const diff = Math.round(
+      (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+
+    setEditingPoId(po.id);
+    setEditingRefNo(po.reference_no || `PO #${po.id}`);
+    setContactId(po.contact_id ? String(po.contact_id) : "");
+    setPoDate(startStr);
+    setDueDate(dueStr);
+    setDueDays(diff >= 0 ? diff : 0);
+    setItems(
+      po.items.length > 0
+        ? po.items.map((it) => ({
+            product_sku: it.product_sku,
+            quantity: Number(it.quantity) || 1,
+            price: Number(it.price) || 0,
+            discount: Number(it.discount) || 0,
+            tax_rate: Number(it.tax_rate ?? 0),
+          }))
+        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
+    );
+    setShowCreateModal(true);
+  };
+
+  const handleDeletePo = async (po: PurchaseDoc) => {
+    const refLabel = po.reference_no || `PO #${po.id}`;
+    if (!window.confirm(t("purchaseOrder.confirmDelete", { ref: refLabel }))) {
+      return;
+    }
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/purchases/${po.id}`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || t("purchaseOrder.deleteSuccess"),
+      });
+      clearSwrCacheByPrefix("bmp_purchase_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, t("purchaseOrder.errAction"));
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
+    }
+  };
+
+  // const handleSubmit = async (
+  //   e: SyntheticEvent,
+  //   action: "po" | "quotation"
+  // ) => {
+  //   e.preventDefault();
+  //   setSubmitting(true);
+  //   setFeedback(null);
+  //   try {
+  //     const res = await api.post("/purchases", {
+  //       contact_id: Number(contactId),
+  //       date: poDate,
+  //       due_date: dueDate,
+  //       action,
+  //       items,
+  //     });
+  //     setFeedback({
+  //       type: "success",
+  //       msg: res.data?.message || t("purchaseOrder.savedSuccess"),
+  //     });
+  //     setShowCreateModal(false);
+  //     setContactId("");
+  //     setItems([
+  //       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+  //     ]);
+  //     clearSwrCacheByPrefix("bmp_purchase_");
+  //     await fetchData(true);
+  //     window.dispatchEvent(new CustomEvent("finance-updated"));
+  //   } catch (err) {
+  //     setFeedback({
+  //       type: "error",
+  //       msg: extractApiError(err, t("purchaseOrder.errSave")),
+  //     });
+  //   } finally {
+  //     setSubmitting(false);
+  //   }
+  // };
+
   const handleSubmit = async (
     e: SyntheticEvent,
     action: "po" | "quotation"
   ) => {
     e.preventDefault();
+    if (!contactId || items.some((r) => !r.product_sku)) {
+      window.alert("Pastikan Supplier dan seluruh Produk sudah dipilih.");
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
     try {
-      const res = await api.post("/purchases", {
-        contact_id: Number(contactId),
-        date: poDate,
-        due_date: dueDate,
-        action,
-        items,
-      });
+      const res = editingPoId
+        ? await api.put(`/purchases/${editingPoId}`, {
+            contact_id: Number(contactId),
+            date: poDate,
+            due_date: dueDate,
+            items,
+          })
+        : await api.post("/purchases", {
+            contact_id: Number(contactId),
+            date: poDate,
+            due_date: dueDate,
+            action,
+            items,
+          });
+
       setFeedback({
         type: "success",
         msg: res.data?.message || t("purchaseOrder.savedSuccess"),
       });
       setShowCreateModal(false);
+      setEditingPoId(null);
       setContactId("");
       setItems([
         { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
@@ -6801,10 +6932,9 @@ export default function PurchaseOrderPage() {
       await fetchData(true);
       window.dispatchEvent(new CustomEvent("finance-updated"));
     } catch (err) {
-      setFeedback({
-        type: "error",
-        msg: extractApiError(err, t("purchaseOrder.errSave")),
-      });
+      const errMsg = extractApiError(err, t("purchaseOrder.errSave"));
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -6863,7 +6993,8 @@ export default function PurchaseOrderPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowCreateModal(true)}
+          // onClick={() => setShowCreateModal(true)}
+          onClick={openCreateModal}
           className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
         >
           <Plus className="w-4 h-4" /> {t("purchaseOrder.createNew")}
@@ -7200,6 +7331,22 @@ export default function PurchaseOrderPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(po)}
+                          className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+                          title={t("purchaseOrder.editTitle")}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePo(po)}
+                          className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
+                          title={t("purchaseOrder.deleteTitle")}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                         {po.status === "Penawaran" && (
                           <button
                             type="button"
@@ -7386,8 +7533,13 @@ export default function PurchaseOrderPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+              {/* <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                 {t("purchaseOrder.modalCreateTitle")}
+              </h3> */}
+              <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+                {editingPoId
+                  ? `${t("purchaseOrder.modalEditTitle")} — ${editingRefNo}`
+                  : t("purchaseOrder.modalCreateTitle")}
               </h3>
               <button
                 type="button"
@@ -7477,7 +7629,8 @@ export default function PurchaseOrderPage() {
                     </label>
                     <input
                       type="text"
-                      value={nextDocNumber}
+                      // value={nextDocNumber}
+                      value={editingPoId ? editingRefNo : nextDocNumber}
                       disabled
                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
                     />
@@ -7753,7 +7906,7 @@ export default function PurchaseOrderPage() {
                 >
                   {t("purchaseOrder.cancel")}
                 </button>
-                <button
+                {/* <button
                   type="submit"
                   disabled={savingQuickSup}
                   className="bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
@@ -7762,7 +7915,42 @@ export default function PurchaseOrderPage() {
                   {savingQuickSup
                     ? t("purchaseOrder.saving")
                     : t("contacts.quickSaveBtn")}
-                </button>
+                </button> */}
+                {editingPoId ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={(e) => handleSubmit(e, "po")}
+                    className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                  >
+                    <Check className="w-4 h-4" />{" "}
+                    {submitting
+                      ? t("purchaseOrder.saving")
+                      : t("purchaseOrder.saveEditBtn")}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={(e) => handleSubmit(e, "quotation")}
+                      className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+                    >
+                      {t("purchaseOrder.saveRfq")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={(e) => handleSubmit(e, "po")}
+                      className="bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                    >
+                      <Check className="w-4 h-4" />{" "}
+                      {submitting
+                        ? t("purchaseOrder.saving")
+                        : t("purchaseOrder.savePo")}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </div>

@@ -3332,6 +3332,9 @@ import {
   X,
   Search,
   RotateCcw,
+  Edit, 
+  Trash2, 
+  Save
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -3467,6 +3470,11 @@ export default function PurchaseDeliveryPage() {
   const [returnTarget, setReturnTarget] = useState<PurchaseDoc | null>(null);
   const [returnWhId, setReturnWhId] = useState("");
   const [returnReason, setReturnReason] = useState("");
+
+  // Modal Edit Penerimaan Barang
+  const [editTarget, setEditTarget] = useState<PurchaseDoc | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
 
   const fetchData = useCallback(
     async (forceRefresh = false) => {
@@ -3658,6 +3666,74 @@ export default function PurchaseDeliveryPage() {
         type: "error",
         msg: extractApiError(err, t("purchaseDelivery.errReturn")),
       });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditDelivery = (del: PurchaseDoc) => {
+    setEditTarget(del);
+    setEditDate(del.date ? del.date.split("T")[0] : new Date().toISOString().split("T")[0]);
+    setEditNotes(del.notes || "");
+  };
+
+  const handleUpdateDelivery = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.put(`/purchases/${editTarget.id}/delivery`, {
+        date: editDate,
+        notes: editNotes.trim(),
+      });
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Data penerimaan berhasil diperbarui.",
+      });
+      setEditTarget(null);
+      clearSwrCacheByPrefix("bmp_purchase_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(err, "Gagal memperbarui penerimaan barang."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelReceive = async (del: PurchaseDoc) => {
+    const refLabel = del.reference_no || `PO #${del.id}`;
+    if (
+      !window.confirm(
+        t("purchaseDelivery.confirmCancelReceive", { ref: refLabel })
+      )
+    ) {
+      return;
+    }
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/purchases/${del.id}/receive`);
+      setFeedback({
+        type: "success",
+        msg: res.data?.message || "Penerimaan barang berhasil dibatalkan.",
+      });
+      clearSwrCacheByPrefix("bmp_purchase_");
+      clearSwrCacheByPrefix("bmp_products_");
+      clearSwrCacheByPrefix("bmp_inventory_");
+      clearSwrCacheByPrefix("bmp_journals_");
+      clearSwrCacheByPrefix("bmp_accounts_");
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      const errMsg = extractApiError(err, "Gagal membatalkan penerimaan barang.");
+      setFeedback({ type: "error", msg: errMsg });
+      window.alert(errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -3959,6 +4035,23 @@ export default function PurchaseDeliveryPage() {
                         </button>
                         <button
                           type="button"
+                          onClick={() => openEditDelivery(del)}
+                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          title={t("purchaseDelivery.editTitle")}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleCancelReceive(del)}
+                          className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50 p-2 rounded-lg transition-colors"
+                          title={t("purchaseDelivery.cancelTitle")}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setReturnTarget(del)}
                           className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
                           title={t("purchaseDelivery.returnItem")}
@@ -4242,6 +4335,83 @@ export default function PurchaseDeliveryPage() {
                   {submitting
                     ? t("header.processing")
                     : t("purchaseDelivery.processReturnBtn")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT PENERIMAAN */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => setEditTarget(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl w-full max-w-lg overflow-hidden border-t-4 border-blue-600 shadow-2xl transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                  <Edit className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  {t("purchaseDelivery.modalEditTitle")}
+                </h3>
+                <p className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {editTarget.reference_no || `PO #${editTarget.id}`} •{" "}
+                  {editTarget.contact?.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateDelivery} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("purchaseDelivery.colPoDate")}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm dark:[color-scheme:dark] outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  {t("purchaseDelivery.colNotes")}
+                </label>
+                <textarea
+                  rows={4}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-5 py-2.5 font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                >
+                  {t("purchaseOrder.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+                >
+                  <Save className="w-4 h-4" />{" "}
+                  {submitting
+                    ? t("header.processing")
+                    : t("purchaseDelivery.saveEditBtn")}
                 </button>
               </div>
             </form>

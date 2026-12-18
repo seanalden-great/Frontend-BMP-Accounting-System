@@ -2877,6 +2877,29 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesInvoice.modalEditPayTitle": "Edit Pembayaran",
     "salesInvoice.confirmDeletePay": "Hapus pembayaran sebesar {amount} ({ref})? Jurnal Kas/Bank akan dihapus dan sisa tagihan akan bertambah kembali.",
     "salesInvoice.saveEditBtn": "Simpan Perubahan",
+
+    "purchaseOrder.editTitle": "Edit Pesanan Pembelian",
+    "purchaseOrder.deleteTitle": "Hapus Pesanan Pembelian",
+    "purchaseOrder.modalEditTitle": "Edit Pesanan Pembelian (PO)",
+    "purchaseOrder.saveEditBtn": "Simpan Perubahan",
+    "purchaseOrder.confirmDelete": "Hapus dokumen {ref} secara permanen?",
+    "purchaseOrder.deleteSuccess": "Pesanan Pembelian berhasil dihapus.",
+
+    "purchaseDelivery.editTitle": "Edit Tanggal & Catatan Penerimaan",
+    "purchaseDelivery.cancelTitle": "Batalkan / Hapus Penerimaan Barang",
+    "purchaseDelivery.modalEditTitle": "Edit Penerimaan Barang",
+    "purchaseDelivery.saveEditBtn": "Simpan Perubahan",
+    "purchaseDelivery.confirmCancelReceive": "Batalkan penerimaan {ref}? Stok barang akan ditarik kembali dari gudang, jurnal penerimaan dihapus, dan status PO kembali ke Pesanan agar bisa diedit/dihapus.",
+
+    "purchaseBill.editTitle": "Edit Jatuh Tempo & Catatan Tagihan",
+    "purchaseBill.deleteTitle": "Hapus Tagihan / PO",
+    "purchaseBill.modalEditBillTitle": "Edit Tagihan Pembelian",
+    "purchaseBill.confirmDeleteBill": "Hapus dokumen tagihan {ref} secara permanen?",
+    "purchaseBill.editPayTitle": "Edit Pembayaran",
+    "purchaseBill.deletePayTitle": "Hapus Pembayaran",
+    "purchaseBill.modalEditPayTitle": "Edit Pembayaran Hutang",
+    "purchaseBill.confirmDeletePay": "Hapus pembayaran sebesar {amount} ({ref})? Jurnal Kas/Bank akan dihapus dan sisa hutang bertambah kembali.",
+    "purchaseBill.saveEditBtn": "Simpan Perubahan",
   },
   en: {
     // --- HEADER & QUICK PAY ---
@@ -5729,6 +5752,29 @@ const translations: Record<Locale, Record<string, string>> = {
     "salesInvoice.modalEditPayTitle": "Edit Payment",
     "salesInvoice.confirmDeletePay": "Delete payment of {amount} ({ref})? Cash/Bank journal will be removed and balance due restored.",
     "salesInvoice.saveEditBtn": "Save Changes",
+
+    "purchaseOrder.editTitle": "Edit Purchase Order",
+    "purchaseOrder.deleteTitle": "Delete Purchase Order",
+    "purchaseOrder.modalEditTitle": "Edit Purchase Order (PO)",
+    "purchaseOrder.saveEditBtn": "Save Changes",
+    "purchaseOrder.confirmDelete": "Permanently delete document {ref}?",
+    "purchaseOrder.deleteSuccess": "Purchase Order deleted successfully.",
+
+    "purchaseDelivery.editTitle": "Edit Receipt Date & Notes",
+    "purchaseDelivery.cancelTitle": "Cancel / Delete Goods Receipt",
+    "purchaseDelivery.modalEditTitle": "Edit Goods Receipt",
+    "purchaseDelivery.saveEditBtn": "Save Changes",
+    "purchaseDelivery.confirmCancelReceive": "Cancel goods receipt {ref}? Warehouse stock will be reversed, receipt journal deleted, and PO status reverted to Approved so it can be edited/deleted.",
+
+    "purchaseBill.editTitle": "Edit Bill Due Date & Notes",
+    "purchaseBill.deleteTitle": "Delete Bill / PO",
+    "purchaseBill.modalEditBillTitle": "Edit Purchase Bill",
+    "purchaseBill.confirmDeleteBill": "Permanently delete bill {ref}?",
+    "purchaseBill.editPayTitle": "Edit Payment",
+    "purchaseBill.deletePayTitle": "Delete Payment",
+    "purchaseBill.modalEditPayTitle": "Edit Payable Payment",
+    "purchaseBill.confirmDeletePay": "Delete payment of {amount} ({ref})? Cash/Bank journal will be removed and remaining payable restored.",
+    "purchaseBill.saveEditBtn": "Save Changes",
   },
 };
 
