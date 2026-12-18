@@ -8052,6 +8052,1897 @@
 //   );
 // }
 
+// // src/pages/SalesOrderPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+//   type SyntheticEvent,
+// } from "react";
+// import {
+//   ShoppingBag,
+//   Download,
+//   Plus,
+//   UserPlus,
+//   Eye,
+//   ArrowRightCircle,
+//   CheckCircle,
+//   XCircle,
+//   Trash2,
+//   X,
+//   Check,
+//   Clock,
+//   FileText,
+//   CornerDownLeft,
+//   Search,
+//   RotateCcw,
+//   AlertTriangle,
+//   Edit
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+
+// type ProductOption = {
+//   sku: string;
+//   name: string;
+//   unit?: string;
+//   sell_price: number;
+//   total_stock?: number;
+// };
+
+// type CustomerOption = {
+//   id: number;
+//   name: string;
+// };
+
+// type SaleItemRow = {
+//   id?: number;
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   discount: number;
+//   tax_rate: number;
+//   sub_total?: number;
+//   product?: { name: string; unit?: string };
+// };
+
+// // type SaleDoc = {
+// //   id: number;
+// //   date: string;
+// //   due_date?: string | null;
+// //   reference_no?: string | null;
+// //   total: number;
+// //   status: string;
+// //   contact?: { name: string };
+// //   items: SaleItemRow[];
+// // };
+
+// type SaleDoc = {
+//   id: number;
+//   date: string;
+//   due_date?: string | null;
+//   reference_no?: string | null;
+//   contact_id?: number;
+//   total: number;
+//   paid_amount?: number;
+//   status: string;
+//   payment_status?: string;
+//   delivery_status?: string;
+//   notes?: string | null;
+//   contact?: { name: string };
+//   items: SaleItemRow[];
+// };
+
+// type SalesOrderCache = {
+//   sales: SaleDoc[];
+//   customers: CustomerOption[];
+//   products: ProductOption[];
+//   nextDocNumber: string;
+// };
+
+// type SoTextCol = "reference_no" | "customer" | "product" | "status";
+// type SoSortCol = SoTextCol | "date" | "due_date" | "total";
+
+// const SO_TEXT_COLS: readonly SoTextCol[] = [
+//   "reference_no",
+//   "customer",
+//   "product",
+//   "status",
+// ];
+
+// const CACHE_KEY = "bmp_sales_orders_v1";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// const getItemsSummary = (items: SaleItemRow[]) =>
+//   items
+//     .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
+//     .join(", ");
+
+// const getFirstProductName = (items: SaleItemRow[]) =>
+//   items[0]?.product?.name || items[0]?.product_sku || "";
+
+// export default function SalesOrderPage() {
+//   const { t, locale } = useLanguage();
+//   const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+//   const formatDate = useCallback(
+//     (s?: string | null) =>
+//       s ? new Date(s).toLocaleDateString(dateLocale) : "-",
+//     [dateLocale]
+//   );
+
+//   const getStatusLabel = useCallback(
+//     (status: string) => {
+//       if (status === "Penawaran") return t("salesOrder.statusQuotation");
+//       if (status === "Menunggu Persetujuan") return t("salesOrder.statusPending");
+//       if (status === "Pesanan") return t("salesOrder.statusApproved");
+//       if (status === "Ditolak") return t("salesOrder.statusRejected");
+//       if (status === "Diretur") return t("salesOrder.statusReturned");
+//       return status;
+//     },
+//     [t]
+//   );
+
+//   const colLabels = useMemo<Record<SoSortCol, string>>(
+//     () => ({
+//       date: t("salesOrder.colDate"),
+//       reference_no: t("salesOrder.colRefNo"),
+//       customer: t("salesOrder.colCustomer"),
+//       product: t("salesOrder.colProduct"),
+//       due_date: t("salesOrder.colDueDate"),
+//       total: t("salesOrder.colTotal"),
+//       status: t("salesOrder.colStatus"),
+//     }),
+//     [t]
+//   );
+
+//   const initialCacheRef = useRef<SalesOrderCache | null>(
+//     readSwrCache<SalesOrderCache>(CACHE_KEY)
+//   );
+
+//   const [sales, setSales] = useState<SaleDoc[]>(
+//     () => initialCacheRef.current?.sales ?? []
+//   );
+//   const [customers, setCustomers] = useState<CustomerOption[]>(
+//     () => initialCacheRef.current?.customers ?? []
+//   );
+//   const [products, setProducts] = useState<ProductOption[]>(
+//     () => initialCacheRef.current?.products ?? []
+//   );
+//   const [nextDocNumber, setNextDocNumber] = useState(
+//     () => initialCacheRef.current?.nextDocNumber ?? ""
+//   );
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [modalError, setModalError] = useState("");
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<SoTextCol, SoSortCol>(SO_TEXT_COLS);
+
+//   // Modals
+//   const [showCreateModal, setShowCreateModal] = useState(false);
+//   const [editingSaleId, setEditingSaleId] = useState<number | null>(null);
+//   const [editingRefNo, setEditingRefNo] = useState("");
+//   const [editingStatus, setEditingStatus] = useState("");
+//   const [detailSale, setDetailSale] = useState<SaleDoc | null>(null);
+
+//   // Quick-Add Customer Pop-up State
+//   const [showQuickCustomerModal, setShowQuickCustomerModal] = useState(false);
+//   const [quickCustName, setQuickCustName] = useState("");
+//   const [quickCustPhone, setQuickCustPhone] = useState("");
+//   const [quickCustEmail, setQuickCustEmail] = useState("");
+//   const [quickCustAddress, setQuickCustAddress] = useState("");
+//   const [savingQuickCust, setSavingQuickCust] = useState(false);
+//   const [quickCustError, setQuickCustError] = useState("");
+
+//   // Form State
+//   const [contactId, setContactId] = useState("");
+//   const [soDate, setSoDate] = useState(todayStr());
+//   const [dueDays, setDueDays] = useState(0);
+//   const [dueDate, setDueDate] = useState(todayStr());
+//   const [items, setItems] = useState<SaleItemRow[]>([
+//     { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//   ]);
+
+//   const fetchData = useCallback(
+//     async (forceRefresh = false): Promise<SalesOrderCache | null> => {
+//       try {
+//         const res = await api.get("/sales", {
+//           params: forceRefresh ? { refresh: 1 } : undefined,
+//         });
+//         const d = res.data?.data;
+//         const fresh: SalesOrderCache = {
+//           sales: d?.sales ?? [],
+//           customers: d?.customers ?? [],
+//           products: d?.products ?? [],
+//           nextDocNumber: d?.nextDocNumber ?? "",
+//         };
+//         setSales(fresh.sales);
+//         setCustomers(fresh.customers);
+//         setProducts(fresh.products);
+//         setNextDocNumber(fresh.nextDocNumber);
+//         writeSwrCache(CACHE_KEY, fresh);
+//         return fresh;
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, t("salesOrder.errLoad")),
+//         });
+//         return null;
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [t]
+//   );
+
+//   useEffect(() => {
+//     fetchData(false);
+//     const handleUpdated = () => fetchData(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchData]);
+
+//   const openQuickCustomerModal = () => {
+//     setQuickCustName("");
+//     setQuickCustPhone("");
+//     setQuickCustEmail("");
+//     setQuickCustAddress("");
+//     setQuickCustError("");
+//     setShowQuickCustomerModal(true);
+//   };
+
+//   const handleQuickCustomerSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     e.stopPropagation();
+//     const trimmedName = quickCustName.trim();
+//     if (!trimmedName) return;
+
+//     setSavingQuickCust(true);
+//     setQuickCustError("");
+//     try {
+//       const res = await api.post("/contacts", {
+//         name: trimmedName,
+//         type: "Customer",
+//         phone: quickCustPhone.trim() || null,
+//         email: quickCustEmail.trim() || null,
+//         address: quickCustAddress.trim() || null,
+//       });
+
+//       const created = res.data?.data as
+//         | { id?: number; name?: string }
+//         | undefined;
+
+//       clearSwrCacheByPrefix("bmp_contacts_");
+//       clearSwrCacheByPrefix("bmp_sales_");
+
+//       if (created?.id) {
+//         const newOption: CustomerOption = {
+//           id: Number(created.id),
+//           name: created.name || trimmedName,
+//         };
+//         setCustomers((prev) => {
+//           const withoutDup = prev.filter((c) => c.id !== newOption.id);
+//           return [...withoutDup, newOption].sort((a, b) =>
+//             compareStringsId(a.name, b.name)
+//           );
+//         });
+//         setContactId(String(newOption.id));
+//       }
+
+//       const fresh = await fetchData(true);
+//       if (!created?.id && fresh) {
+//         const matched = fresh.customers.find(
+//           (c) => c.name.toLowerCase() === trimmedName.toLowerCase()
+//         );
+//         if (matched) setContactId(String(matched.id));
+//       }
+
+//       setShowQuickCustomerModal(false);
+//       setFeedback({
+//         type: "success",
+//         msg: t("salesOrder.quickCustomerSuccess", { name: trimmedName }),
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setQuickCustError(extractApiError(err, t("contacts.errSave")));
+//     } finally {
+//       setSavingQuickCust(false);
+//     }
+//   };
+
+//   const extractTextCol = useCallback(
+//     (so: SaleDoc, col: SoTextCol): string => {
+//       switch (col) {
+//         case "reference_no":
+//           return so.reference_no || "";
+//         case "customer":
+//           return so.contact?.name || "";
+//         case "product":
+//           return getFirstProductName(so.items);
+//         case "status":
+//           return getStatusLabel(so.status || "");
+//       }
+//     },
+//     [getStatusLabel]
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(sales, SO_TEXT_COLS, extractTextCol),
+//     [sales, extractTextCol]
+//   );
+
+//   const displayedSales = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = sales.filter((so) => {
+//       const statusDisplay = getStatusLabel(so.status || "");
+
+//       if (q !== "") {
+//         const haystack = [
+//           so.reference_no || "",
+//           so.contact?.name || "",
+//           so.status || "",
+//           statusDisplay,
+//           formatDate(so.date),
+//           formatDate(so.due_date),
+//           getItemsSummary(so.items),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(so.reference_no, columnFilters.reference_no))
+//         return false;
+//       if (!matchesTextColumnFilter(so.contact?.name, columnFilters.customer))
+//         return false;
+//       if (!matchesTextColumnFilter(statusDisplay, columnFilters.status))
+//         return false;
+
+//       const prodFilter = columnFilters.product;
+//       if (prodFilter.text.trim() || prodFilter.firstLetter) {
+//         const allNames = getItemsSummary(so.items).toLowerCase();
+//         if (
+//           prodFilter.text.trim() &&
+//           !allNames.includes(prodFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           prodFilter.firstLetter &&
+//           !matchesTextColumnFilter(getFirstProductName(so.items), {
+//             text: "",
+//             firstLetter: prodFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "total") {
+//         cmp = Number(a.total ?? 0) - Number(b.total ?? 0);
+//       } else if (key === "date") {
+//         cmp = compareDateStrings(a.date, b.date);
+//       } else if (key === "due_date") {
+//         cmp = compareDateStrings(a.due_date, b.due_date);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [
+//     sales,
+//     search,
+//     columnFilters,
+//     sortConfig,
+//     extractTextCol,
+//     formatDate,
+//     getStatusLabel,
+//   ]);
+
+//   const hasAnyFilterOrSort =
+//     search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   const resetAllFilters = () => {
+//     setSearch("");
+//     resetAllColumnControls();
+//   };
+
+//   // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
+//   const handleDateChange = (newDate: string) => {
+//     setSoDate(newDate);
+//     if (newDate) {
+//       const d = new Date(newDate);
+//       d.setDate(d.getDate() + dueDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDaysChange = (days: number) => {
+//     const safeDays = Math.max(0, Number.isNaN(days) ? 0 : days);
+//     setDueDays(safeDays);
+//     if (soDate) {
+//       const d = new Date(soDate);
+//       d.setDate(d.getDate() + safeDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDateChange = (newDue: string) => {
+//     setDueDate(newDue);
+//     if (soDate && newDue) {
+//       const diff = Math.round(
+//         (new Date(newDue).getTime() - new Date(soDate).getTime()) /
+//           (1000 * 60 * 60 * 24)
+//       );
+//       setDueDays(diff >= 0 ? diff : 0);
+//     }
+//   };
+
+//   // Item Table Helpers
+//   const addRow = () => {
+//     setModalError("");
+//     setItems((prev) => [
+//       ...prev,
+//       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//     ]);
+//   };
+
+//   const removeRow = (idx: number) => {
+//     setModalError("");
+//     setItems((prev) => prev.filter((_, i) => i !== idx));
+//   };
+
+//   const updateRow = (
+//     idx: number,
+//     field: keyof SaleItemRow,
+//     value: string | number
+//   ) => {
+//     setModalError("");
+//     setItems((prev) =>
+//       prev.map((row, i) => {
+//         if (i !== idx) return row;
+//         if (field === "product_sku") {
+//           const found = products.find((p) => p.sku === value);
+//           return {
+//             ...row,
+//             product_sku: String(value),
+//             price: found ? Number(found.sell_price) : 0,
+//           };
+//         }
+//         return { ...row, [field]: Number(value) || 0 };
+//       })
+//     );
+//   };
+
+//   const calcRowSubtotal = (row: SaleItemRow) => {
+//     const bruto = row.quantity * row.price;
+//     const disc = Math.min(bruto, row.discount);
+//     const dpp = bruto - disc;
+//     return dpp + dpp * (row.tax_rate / 100);
+//   };
+
+//   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
+
+//   // const openCreateModal = () => {
+//   //   setModalError("");
+//   //   setShowCreateModal(true);
+//   // };
+
+//   // const handleSubmit = async (
+//   //   e: SyntheticEvent,
+//   //   action: "so" | "quotation"
+//   // ) => {
+//   //   e.preventDefault();
+//   //   setModalError("");
+//   //   setFeedback(null);
+
+//   //   if (!contactId) {
+//   //     const msg = t("salesOrder.errSelectCustomer");
+//   //     setModalError(msg);
+//   //     window.alert(msg);
+//   //     return;
+//   //   }
+
+//   //   if (items.some((row) => !row.product_sku)) {
+//   //     const msg = t("salesOrder.errSelectProduct");
+//   //     setModalError(msg);
+//   //     window.alert(msg);
+//   //     return;
+//   //   }
+
+//   //   // Validasi stok kosong (0) atau stok kurang sebelum SO dibuat
+//   //   if (action === "so") {
+//   //     const requestedBySku = new Map<string, number>();
+//   //     for (const row of items) {
+//   //       requestedBySku.set(
+//   //         row.product_sku,
+//   //         (requestedBySku.get(row.product_sku) ?? 0) + Number(row.quantity || 0)
+//   //       );
+//   //     }
+
+//   //     for (const [sku, reqQty] of requestedBySku.entries()) {
+//   //       const prod = products.find((p) => p.sku === sku);
+//   //       const availableStock = Number(prod?.total_stock ?? 0);
+//   //       const prodName = prod?.name || sku;
+
+//   //       if (availableStock <= 0) {
+//   //         const msg = t("salesOrder.errOutOfStock", { name: prodName, sku });
+//   //         setModalError(msg);
+//   //         setFeedback({ type: "error", msg });
+//   //         window.alert(msg);
+//   //         return;
+//   //       }
+
+//   //       if (reqQty > availableStock) {
+//   //         const msg = t("salesOrder.errInsufficientStock", {
+//   //           name: prodName,
+//   //           sku,
+//   //           stock: availableStock,
+//   //           qty: reqQty,
+//   //         });
+//   //         setModalError(msg);
+//   //         setFeedback({ type: "error", msg });
+//   //         window.alert(msg);
+//   //         return;
+//   //       }
+//   //     }
+//   //   }
+
+//   //   setSubmitting(true);
+//   //   try {
+//   //     const res = await api.post("/sales", {
+//   //       contact_id: Number(contactId),
+//   //       date: soDate,
+//   //       due_date: dueDate,
+//   //       action,
+//   //       items,
+//   //     });
+//   //     setFeedback({
+//   //       type: "success",
+//   //       msg: res.data?.message || t("salesOrder.savedSuccess"),
+//   //     });
+//   //     setShowCreateModal(false);
+//   //     setModalError("");
+//   //     setContactId("");
+//   //     setItems([
+//   //       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//   //     ]);
+//   //     clearSwrCacheByPrefix("bmp_sales_");
+//   //     await fetchData(true);
+//   //     window.dispatchEvent(new CustomEvent("finance-updated"));
+//   //   } catch (err) {
+//   //     const errMsg = extractApiError(err, t("salesOrder.errSave"));
+//   //     setModalError(errMsg);
+//   //     setFeedback({ type: "error", msg: errMsg });
+//   //     window.alert(errMsg);
+//   //   } finally {
+//   //     setSubmitting(false);
+//   //   }
+//   // };
+
+//   const openCreateModal = () => {
+//     setEditingSaleId(null);
+//     setEditingRefNo("");
+//     setEditingStatus("");
+//     setContactId("");
+//     setSoDate(todayStr());
+//     setDueDays(0);
+//     setDueDate(todayStr());
+//     setItems([
+//       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//     ]);
+//     setModalError("");
+//     setShowCreateModal(true);
+//   };
+
+//   const openEditModal = (so: SaleDoc) => {
+//     const startStr = so.date ? so.date.split("T")[0] : todayStr();
+//     const dueStr = so.due_date ? so.due_date.split("T")[0] : startStr;
+//     const diff = Math.round(
+//       (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
+//         (1000 * 60 * 60 * 24)
+//     );
+
+//     setEditingSaleId(so.id);
+//     setEditingRefNo(so.reference_no || `SO #${so.id}`);
+//     setEditingStatus(so.status);
+//     setContactId(so.contact_id ? String(so.contact_id) : "");
+//     setSoDate(startStr);
+//     setDueDate(dueStr);
+//     setDueDays(diff >= 0 ? diff : 0);
+//     setItems(
+//       so.items.length > 0
+//         ? so.items.map((it) => ({
+//             product_sku: it.product_sku,
+//             quantity: Number(it.quantity) || 1,
+//             price: Number(it.price) || 0,
+//             discount: Number(it.discount) || 0,
+//             tax_rate: Number(it.tax_rate ?? 0),
+//           }))
+//         : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
+//     );
+//     setModalError("");
+//     setShowCreateModal(true);
+//   };
+
+//   const handleDeleteSale = async (so: SaleDoc) => {
+//     const refLabel = so.reference_no || `SO #${so.id}`;
+//     if (!window.confirm(t("salesOrder.confirmDelete", { ref: refLabel }))) {
+//       return;
+//     }
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(`/sales/${so.id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("salesOrder.deleteSuccess"),
+//       });
+//       clearSwrCacheByPrefix("bmp_sales_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       const errMsg = extractApiError(err, t("salesOrder.errAction"));
+//       setFeedback({ type: "error", msg: errMsg });
+//       window.alert(errMsg);
+//     }
+//   };
+
+//   const handleSubmit = async (
+//     e: SyntheticEvent,
+//     action: "so" | "quotation"
+//   ) => {
+//     e.preventDefault();
+//     setModalError("");
+//     setFeedback(null);
+
+//     if (!contactId) {
+//       const msg = t("salesOrder.errSelectCustomer");
+//       setModalError(msg);
+//       window.alert(msg);
+//       return;
+//     }
+
+//     if (items.some((row) => !row.product_sku)) {
+//       const msg = t("salesOrder.errSelectProduct");
+//       setModalError(msg);
+//       window.alert(msg);
+//       return;
+//     }
+
+//     const shouldValidateStock = editingSaleId
+//       ? !["Penawaran", "Ditolak", "Diretur"].includes(editingStatus)
+//       : action === "so";
+
+//     if (shouldValidateStock) {
+//       const requestedBySku = new Map<string, number>();
+//       for (const row of items) {
+//         requestedBySku.set(
+//           row.product_sku,
+//           (requestedBySku.get(row.product_sku) ?? 0) + Number(row.quantity || 0)
+//         );
+//       }
+
+//       for (const [sku, reqQty] of requestedBySku.entries()) {
+//         const prod = products.find((p) => p.sku === sku);
+//         const availableStock = Number(prod?.total_stock ?? 0);
+//         const prodName = prod?.name || sku;
+
+//         if (availableStock <= 0) {
+//           const msg = t("salesOrder.errOutOfStock", { name: prodName, sku });
+//           setModalError(msg);
+//           setFeedback({ type: "error", msg });
+//           window.alert(msg);
+//           return;
+//         }
+
+//         if (reqQty > availableStock) {
+//           const msg = t("salesOrder.errInsufficientStock", {
+//             name: prodName,
+//             sku,
+//             stock: availableStock,
+//             qty: reqQty,
+//           });
+//           setModalError(msg);
+//           setFeedback({ type: "error", msg });
+//           window.alert(msg);
+//           return;
+//         }
+//       }
+//     }
+
+//     setSubmitting(true);
+//     try {
+//       const res = editingSaleId
+//         ? await api.put(`/sales/${editingSaleId}`, {
+//             contact_id: Number(contactId),
+//             date: soDate,
+//             due_date: dueDate,
+//             items,
+//           })
+//         : await api.post("/sales", {
+//             contact_id: Number(contactId),
+//             date: soDate,
+//             due_date: dueDate,
+//             action,
+//             items,
+//           });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("salesOrder.savedSuccess"),
+//       });
+//       setShowCreateModal(false);
+//       setEditingSaleId(null);
+//       setModalError("");
+//       setContactId("");
+//       setItems([
+//         { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+//       ]);
+//       clearSwrCacheByPrefix("bmp_sales_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       const errMsg = extractApiError(err, t("salesOrder.errSave"));
+//       setModalError(errMsg);
+//       setFeedback({ type: "error", msg: errMsg });
+//       window.alert(errMsg);
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleQuickAction = async (endpoint: string, confirmText: string) => {
+//     if (!window.confirm(confirmText)) return;
+//     try {
+//       const res = await api.post(endpoint);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("salesOrder.actionSuccess"),
+//       });
+//       clearSwrCacheByPrefix("bmp_sales_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       const errMsg = extractApiError(err, t("salesOrder.errAction"));
+//       setFeedback({ type: "error", msg: errMsg });
+//       window.alert(errMsg);
+//     }
+//   };
+
+//   const handleExportEfaktur = async () => {
+//     try {
+//       const res = await api.get("/sales/efaktur", { responseType: "blob" });
+//       const url = window.URL.createObjectURL(new Blob([res.data]));
+//       const a = document.createElement("a");
+//       a.href = url;
+//       a.download = `eFaktur_Keluaran_${todayStr()}.csv`;
+//       a.click();
+//       window.URL.revokeObjectURL(url);
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("salesOrder.errEfaktur")),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+//             feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//           }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <ShoppingBag className="text-indigo-600 dark:text-indigo-400 w-7 h-7" />{" "}
+//             {t("salesOrder.title")}
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             {t("salesOrder.subtitle")}
+//           </p>
+//         </div>
+//         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+//           <button
+//             type="button"
+//             onClick={handleExportEfaktur}
+//             className="w-full sm:w-auto bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/40 px-4 py-2.5 rounded-lg font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+//           >
+//             <Download className="w-4 h-4" /> {t("salesOrder.exportEfaktur")}
+//           </button>
+//           <button
+//             type="button"
+//             onClick={openCreateModal}
+//             className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
+//           >
+//             <Plus className="w-4 h-4" /> {t("salesOrder.createNew")}
+//           </button>
+//         </div>
+//       </div>
+
+//       {/* LIVE SEARCH 0ms + CHIP FILTER */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+//         <div className="flex flex-col sm:flex-row items-center gap-3">
+//           <div className="relative flex-1 w-full">
+//             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={search}
+//               onChange={(e) => setSearch(e.target.value)}
+//               placeholder={t("salesOrder.searchPlaceholder")}
+//               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-sm"
+//             />
+//             {search && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearch("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           {hasAnyFilterOrSort && (
+//             <button
+//               type="button"
+//               onClick={resetAllFilters}
+//               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//             >
+//               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+//             </button>
+//           )}
+//         </div>
+
+//         {!loading && (
+//           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//             <span>
+//               {t("table.showingOf", {
+//                 shown: displayedSales.length,
+//                 total: sales.length,
+//               })}{" "}
+//               {t("salesOrder.docUnit")}
+//             </span>
+
+//             {hasAnyFilterOrSort && (
+//               <div className="flex flex-wrap items-center gap-1.5">
+//                 {SO_TEXT_COLS.map((col) => {
+//                   const f = columnFilters[col];
+//                   if (!f.text.trim() && !f.firstLetter) return null;
+//                   return (
+//                     <span
+//                       key={col}
+//                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold"
+//                     >
+//                       {colLabels[col]}:
+//                       {f.firstLetter &&
+//                         ` ${t("table.startsWith")} "${f.firstLetter}"`}
+//                       {f.firstLetter && f.text.trim() && " +"}
+//                       {f.text.trim() && ` "${f.text.trim()}"`}
+//                       <button
+//                         type="button"
+//                         onClick={() => resetColumnFilter(col)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   );
+//                 })}
+//                 {sortConfig && (
+//                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold">
+//                     {t("table.sortPrefix")} {colLabels[sortConfig.key]} (
+//                     {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                     <button
+//                       type="button"
+//                       onClick={() => setSortConfig(null)}
+//                       className="hover:text-red-500"
+//                     >
+//                       <X className="w-3 h-3" />
+//                     </button>
+//                   </span>
+//                 )}
+//               </div>
+//             )}
+//           </div>
+//         )}
+//       </div>
+
+//       {/* TABEL SO */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[950px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label={colLabels.date}
+//                     colKey="date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.reference_no}
+//                     colKey="reference_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.reference_no}
+//                     isOpen={openFilterCol?.key === "reference_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.customer}
+//                     colKey="customer"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.customer}
+//                     isOpen={openFilterCol?.key === "customer"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.product}
+//                     colKey="product"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.product}
+//                     isOpen={openFilterCol?.key === "product"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label={colLabels.due_date}
+//                     colKey="due_date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label={colLabels.total}
+//                     colKey="total"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-center">
+//                   <TextColumnHeader
+//                     label={colLabels.status}
+//                     colKey="status"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.status}
+//                     isOpen={openFilterCol?.key === "status"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold text-center">
+//                   {t("salesOrder.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-40 mb-1" />
+//                       <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-24 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : displayedSales.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={8}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     {hasAnyFilterOrSort
+//                       ? t("salesOrder.emptyFiltered")
+//                       : t("salesOrder.empty")}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedSales.map((so) => (
+//                   <tr
+//                     key={so.id}
+//                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-slate-700 dark:text-slate-300">
+//                       {formatDate(so.date)}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {so.reference_no || "-"}
+//                     </td>
+//                     <td className="p-4 text-sm font-medium text-indigo-700 dark:text-indigo-400">
+//                       {so.contact?.name || "-"}
+//                     </td>
+//                     <td className="p-4 text-xs max-w-[240px]">
+//                       {so.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+//                             {so.items[0].product?.name ||
+//                               so.items[0].product_sku}
+//                           </div>
+//                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
+//                             {so.items[0].quantity.toLocaleString("id-ID")}{" "}
+//                             {so.items[0].product?.unit || "Unit"}
+//                           </span>
+//                         </div>
+//                       ) : so.items.length > 1 ? (
+//                         <ul className="space-y-1">
+//                           {so.items.map((item, i) => (
+//                             <li
+//                               key={i}
+//                               className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-100 dark:border-slate-600/50"
+//                             >
+//                               <span className="truncate text-slate-700 dark:text-slate-200">
+//                                 &bull; {item.product?.name || item.product_sku}
+//                               </span>
+//                               <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+//                                 {item.quantity.toLocaleString("id-ID")}{" "}
+//                                 {item.product?.unit || ""}
+//                               </span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       ) : (
+//                         <span className="text-slate-400">-</span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm">
+//                       {so.due_date ? (
+//                         <span className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
+//                           {formatDate(so.due_date)}
+//                         </span>
+//                       ) : (
+//                         <span className="text-slate-400 dark:text-slate-500">
+//                           -
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">
+//                       {formatRp(so.total)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {so.status === "Penawaran" && (
+//                         <span className="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <FileText className="w-3 h-3" />{" "}
+//                           {t("salesOrder.statusQuotation")}
+//                         </span>
+//                       )}
+//                       {so.status === "Menunggu Persetujuan" && (
+//                         <span className="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Clock className="w-3 h-3" />{" "}
+//                           {t("salesOrder.statusPending")}
+//                         </span>
+//                       )}
+//                       {so.status === "Pesanan" && (
+//                         <span className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Check className="w-3 h-3" />{" "}
+//                           {t("salesOrder.statusApproved")}
+//                         </span>
+//                       )}
+//                       {so.status === "Ditolak" && (
+//                         <span className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-full text-xs font-bold line-through whitespace-nowrap">
+//                           {t("salesOrder.statusRejected")}
+//                         </span>
+//                       )}
+//                       {so.status === "Diretur" && (
+//                         <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <CornerDownLeft className="w-3 h-3" />{" "}
+//                           {t("salesOrder.statusReturned")}
+//                         </span>
+//                       )}
+//                       {![
+//                         "Penawaran",
+//                         "Menunggu Persetujuan",
+//                         "Pesanan",
+//                         "Ditolak",
+//                         "Diretur",
+//                       ].includes(so.status) && (
+//                         <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
+//                           {so.status}
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex justify-center items-center gap-1.5">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailSale(so)}
+//                           className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("salesOrder.viewDetail")}
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(so)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("salesOrder.editTitle")}
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDeleteSale(so)}
+//                           className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("salesOrder.deleteTitle")}
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                         {so.status === "Penawaran" && (
+//                           <button
+//                             type="button"
+//                             onClick={() =>
+//                               handleQuickAction(
+//                                 `/sales/${so.id}/convert`,
+//                                 t("salesOrder.confirmConvert")
+//                               )
+//                             }
+//                             className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+//                             title={t("salesOrder.convertToSo")}
+//                           >
+//                             <ArrowRightCircle className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {so.status === "Menunggu Persetujuan" && (
+//                           <>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/sales/${so.id}/approve`,
+//                                   t("salesOrder.confirmApprove")
+//                                 )
+//                               }
+//                               className="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 p-2 rounded-lg transition-colors"
+//                               title={t("salesOrder.approveSo")}
+//                             >
+//                               <CheckCircle className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/sales/${so.id}/reject`,
+//                                   t("salesOrder.confirmReject")
+//                                 )
+//                               }
+//                               className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                               title={t("salesOrder.rejectSo")}
+//                             >
+//                               <XCircle className="w-4 h-4" />
+//                             </button>
+//                           </>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={colLabels}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL DETAIL */}
+//       {detailSale && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailSale(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-indigo-600 dark:border-indigo-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {t("salesOrder.detailTitle")}{" "}
+//                 {detailSale.reference_no || `#${detailSale.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailSale(null)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6 max-h-[75vh] overflow-y-auto">
+//               <div className="grid grid-cols-2 gap-4 mb-6">
+//                 <div>
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     {t("salesOrder.customerLabel")}
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {detailSale.contact?.name}
+//                   </p>
+//                 </div>
+//                 <div className="text-right">
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     {t("salesOrder.orderDateLabel")}
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {formatDate(detailSale.date)}
+//                   </p>
+//                 </div>
+//               </div>
+//               <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+//                 <table className="w-full text-left border-collapse">
+//                   <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-sm">
+//                     <tr>
+//                       <th className="p-3">{t("salesOrder.colProduct")}</th>
+//                       <th className="p-3 text-center">
+//                         {t("salesOrder.colQty")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("salesOrder.colSellPrice")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("salesOrder.discountShort")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("salesOrder.colSubtotal")}
+//                       </th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {detailSale.items.map((item, idx) => (
+//                       <tr
+//                         key={idx}
+//                         className="border-t border-slate-100 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                       >
+//                         <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+//                           {item.product?.name || item.product_sku}
+//                         </td>
+//                         <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+//                           {item.quantity.toLocaleString("id-ID")}
+//                         </td>
+//                         <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+//                           {formatRp(item.price)}
+//                         </td>
+//                         <td className="p-3 text-right text-rose-600 dark:text-rose-400">
+//                           {item.discount > 0
+//                             ? `-${formatRp(item.discount)}`
+//                             : "-"}
+//                         </td>
+//                         <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+//                           {formatRp(item.sub_total ?? calcRowSubtotal(item))}
+//                         </td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                   <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+//                     <tr>
+//                       <th
+//                         colSpan={4}
+//                         className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+//                       >
+//                         {t("salesOrder.grandTotalSales")}
+//                       </th>
+//                       <th className="p-3 text-right font-black text-indigo-700 dark:text-indigo-400 text-lg">
+//                         {formatRp(detailSale.total)}
+//                       </th>
+//                     </tr>
+//                   </tfoot>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BUAT SO BARU */}
+//       {showCreateModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowCreateModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col overflow-hidden border-t-4 border-indigo-600 dark:border-indigo-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               {/* <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {t("salesOrder.modalCreateTitle")}
+//               </h3> */}
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {editingSaleId
+//                   ? `${t("salesOrder.modalEditTitle")} — ${editingRefNo}`
+//                   : t("salesOrder.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowCreateModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form
+//               onSubmit={(e) => e.preventDefault()}
+//               className="flex flex-col flex-1 overflow-hidden"
+//             >
+//               <div className="p-6 overflow-y-auto space-y-6 flex-1">
+//                 {modalError && (
+//                   <div className="px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 text-sm font-bold flex items-center justify-between gap-3">
+//                     <div className="flex items-center gap-2">
+//                       <AlertTriangle className="w-5 h-5 shrink-0 text-red-600 dark:text-red-400" />
+//                       <span>{modalError}</span>
+//                     </div>
+//                     <button
+//                       type="button"
+//                       onClick={() => setModalError("")}
+//                       className="p-1 hover:opacity-70"
+//                     >
+//                       <X className="w-4 h-4" />
+//                     </button>
+//                   </div>
+//                 )}
+
+//                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+//                   <div className="lg:col-span-2">
+//                     <div className="flex items-center justify-between gap-2 mb-1">
+//                       <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+//                         {t("salesOrder.selectCustomer")}
+//                       </label>
+//                       <button
+//                         type="button"
+//                         onClick={openQuickCustomerModal}
+//                         className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline transition-colors"
+//                       >
+//                         <UserPlus className="w-3.5 h-3.5" />
+//                         {t("salesOrder.quickAddCustomer")}
+//                       </button>
+//                     </div>
+//                     <select
+//                       required
+//                       value={contactId}
+//                       onChange={(e) => setContactId(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
+//                     >
+//                       <option value="" disabled>
+//                         {t("salesOrder.selectCustomerPlaceholder")}
+//                       </option>
+//                       {customers.map((c) => (
+//                         <option key={c.id} value={c.id}>
+//                           {c.name}
+//                         </option>
+//                       ))}
+//                     </select>
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("salesOrder.soDate")}
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={soDate}
+//                       onChange={(e) => handleDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("salesOrder.dueDays")}
+//                     </label>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={dueDays}
+//                       onChange={(e) =>
+//                         handleDueDaysChange(Number(e.target.value))
+//                       }
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-bold text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-white"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("salesOrder.colDueDate")}
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={dueDate}
+//                       onChange={(e) => handleDueDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("salesOrder.colRefNo")}
+//                     </label>
+//                     <input
+//                       type="text"
+//                       // value={nextDocNumber}
+//                       value={editingSaleId ? editingRefNo : nextDocNumber}
+//                       disabled
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
+//                     />
+//                   </div>
+//                 </div>
+
+//                 <div>
+//                   <div className="flex justify-between items-center mb-3">
+//                     <h4 className="font-bold text-slate-800 dark:text-white">
+//                       {t("salesOrder.itemsTitle")}
+//                     </h4>
+//                     <button
+//                       type="button"
+//                       onClick={addRow}
+//                       className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
+//                     >
+//                       <Plus className="w-4 h-4" /> {t("salesOrder.addRow")}
+//                     </button>
+//                   </div>
+//                   <div className="overflow-x-auto">
+//                     <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-600 min-w-[750px]">
+//                       <thead className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm">
+//                         <tr>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600">
+//                             {t("salesOrder.colProduct")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20">
+//                             {t("salesOrder.colQty")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32">
+//                             {t("salesOrder.colSellPrice")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-28">
+//                             {t("salesOrder.colDiscount")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20 text-center">
+//                             {t("salesOrder.colTax")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32 text-right">
+//                             {t("salesOrder.colSubtotal")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-10" />
+//                         </tr>
+//                       </thead>
+//                       <tbody>
+//                         {items.map((row, idx) => {
+//                           const selectedProd = products.find(
+//                             (p) => p.sku === row.product_sku
+//                           );
+//                           const availStock = Number(
+//                             selectedProd?.total_stock ?? 0
+//                           );
+//                           const isOutOfStock =
+//                             Boolean(row.product_sku) && availStock <= 0;
+//                           const isOverStock =
+//                             Boolean(row.product_sku) &&
+//                             availStock > 0 &&
+//                             row.quantity > availStock;
+
+//                           return (
+//                             <tr
+//                               key={idx}
+//                               className={
+//                                 isOutOfStock || isOverStock
+//                                   ? "bg-red-50/50 dark:bg-red-900/15"
+//                                   : "hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                               }
+//                             >
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                                 <select
+//                                   required
+//                                   value={row.product_sku}
+//                                   onChange={(e) =>
+//                                     updateRow(
+//                                       idx,
+//                                       "product_sku",
+//                                       e.target.value
+//                                     )
+//                                   }
+//                                   className="w-full p-1.5 text-sm bg-transparent dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none"
+//                                 >
+//                                   <option value="" disabled>
+//                                     {t("salesOrder.selectProduct")}
+//                                   </option>
+//                                   {products.map((p) => {
+//                                     const stk = Number(p.total_stock ?? 0);
+//                                     return (
+//                                       <option key={p.sku} value={p.sku}>
+//                                         [{p.sku}] {p.name} (
+//                                         {t("salesOrder.stockLabel")} {stk}
+//                                         {stk <= 0
+//                                           ? ` - ${t(
+//                                               "salesOrder.stockEmptyBadge"
+//                                             )}`
+//                                           : ""}
+//                                         )
+//                                       </option>
+//                                     );
+//                                   })}
+//                                 </select>
+//                                 {isOutOfStock && (
+//                                   <div className="px-1.5 pb-1 text-[11px] font-bold text-red-600 dark:text-red-400">
+//                                     {t("salesOrder.rowOutOfStock")}
+//                                   </div>
+//                                 )}
+//                                 {isOverStock && (
+//                                   <div className="px-1.5 pb-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+//                                     {t("salesOrder.rowInsufficientStock", {
+//                                       stock: availStock,
+//                                     })}
+//                                   </div>
+//                                 )}
+//                               </td>
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                                 <input
+//                                   type="number"
+//                                   min={1}
+//                                   value={row.quantity}
+//                                   onChange={(e) =>
+//                                     updateRow(idx, "quantity", e.target.value)
+//                                   }
+//                                   className="w-full p-1.5 text-sm text-center font-bold bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                                 />
+//                               </td>
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                                 <input
+//                                   type="number"
+//                                   min={0}
+//                                   value={row.price}
+//                                   onChange={(e) =>
+//                                     updateRow(idx, "price", e.target.value)
+//                                   }
+//                                   className="w-full p-1.5 text-sm text-right bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                                 />
+//                               </td>
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                                 <input
+//                                   type="number"
+//                                   min={0}
+//                                   value={row.discount}
+//                                   onChange={(e) =>
+//                                     updateRow(idx, "discount", e.target.value)
+//                                   }
+//                                   className="w-full p-1.5 text-sm text-right bg-transparent text-rose-600 dark:text-rose-400 outline-none"
+//                                 />
+//                               </td>
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600 text-center">
+//                                 <select
+//                                   value={row.tax_rate}
+//                                   onChange={(e) =>
+//                                     updateRow(idx, "tax_rate", e.target.value)
+//                                   }
+//                                   className="w-full p-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-transparent dark:bg-slate-800 text-center outline-none"
+//                                 >
+//                                   <option value={0}>0%</option>
+//                                   <option value={11}>11%</option>
+//                                   <option value={12}>12%</option>
+//                                 </select>
+//                               </td>
+//                               <td className="p-2 border border-slate-300 dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 text-slate-800 dark:text-white">
+//                                 {formatRp(calcRowSubtotal(row))}
+//                               </td>
+//                               <td className="p-1 border border-slate-300 dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
+//                                 <button
+//                                   type="button"
+//                                   onClick={() => removeRow(idx)}
+//                                   disabled={items.length === 1}
+//                                   className="text-red-500 dark:text-red-400 disabled:opacity-30"
+//                                 >
+//                                   <Trash2 className="w-4 h-4 mx-auto" />
+//                                 </button>
+//                               </td>
+//                             </tr>
+//                           );
+//                         })}
+//                       </tbody>
+//                     </table>
+//                   </div>
+//                   <div className="mt-4 text-right text-lg font-bold text-indigo-700 dark:text-indigo-400 p-4 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg border border-indigo-100 dark:border-indigo-900/30">
+//                     {t("salesOrder.grandTotal")} {formatRp(grandTotal)}
+//                   </div>
+//                 </div>
+//               </div>
+//               <div className="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowCreateModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   {t("salesOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSubmit(e, "quotation")}
+//                   className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("salesOrder.saveDraft")}
+//                 </button>
+//                 {/* <button
+//                   type="button"
+//                   disabled={submitting}
+//                   onClick={(e) => handleSubmit(e, "so")}
+//                   className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                 >
+//                   <Check className="w-4 h-4" />{" "}
+//                   {submitting ? t("salesOrder.saving") : t("salesOrder.saveSo")}
+//                 </button> */}
+//                 {editingSaleId ? (
+//                   <button
+//                     type="button"
+//                     disabled={submitting}
+//                     onClick={(e) => handleSubmit(e, "so")}
+//                     className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                   >
+//                     <Check className="w-4 h-4" />{" "}
+//                     {submitting
+//                       ? t("salesOrder.saving")
+//                       : t("salesOrder.saveEditBtn")}
+//                   </button>
+//                 ) : (
+//                   <>
+//                     <button
+//                       type="button"
+//                       disabled={submitting}
+//                       onClick={(e) => handleSubmit(e, "quotation")}
+//                       className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+//                     >
+//                       {t("salesOrder.saveDraft")}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       disabled={submitting}
+//                       onClick={(e) => handleSubmit(e, "so")}
+//                       className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                     >
+//                       <Check className="w-4 h-4" />{" "}
+//                       {submitting
+//                         ? t("salesOrder.saving")
+//                         : t("salesOrder.saveSo")}
+//                     </button>
+//                   </>
+//                 )}
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* POP-UP SHORTCUT TAMBAH CUSTOMER BARU */}
+//       {showQuickCustomerModal && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-[60] p-4 backdrop-blur-sm"
+//           onClick={() => setShowQuickCustomerModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-indigo-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+//               <div className="flex items-center gap-2">
+//                 <UserPlus className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+//                 <h4 className="text-base font-bold text-slate-800 dark:text-white">
+//                   {t("salesOrder.quickCustomerTitle")}
+//                 </h4>
+//                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">
+//                   Customer
+//                 </span>
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowQuickCustomerModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleQuickCustomerSubmit} className="p-5 space-y-4">
+//               {quickCustError && (
+//                 <div className="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300">
+//                   {quickCustError}
+//                 </div>
+//               )}
+
+//               <div>
+//                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("salesOrder.quickCustomerName")} *
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   autoFocus
+//                   maxLength={150}
+//                   value={quickCustName}
+//                   onChange={(e) => setQuickCustName(e.target.value)}
+//                   placeholder={t("salesOrder.quickCustomerNamePh")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500"
+//                 />
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+//                 <div>
+//                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("contacts.quickPhone")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     maxLength={20}
+//                     value={quickCustPhone}
+//                     onChange={(e) => setQuickCustPhone(e.target.value)}
+//                     placeholder="08..."
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("contacts.quickEmail")}
+//                   </label>
+//                   <input
+//                     type="email"
+//                     maxLength={100}
+//                     value={quickCustEmail}
+//                     onChange={(e) => setQuickCustEmail(e.target.value)}
+//                     placeholder="customer@email.com"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("contacts.quickAddress")}
+//                 </label>
+//                 <textarea
+//                   rows={2}
+//                   value={quickCustAddress}
+//                   onChange={(e) => setQuickCustAddress(e.target.value)}
+//                   placeholder={t("contacts.addressPlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-indigo-500"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowQuickCustomerModal(false)}
+//                   className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   {t("salesOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingQuickCust}
+//                   className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+//                 >
+//                   <Check className="w-4 h-4" />
+//                   {savingQuickCust
+//                     ? t("salesOrder.saving")
+//                     : t("contacts.quickSaveBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/SalesOrderPage.tsx
 import {
   useEffect,
@@ -8080,7 +9971,7 @@ import {
   Search,
   RotateCcw,
   AlertTriangle,
-  Edit
+  Edit,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -8099,6 +9990,7 @@ import {
   compareStringsId,
   compareDateStrings,
 } from "../components/TableColumnTools";
+import SearchableProductSelect from "../components/SearchableProductSelect";
 
 type ProductOption = {
   sku: string;
@@ -8123,17 +10015,6 @@ type SaleItemRow = {
   sub_total?: number;
   product?: { name: string; unit?: string };
 };
-
-// type SaleDoc = {
-//   id: number;
-//   date: string;
-//   due_date?: string | null;
-//   reference_no?: string | null;
-//   total: number;
-//   status: string;
-//   contact?: { name: string };
-//   items: SaleItemRow[];
-// };
 
 type SaleDoc = {
   id: number;
@@ -8184,7 +10065,8 @@ const getFirstProductName = (items: SaleItemRow[]) =>
 
 export default function SalesOrderPage() {
   const { t, locale } = useLanguage();
-  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+  const isEn = locale === "en";
+  const dateLocale = isEn ? "en-US" : "id-ID";
 
   const formatDate = useCallback(
     (s?: string | null) =>
@@ -8573,103 +10455,6 @@ export default function SalesOrderPage() {
   };
 
   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
-
-  // const openCreateModal = () => {
-  //   setModalError("");
-  //   setShowCreateModal(true);
-  // };
-
-  // const handleSubmit = async (
-  //   e: SyntheticEvent,
-  //   action: "so" | "quotation"
-  // ) => {
-  //   e.preventDefault();
-  //   setModalError("");
-  //   setFeedback(null);
-
-  //   if (!contactId) {
-  //     const msg = t("salesOrder.errSelectCustomer");
-  //     setModalError(msg);
-  //     window.alert(msg);
-  //     return;
-  //   }
-
-  //   if (items.some((row) => !row.product_sku)) {
-  //     const msg = t("salesOrder.errSelectProduct");
-  //     setModalError(msg);
-  //     window.alert(msg);
-  //     return;
-  //   }
-
-  //   // Validasi stok kosong (0) atau stok kurang sebelum SO dibuat
-  //   if (action === "so") {
-  //     const requestedBySku = new Map<string, number>();
-  //     for (const row of items) {
-  //       requestedBySku.set(
-  //         row.product_sku,
-  //         (requestedBySku.get(row.product_sku) ?? 0) + Number(row.quantity || 0)
-  //       );
-  //     }
-
-  //     for (const [sku, reqQty] of requestedBySku.entries()) {
-  //       const prod = products.find((p) => p.sku === sku);
-  //       const availableStock = Number(prod?.total_stock ?? 0);
-  //       const prodName = prod?.name || sku;
-
-  //       if (availableStock <= 0) {
-  //         const msg = t("salesOrder.errOutOfStock", { name: prodName, sku });
-  //         setModalError(msg);
-  //         setFeedback({ type: "error", msg });
-  //         window.alert(msg);
-  //         return;
-  //       }
-
-  //       if (reqQty > availableStock) {
-  //         const msg = t("salesOrder.errInsufficientStock", {
-  //           name: prodName,
-  //           sku,
-  //           stock: availableStock,
-  //           qty: reqQty,
-  //         });
-  //         setModalError(msg);
-  //         setFeedback({ type: "error", msg });
-  //         window.alert(msg);
-  //         return;
-  //       }
-  //     }
-  //   }
-
-  //   setSubmitting(true);
-  //   try {
-  //     const res = await api.post("/sales", {
-  //       contact_id: Number(contactId),
-  //       date: soDate,
-  //       due_date: dueDate,
-  //       action,
-  //       items,
-  //     });
-  //     setFeedback({
-  //       type: "success",
-  //       msg: res.data?.message || t("salesOrder.savedSuccess"),
-  //     });
-  //     setShowCreateModal(false);
-  //     setModalError("");
-  //     setContactId("");
-  //     setItems([
-  //       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
-  //     ]);
-  //     clearSwrCacheByPrefix("bmp_sales_");
-  //     await fetchData(true);
-  //     window.dispatchEvent(new CustomEvent("finance-updated"));
-  //   } catch (err) {
-  //     const errMsg = extractApiError(err, t("salesOrder.errSave"));
-  //     setModalError(errMsg);
-  //     setFeedback({ type: "error", msg: errMsg });
-  //     window.alert(errMsg);
-  //   } finally {
-  //     setSubmitting(false);
-  //   }
-  // };
 
   const openCreateModal = () => {
     setEditingSaleId(null);
@@ -9448,7 +11233,7 @@ export default function SalesOrderPage() {
         </div>
       )}
 
-      {/* MODAL BUAT SO BARU */}
+      {/* MODAL BUAT / EDIT SO */}
       {showCreateModal && (
         <div
           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
@@ -9459,9 +11244,6 @@ export default function SalesOrderPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-              {/* <h3 className="text-xl font-bold text-slate-800 dark:text-white">
-                {t("salesOrder.modalCreateTitle")}
-              </h3> */}
               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
                 {editingSaleId
                   ? `${t("salesOrder.modalEditTitle")} — ${editingRefNo}`
@@ -9571,7 +11353,6 @@ export default function SalesOrderPage() {
                     </label>
                     <input
                       type="text"
-                      // value={nextDocNumber}
                       value={editingSaleId ? editingRefNo : nextDocNumber}
                       disabled
                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
@@ -9642,37 +11423,21 @@ export default function SalesOrderPage() {
                               }
                             >
                               <td className="p-1 border border-slate-300 dark:border-slate-600">
-                                <select
-                                  required
+                                <SearchableProductSelect
+                                  products={products}
                                   value={row.product_sku}
-                                  onChange={(e) =>
-                                    updateRow(
-                                      idx,
-                                      "product_sku",
-                                      e.target.value
-                                    )
+                                  onChange={(sku: string | number) =>
+                                    updateRow(idx, "product_sku", sku)
                                   }
-                                  className="w-full p-1.5 text-sm bg-transparent dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none"
-                                >
-                                  <option value="" disabled>
-                                    {t("salesOrder.selectProduct")}
-                                  </option>
-                                  {products.map((p) => {
-                                    const stk = Number(p.total_stock ?? 0);
-                                    return (
-                                      <option key={p.sku} value={p.sku}>
-                                        [{p.sku}] {p.name} (
-                                        {t("salesOrder.stockLabel")} {stk}
-                                        {stk <= 0
-                                          ? ` - ${t(
-                                              "salesOrder.stockEmptyBadge"
-                                            )}`
-                                          : ""}
-                                        )
-                                      </option>
-                                    );
-                                  })}
-                                </select>
+                                  placeholder={t("salesOrder.selectProduct")}
+                                  stockLabel={t("salesOrder.stockLabel")}
+                                  stockEmptyBadge={t(
+                                    "salesOrder.stockEmptyBadge"
+                                  )}
+                                  highlightOutOfStock
+                                  accentColor="indigo"
+                                  isEn={isEn}
+                                />
                                 {isOutOfStock && (
                                   <div className="px-1.5 pb-1 text-[11px] font-bold text-red-600 dark:text-red-400">
                                     {t("salesOrder.rowOutOfStock")}
@@ -9764,23 +11529,6 @@ export default function SalesOrderPage() {
                 >
                   {t("salesOrder.cancel")}
                 </button>
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={(e) => handleSubmit(e, "quotation")}
-                  className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
-                >
-                  {t("salesOrder.saveDraft")}
-                </button>
-                {/* <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={(e) => handleSubmit(e, "so")}
-                  className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
-                >
-                  <Check className="w-4 h-4" />{" "}
-                  {submitting ? t("salesOrder.saving") : t("salesOrder.saveSo")}
-                </button> */}
                 {editingSaleId ? (
                   <button
                     type="button"
