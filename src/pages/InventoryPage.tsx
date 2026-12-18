@@ -6872,7 +6872,7 @@ export default function InventoryPage() {
           >
             <Plus className="w-4 h-4" /> {t("invPage.btnOpname")}
           </button>
-          <button
+          {/* <button
             type="button"
             onClick={() => {
               setInDate(todayStr());
@@ -6905,7 +6905,7 @@ export default function InventoryPage() {
             className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 shadow-sm transition-colors"
           >
             <ArrowUpCircle className="w-4 h-4" /> {t("invPage.btnStockOut")}
-          </button>
+          </button> */}
         </div>
       </div>
 
