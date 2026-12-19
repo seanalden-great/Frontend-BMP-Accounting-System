@@ -548,6 +548,277 @@
 //   );
 // }
 
+// // src/App.tsx
+// import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+// import Layout from "./components/Layout";
+// import ProtectedRoute from "./components/ProtectedRoute";
+// import PermissionRoute from "./components/PermissionRoute";
+// import { AuthProvider } from "../contexts/AuthContext";
+// import { LanguageProvider } from "../contexts/LanguageContext";
+
+// // Auth
+// import LoginPage from "./pages/auth/LoginPage";
+// import RegisterPage from "./pages/auth/RegisterPage";
+
+// // Core & Master
+// import Dashboard from "./pages/Dashboard";
+// import ApprovalsPage from "./pages/ApprovalsPage";
+// import AccountPage from "./pages/AccountPage";
+// import ProductPage from "./pages/ProductPage";
+// import ProductDetailPage from "./pages/ProductDetailPage";
+// import CategoryPage from "./pages/CategoryPage";
+// import ContactPage from "./pages/ContactPage";
+// import ExpensePage from "./pages/ExpensePage";
+// import FixedAssetPage from "./pages/FixedAssetPage";
+// import FinancialReportPage from "./pages/FinancialReportPage";
+// import SettingPage from "./pages/SettingPage";
+// import RolePermissionsPage from "./pages/RolePermissionPage";
+// import UsersManagementPage from "./pages/UsersManagementPage";
+// import ProfilePage from "./pages/ProfilePage";
+// import FAQPage from "./pages/FAQPage";
+// import AuditLogPage from "./pages/AuditLogPage";
+
+// // Inventori & Gudang
+// import InventoryDashboardPage from "./pages/InventoryDashboardPage";
+// import WarehousesPage from "./pages/WarehousesPage";
+// import StockInPage from "./pages/StockInPage";
+// import StockOutPage from "./pages/StockOutPage";
+// import InventoryPage from "./pages/InventoryPage";
+// import InventoryReportPage from "./pages/InventoryReportPage";
+
+// // Pembelian (Purchase)
+// import PurchaseOverviewPage from "./pages/PurchaseOverviewPage";
+// import PurchaseOrderPage from "./pages/PurchaseOrderPage";
+// import PurchaseDeliveryPage from "./pages/PurchaseDeliveryPage";
+// import PurchaseBillPage from "./pages/PurchaseBillPage";
+// import PurchaseAgingPage from "./pages/PurchaseAgingPage";
+
+// // Penjualan (Sales)
+// import SalesOverviewPage from "./pages/SalesOverviewPage";
+// import SalesOrderPage from "./pages/SalesOrderPage";
+// import SalesDeliveryPage from "./pages/SalesDeliveryPage";
+// import SalesInvoicePage from "./pages/SalesInvoicePage";
+// import SalesAgingPage from "./pages/SalesAgingPage";
+
+// // Kas, Bank & Payroll
+// import JournalsPage from "./pages/Journals";
+// import JournalLedgerPage from "./pages/JournalLedgerPage";
+// import BankReconciliationPage from "./pages/BankReconciliationPage";
+// import PayrollPage from "./pages/PayrollPage";
+
+// // Print Pages (Tanpa Layout Sidebar/Header)
+// import PrintPurchaseQuotationPage from "./pages/PrintPurchaseQuotationPage";
+// import PrintSaleQuotationPage from "./pages/PrintSaleQuotationPage";
+// import PrintDeliveryNotePage from "./pages/PrintDeliveryNotePage";
+
+// import WorkspaceBoardPage from "./pages/WorkspaceBoardPage";
+
+// export default function App() {
+//   return (
+//     <BrowserRouter>
+//       <LanguageProvider>
+//         <AuthProvider>
+//           <Routes>
+//             {/* Rute Publik */}
+//             <Route path="/login" element={<LoginPage />} />
+//             <Route path="/register" element={<RegisterPage />} />
+
+//             {/* Rute Terproteksi Login */}
+//             <Route element={<ProtectedRoute />}>
+//               {/* Halaman Cetak (Di luar Layout, tetap diproteksi per modul) */}
+//               <Route element={<PermissionRoute permissionKey="Pembelian" />}>
+//                 <Route
+//                   path="/purchase/print-quotation/:id"
+//                   element={<PrintPurchaseQuotationPage />}
+//                 />
+//               </Route>
+//               <Route element={<PermissionRoute permissionKey="Penjualan" />}>
+//                 <Route
+//                   path="/sales/print-quotation/:id"
+//                   element={<PrintSaleQuotationPage />}
+//                 />
+//                 <Route
+//                   path="/sales/print-delivery-note/:id"
+//                   element={<PrintDeliveryNotePage />}
+//                 />
+//               </Route>
+
+//               <Route path="/workspace" element={<WorkspaceBoardPage />} />
+
+//               {/* Halaman Utama dengan Layout */}
+//               <Route path="/" element={<Layout />}>
+//                 <Route element={<PermissionRoute permissionKey="Dashboard" />}>
+//                   <Route index element={<Dashboard />} />
+//                 </Route>
+
+//                 <Route
+//                   element={<PermissionRoute permissionKey="Persetujuan" />}
+//                 >
+//                   <Route path="approvals" element={<ApprovalsPage />} />
+//                 </Route>
+
+//                 {/* Penjualan */}
+//                 <Route element={<PermissionRoute permissionKey="Penjualan" />}>
+//                   <Route
+//                     path="sales/overview"
+//                     element={<SalesOverviewPage />}
+//                   />
+//                   <Route path="sales/order" element={<SalesOrderPage />} />
+//                   <Route
+//                     path="sales/delivery"
+//                     element={<SalesDeliveryPage />}
+//                   />
+//                   <Route path="sales/bill" element={<SalesInvoicePage />} />
+//                   <Route path="sales/aging" element={<SalesAgingPage />} />
+//                 </Route>
+
+//                 {/* Pembelian */}
+//                 <Route element={<PermissionRoute permissionKey="Pembelian" />}>
+//                   <Route
+//                     path="purchase/overview"
+//                     element={<PurchaseOverviewPage />}
+//                   />
+//                   <Route
+//                     path="purchase/order"
+//                     element={<PurchaseOrderPage />}
+//                   />
+//                   <Route
+//                     path="purchase/delivery"
+//                     element={<PurchaseDeliveryPage />}
+//                   />
+//                   <Route path="purchase/bill" element={<PurchaseBillPage />} />
+//                   <Route
+//                     path="purchase/aging"
+//                     element={<PurchaseAgingPage />}
+//                   />
+//                 </Route>
+
+//                 {/* Biaya */}
+//                 <Route element={<PermissionRoute permissionKey="Biaya" />}>
+//                   <Route path="expenses" element={<ExpensePage />} />
+//                 </Route>
+
+//                 {/* Master Produk & Kategori */}
+//                 <Route element={<PermissionRoute permissionKey="Produk" />}>
+//                   <Route path="produk" element={<ProductPage />} />
+//                   <Route path="produk/:id" element={<ProductDetailPage />} />
+//                   <Route path="categories" element={<CategoryPage />} />
+//                 </Route>
+
+//                 {/* Inventori & Gudang */}
+//                 <Route element={<PermissionRoute permissionKey="Inventori" />}>
+//                   <Route
+//                     path="inventory/dashboard"
+//                     element={<InventoryDashboardPage />}
+//                   />
+//                   <Route path="warehouses" element={<WarehousesPage />} />
+//                   <Route path="inventory/stock-in" element={<StockInPage />} />
+//                   <Route
+//                     path="inventory/stock-out"
+//                     element={<StockOutPage />}
+//                   />
+//                   <Route path="inventory" element={<InventoryPage />} />
+//                   <Route
+//                     path="inventory/report"
+//                     element={<InventoryReportPage />}
+//                   />
+//                 </Route>
+
+//                 {/* Aset Tetap */}
+//                 <Route element={<PermissionRoute permissionKey="Aset Tetap" />}>
+//                   <Route path="fixed-assets" element={<FixedAssetPage />} />
+//                 </Route>
+
+//                 {/* Kas & Bank */}
+//                 <Route element={<PermissionRoute permissionKey="Kas & Bank" />}>
+//                   <Route path="journals" element={<JournalsPage />} />
+//                   <Route
+//                     path="journals/ledger"
+//                     element={<JournalLedgerPage />}
+//                   />
+//                   <Route
+//                     path="journals/reconciliation"
+//                     element={<BankReconciliationPage />}
+//                   />
+//                 </Route>
+
+//                 {/* Akun CoA */}
+//                 <Route element={<PermissionRoute permissionKey="Akun CoA" />}>
+//                   <Route path="accounts" element={<AccountPage />} />
+//                 </Route>
+
+//                 {/* Kontak */}
+//                 <Route element={<PermissionRoute permissionKey="Kontak" />}>
+//                   <Route path="contacts" element={<ContactPage />} />
+//                 </Route>
+
+//                 {/* Penggajian */}
+//                 <Route element={<PermissionRoute permissionKey="Penggajian" />}>
+//                   <Route path="payroll" element={<PayrollPage />} />
+//                 </Route>
+
+//                 {/* Laporan Keuangan */}
+//                 <Route
+//                   element={<PermissionRoute permissionKey="Laporan Keuangan" />}
+//                 >
+//                   <Route
+//                     path="reports/profit-loss"
+//                     element={<FinancialReportPage />}
+//                   />
+//                   <Route
+//                     path="reports/balance-sheet"
+//                     element={<FinancialReportPage />}
+//                   />
+//                   <Route
+//                     path="reports/cash-flow"
+//                     element={<FinancialReportPage />}
+//                   />
+//                 </Route>
+
+//                 {/* Activity Log */}
+//                 <Route
+//                   element={
+//                     <PermissionRoute
+//                       allowedRoles={[
+//                         "Direktur",
+//                         "Developer",
+//                         "Admin",
+//                         "HEAD/SPV",
+//                       ]}
+//                     />
+//                   }
+//                 >
+//                   <Route path="audit-logs" element={<AuditLogPage />} />
+//                 </Route>
+
+//                 {/* Pengaturan */}
+//                 <Route element={<PermissionRoute permissionKey="Pengaturan" />}>
+//                   <Route path="settings" element={<SettingPage />} />
+//                   <Route
+//                     path="settings/roles"
+//                     element={<RolePermissionsPage />}
+//                   />
+//                   <Route
+//                     path="settings/users"
+//                     element={<UsersManagementPage />}
+//                   />
+//                 </Route>
+
+//                 {/* Profil & Bantuan (Terbuka untuk semua user login) */}
+//                 <Route path="profile" element={<ProfilePage />} />
+//                 <Route path="faq" element={<FAQPage />} />
+//               </Route>
+//             </Route>
+
+//             {/* Fallback jika URL tidak ditemukan */}
+//             <Route path="*" element={<Navigate to="/" replace />} />
+//           </Routes>
+//         </AuthProvider>
+//       </LanguageProvider>
+//     </BrowserRouter>
+//   );
+// }
+
 // src/App.tsx
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
@@ -606,11 +877,10 @@ import JournalLedgerPage from "./pages/JournalLedgerPage";
 import BankReconciliationPage from "./pages/BankReconciliationPage";
 import PayrollPage from "./pages/PayrollPage";
 
-// Print Pages (Tanpa Layout Sidebar/Header)
+// Print Pages & Full-Screen Workspace (Tanpa Layout Sidebar/Header)
 import PrintPurchaseQuotationPage from "./pages/PrintPurchaseQuotationPage";
 import PrintSaleQuotationPage from "./pages/PrintSaleQuotationPage";
 import PrintDeliveryNotePage from "./pages/PrintDeliveryNotePage";
-
 import WorkspaceBoardPage from "./pages/WorkspaceBoardPage";
 
 export default function App() {
@@ -643,7 +913,10 @@ export default function App() {
                 />
               </Route>
 
-              <Route path="/workspace" element={<WorkspaceBoardPage />} />
+              {/* Workspace Layar Penuh (Terproteksi modul Workspace) */}
+              <Route element={<PermissionRoute permissionKey="Workspace" />}>
+                <Route path="/workspace" element={<WorkspaceBoardPage />} />
+              </Route>
 
               {/* Halaman Utama dengan Layout */}
               <Route path="/" element={<Layout />}>
@@ -804,9 +1077,13 @@ export default function App() {
                   />
                 </Route>
 
-                {/* Profil & Bantuan (Terbuka untuk semua user login) */}
+                {/* Bantuan / FAQ */}
+                <Route element={<PermissionRoute permissionKey="FAQ" />}>
+                  <Route path="faq" element={<FAQPage />} />
+                </Route>
+
+                {/* Profil Akun (Terbuka untuk semua user login) */}
                 <Route path="profile" element={<ProfilePage />} />
-                <Route path="faq" element={<FAQPage />} />
               </Route>
             </Route>
 
