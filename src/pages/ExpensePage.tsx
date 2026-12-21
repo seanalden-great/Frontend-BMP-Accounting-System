@@ -31511,6 +31511,7 @@ export default function ExpensesPage() {
                                     </div>
                                 </div>
 
+
                                 <div className="flex items-center justify-end gap-3">
                                     <button
                                         type="button"
