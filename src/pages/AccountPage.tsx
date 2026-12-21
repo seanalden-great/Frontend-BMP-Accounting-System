@@ -5811,6 +5811,11 @@ import {
   Trash2,
   Save,
   RotateCcw,
+  Eye,
+  Calendar,
+  ArrowUpDown,
+  Clock,
+  CheckCircle2,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -5871,6 +5876,66 @@ type AccountPageCache = {
     can_update: boolean;
     can_delete: boolean;
   };
+};
+
+type ContraAccountItem = {
+  id: number;
+  account_code: string;
+  account_name: string;
+  debit: number;
+  credit: number;
+};
+
+type AccountActivityRow = {
+  entry_id: number;
+  journal_id: number;
+  date: string;
+  reference_no: string;
+  description: string;
+  source: string;
+  account_code: string;
+  account_name: string;
+  debit: number;
+  credit: number;
+  running_balance: number;
+  is_reconciled: boolean;
+  contra_accounts: ContraAccountItem[];
+};
+
+type PendingExpenseActivity = {
+  id: number;
+  date: string;
+  kbd_no?: string | null;
+  reference_no?: string | null;
+  account_code: string;
+  status: string;
+  amount: number;
+  ppn_amount: number;
+  pph_amount: number;
+  net_amount: number;
+  description: string;
+  reimbursement_title?: string | null;
+};
+
+type AccountActivityPayload = {
+  account: {
+    code: string;
+    name: string;
+    isHeader: boolean;
+    pos: "D" | "K" | "-";
+    effectivePos: "D" | "K";
+    level: number;
+    childCodeCount: number;
+  };
+  summary: {
+    opening_balance: number;
+    total_debit: number;
+    total_credit: number;
+    ending_balance: number;
+    activity_count: number;
+  };
+  activities: AccountActivityRow[];
+  pendingExpenses: PendingExpenseActivity[];
 };
 
 type AccTextCol = "code" | "name" | "pos";
@@ -6084,6 +6149,8 @@ export default function AccountPage() {
   const { t, locale } = useLanguage();
   const dateLocale = locale === "en" ? "en-US" : "id-ID";
 
+  const isEn = locale === "en";
+
   const colLabels = useMemo<Record<AccSortCol, string>>(
     () => ({
       code: t("accounts.colCode"),
@@ -6151,6 +6218,172 @@ export default function AccountPage() {
   const [formIsHeader, setFormIsHeader] = useState(false);
   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
   const [formLevel, setFormLevel] = useState<number>(0);
+
+  // ================= MODAL DETAIL RIWAYAT AKTIVITAS AKUN =================
+  const [detailAccount, setDetailAccount] = useState<AccountRow | null>(null);
+  const [detailStartDate, setDetailStartDate] = useState("");
+  const [detailEndDate, setDetailEndDate] = useState("");
+  const [detailSearch, setDetailSearch] = useState("");
+  const [detailSourceFilter, setDetailSourceFilter] = useState("");
+  const [detailOrder, setDetailOrder] = useState<"desc" | "asc">("desc");
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailData, setDetailData] = useState<AccountActivityPayload | null>(
+    null
+  );
+  const detailSeqRef = useRef(0);
+
+  const isDetailDateInvalid = Boolean(
+    detailStartDate && detailEndDate && detailStartDate > detailEndDate
+  );
+
+  const formatActivityDate = useCallback(
+    (s?: string | null) => {
+      if (!s) return "-";
+      const d = new Date(s);
+      if (Number.isNaN(d.getTime())) return s;
+      return d.toLocaleDateString(dateLocale, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    },
+    [dateLocale]
+  );
+
+  const fetchAccountActivities = useCallback(
+    async (accCode: string, sDate: string, eDate: string) => {
+      const seq = ++detailSeqRef.current;
+      setDetailLoading(true);
+      setDetailError("");
+
+      try {
+        const params: Record<string, string> = {};
+        if (sDate) params.start_date = sDate;
+        if (eDate) params.end_date = eDate;
+
+        const res = await api.get(
+          `/accounts/${encodeURIComponent(accCode)}/activities`,
+          { params }
+        );
+        if (seq !== detailSeqRef.current) return;
+        setDetailData(res.data?.data ?? null);
+      } catch (err) {
+        if (seq !== detailSeqRef.current) return;
+        setDetailError(
+          extractApiError(
+            err,
+            isEn
+              ? "Failed to load account activity history."
+              : "Gagal memuat riwayat aktivitas akun."
+          )
+        );
+      } finally {
+        if (seq === detailSeqRef.current) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [isEn]
+  );
+
+  const openDetailModal = (acc: AccountRow) => {
+    setDetailAccount(acc);
+    setDetailStartDate("");
+    setDetailEndDate("");
+    setDetailSearch("");
+    setDetailSourceFilter("");
+    setDetailOrder("desc");
+    setDetailData(null);
+    setDetailError("");
+  };
+
+  const closeDetailModal = () => {
+    detailSeqRef.current += 1;
+    setDetailAccount(null);
+    setDetailData(null);
+    setDetailError("");
+  };
+
+  // Auto-fetch setiap kali modal dibuka atau rentang tanggal diubah
+  useEffect(() => {
+    if (!detailAccount) return;
+    if (isDetailDateInvalid) return;
+    fetchAccountActivities(detailAccount.code, detailStartDate, detailEndDate);
+  }, [
+    detailAccount,
+    detailStartDate,
+    detailEndDate,
+    isDetailDateInvalid,
+    fetchAccountActivities,
+  ]);
+
+  const applyQuickRange = (preset: "all" | "this-month" | "this-year") => {
+    if (preset === "all") {
+      setDetailStartDate("");
+      setDetailEndDate("");
+      return;
+    }
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const today = `${y}-${m}-${String(now.getDate()).padStart(2, "0")}`;
+
+    if (preset === "this-month") {
+      setDetailStartDate(`${y}-${m}-01`);
+      setDetailEndDate(today);
+    } else {
+      setDetailStartDate(`${y}-01-01`);
+      setDetailEndDate(today);
+    }
+  };
+
+  const detailSourceOptions = useMemo(() => {
+    const list = detailData?.activities ?? [];
+    return Array.from(new Set(list.map((a) => a.source))).sort();
+  }, [detailData?.activities]);
+
+  const filteredDetailActivities = useMemo(() => {
+    const list = detailData?.activities ?? [];
+    const q = detailSearch.trim().toLowerCase();
+
+    const matched = list.filter((row) => {
+      if (detailSourceFilter && row.source !== detailSourceFilter) {
+        return false;
+      }
+      if (q !== "") {
+        const contraText = row.contra_accounts
+          .map((c) => `${c.account_code} ${c.account_name}`)
+          .join(" ");
+        const hay = [
+          formatActivityDate(row.date),
+          row.reference_no,
+          row.description,
+          row.source,
+          row.account_code,
+          row.account_name,
+          contraText,
+          row.debit > 0 ? String(row.debit) : "",
+          row.credit > 0 ? String(row.credit) : "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return detailOrder === "desc" ? [...matched].reverse() : matched;
+  }, [
+    detailData?.activities,
+    detailSearch,
+    detailSourceFilter,
+    detailOrder,
+    formatActivityDate,
+  ]);
+
+  const formatSignedRp = (val: number) =>
+    val < 0 ? `(${formatRp(Math.abs(val))})` : formatRp(val);
 
   const fetchAccounts = useCallback(
     async (forceRefresh = false) => {
@@ -6723,7 +6956,7 @@ export default function AccountPage() {
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-24"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-32"
               >
                 {t("accounts.colAction")}
               </th>
@@ -6828,8 +7061,44 @@ export default function AccountPage() {
                       ? `(${formatRp(Math.abs(acc.sisa))})`
                       : "-"}
                   </td>
-                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+                  {/* <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
                     <div className="flex items-center justify-center gap-1.5">
+                      {permissions.can_update && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(acc)}
+                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+                          title={t("accounts.editTitle")}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
+                      {permissions.can_delete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(acc)}
+                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+                          title={t("accounts.deleteTitle")}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </td> */}
+                  <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+                    <div className="flex items-center justify-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openDetailModal(acc)}
+                        className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+                        title={
+                          isEn
+                            ? "View Account Activity History"
+                            : "Lihat Riwayat Aktivitas Akun"
+                        }
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
                       {permissions.can_update && (
                         <button
                           type="button"
@@ -7056,6 +7325,462 @@ export default function AccountPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL DETAIL RIWAYAT AKTIVITAS AKUN COA */}
+      {detailAccount && (
+        <div
+          className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-3 sm:p-4 backdrop-blur-sm"
+          onClick={closeDetailModal}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border-t-4 border-indigo-600 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Modal */}
+            <div className="flex justify-between items-start gap-4 p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 shrink-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-extrabold border border-indigo-200 dark:border-indigo-800">
+                    {detailAccount.code}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white truncate">
+                    {detailAccount.name}
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                    {detailAccount.isHeader
+                      ? isEn
+                        ? `Header (${detailData?.account.childCodeCount ?? 0} sub-accounts)`
+                        : `Header (${detailData?.account.childCodeCount ?? 0} sub-akun)`
+                      : isEn
+                      ? "Detail Account"
+                      : "Akun Detail"}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
+                    Normal:{" "}
+                    {(detailData?.account.effectivePos ?? detailAccount.pos) === "K"
+                      ? isEn
+                        ? "Credit (K)"
+                        : "Kredit (K)"
+                      : isEn
+                      ? "Debit (D)"
+                      : "Debit (D)"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {isEn
+                    ? "Complete chronological history of all transactions and events associated with this account."
+                    : "Seluruh riwayat aktivitas, mutasi, dan kejadian transaksi yang terkait dengan akun ini."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDetailModal}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1.5 shadow-sm shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Filter Rentang Tanggal + Preset + Search */}
+            <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 space-y-3 shrink-0">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                {/* Rentang Tanggal */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                    <Calendar className="w-4 h-4 text-indigo-500" />
+                    {isEn ? "Period:" : "Periode:"}
+                  </span>
+                  <input
+                    type="date"
+                    value={detailStartDate}
+                    max={detailEndDate || undefined}
+                    onChange={(e) => setDetailStartDate(e.target.value)}
+                    className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+                  />
+                  <span className="text-slate-400 font-bold">-</span>
+                  <input
+                    type="date"
+                    value={detailEndDate}
+                    min={detailStartDate || undefined}
+                    onChange={(e) => setDetailEndDate(e.target.value)}
+                    className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+                  />
+
+                  <div className="inline-flex items-center gap-1 ml-1">
+                    <button
+                      type="button"
+                      onClick={() => applyQuickRange("all")}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                        !detailStartDate && !detailEndDate
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {isEn ? "All" : "Semua"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyQuickRange("this-month")}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200 transition-colors"
+                    >
+                      {isEn ? "This Month" : "Bulan Ini"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyQuickRange("this-year")}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200 transition-colors"
+                    >
+                      {isEn ? "This Year" : "Tahun Ini"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Search + Filter Sumber Kejadian + Urutan */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  <select
+                    value={detailSourceFilter}
+                    onChange={(e) => setDetailSourceFilter(e.target.value)}
+                    className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">
+                      {isEn ? "All Event Types" : "Semua Sumber Kejadian"}
+                    </option>
+                    {detailSourceOptions.map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="relative flex-1 sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={detailSearch}
+                      onChange={(e) => setDetailSearch(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? "Search ref, desc, contra..."
+                          : "Cari ref, uraian, akun lawan..."
+                      }
+                      className="w-full pl-8 pr-7 py-1.5 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {detailSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailSearch("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDetailOrder((prev) => (prev === "desc" ? "asc" : "desc"))
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+                    title={isEn ? "Toggle sort order" : "Ubah urutan tanggal"}
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    {detailOrder === "desc"
+                      ? isEn
+                        ? "Newest"
+                        : "Terbaru"
+                      : isEn
+                      ? "Oldest"
+                      : "Terlama"}
+                  </button>
+                </div>
+              </div>
+
+              {isDetailDateInvalid && (
+                <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                  {isEn
+                    ? "Start date cannot be later than end date."
+                    : "Tanggal awal tidak boleh lebih besar dari tanggal akhir."}
+                </p>
+              )}
+
+              {detailError && (
+                <div className="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300">
+                  {detailError}
+                </div>
+              )}
+
+              {/* Ringkasan Saldo 4 Kartu */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+                  <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    {isEn ? "Opening Balance" : "Saldo Awal"}
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-slate-800 dark:text-white mt-0.5">
+                    {detailLoading
+                      ? "..."
+                      : formatSignedRp(detailData?.summary.opening_balance ?? 0)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/50">
+                  <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+                    {isEn ? "Period Debit" : "Mutasi Debit"}
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                    {detailLoading
+                      ? "..."
+                      : formatRp(detailData?.summary.total_debit ?? 0)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/50">
+                  <div className="text-[11px] font-bold uppercase text-blue-700 dark:text-blue-400">
+                    {isEn ? "Period Credit" : "Mutasi Kredit"}
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-blue-700 dark:text-blue-300 mt-0.5">
+                    {detailLoading
+                      ? "..."
+                      : formatRp(detailData?.summary.total_credit ?? 0)}
+                  </div>
+                </div>
+                <div className="p-3 rounded-lg bg-indigo-50/80 dark:bg-indigo-900/25 border border-indigo-200 dark:border-indigo-800/60">
+                  <div className="text-[11px] font-bold uppercase text-indigo-700 dark:text-indigo-300">
+                    {isEn ? "Ending Balance" : "Saldo Akhir"}
+                  </div>
+                  <div
+                    className={`text-sm sm:text-base font-black mt-0.5 ${
+                      (detailData?.summary.ending_balance ?? 0) < 0
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-indigo-700 dark:text-indigo-300"
+                    }`}
+                  >
+                    {detailLoading
+                      ? "..."
+                      : formatSignedRp(detailData?.summary.ending_balance ?? 0)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Body Scrollable: Tabel Riwayat Aktivitas */}
+            <div className="overflow-y-auto flex-1 p-4 space-y-4">
+              <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-xl">
+                <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[820px]">
+                  <thead className="bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 sticky top-0 z-10">
+                    <tr>
+                      <th className="p-3 w-28 text-center">
+                        {isEn ? "Date" : "Tanggal"}
+                      </th>
+                      <th className="p-3 w-44">
+                        {isEn ? "Reference & Event" : "No. Ref & Kejadian"}
+                      </th>
+                      <th className="p-3">
+                        {isEn
+                          ? "Description & Counter Account"
+                          : "Uraian Aktivitas & Akun Lawan"}
+                      </th>
+                      <th className="p-3 w-32 text-right">Debit</th>
+                      <th className="p-3 w-32 text-right">
+                        {isEn ? "Credit" : "Kredit"}
+                      </th>
+                      <th className="p-3 w-36 text-right bg-indigo-50/80 dark:bg-indigo-900/30">
+                        {isEn ? "Balance" : "Saldo"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                    {detailLoading ? (
+                      Array.from({ length: 5 }).map((_, i) => (
+                        <tr key={i} className="animate-pulse">
+                          {Array.from({ length: 6 }).map((__, c) => (
+                            <td key={c} className="p-3">
+                              <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+                            </td>
+                          ))}
+                        </tr>
+                      ))
+                    ) : filteredDetailActivities.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="p-10 text-center text-slate-500 dark:text-slate-400"
+                        >
+                          {detailSearch || detailSourceFilter
+                            ? isEn
+                              ? "No activities match your current search/filter."
+                              : "Tidak ada aktivitas yang cocok dengan pencarian/filter."
+                            : isEn
+                            ? "No recorded journal activity for this account in the selected period."
+                            : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
+                        </td>
+                      </tr>
+                    ) : (
+                      <>
+                        {detailStartDate &&
+                          detailOrder === "asc" &&
+                          !detailSearch &&
+                          !detailSourceFilter && (
+                            <tr className="bg-amber-50/60 dark:bg-amber-900/15 font-semibold">
+                              <td className="p-3 text-center text-slate-500">
+                                {formatActivityDate(detailStartDate)}
+                              </td>
+                              <td className="p-3 text-slate-400">-</td>
+                              <td className="p-3 font-bold uppercase text-amber-800 dark:text-amber-300">
+                                {isEn
+                                  ? "Opening Balance (Before Period)"
+                                  : "Saldo Awal (Sebelum Periode)"}
+                              </td>
+                              <td className="p-3 text-right text-slate-400">-</td>
+                              <td className="p-3 text-right text-slate-400">-</td>
+                              <td className="p-3 text-right font-black bg-indigo-50/40 dark:bg-indigo-900/20">
+                                {formatSignedRp(
+                                  detailData?.summary.opening_balance ?? 0
+                                )}
+                              </td>
+                            </tr>
+                          )}
+
+                        {filteredDetailActivities.map((act) => (
+                          <tr
+                            key={act.entry_id}
+                            className="hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors"
+                          >
+                            <td className="p-3 text-center whitespace-nowrap font-medium text-slate-600 dark:text-slate-300">
+                              {formatActivityDate(act.date)}
+                            </td>
+                            <td className="p-3">
+                              <div className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 break-all">
+                                {act.reference_no}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
+                                  {act.source}
+                                </span>
+                                {act.is_reconciled && (
+                                  <span
+                                    title={
+                                      isEn ? "Reconciled" : "Sudah Terekonsiliasi"
+                                    }
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400"
+                                  >
+                                    <CheckCircle2 className="w-2.5 h-2.5" /> Rekonsil
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="p-3">
+                              <div className="font-medium text-slate-800 dark:text-slate-100 whitespace-pre-line">
+                                {act.description}
+                              </div>
+                              {detailAccount.isHeader && (
+                                <div className="mt-1 text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">
+                                  {isEn ? "Sub-account:" : "Akun:"} [{act.account_code}]{" "}
+                                  {act.account_name}
+                                </div>
+                              )}
+                              {act.contra_accounts.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                  <span className="text-[10px] font-semibold text-slate-400">
+                                    {isEn ? "Counter:" : "Lawan:"}
+                                  </span>
+                                  {act.contra_accounts.map((c) => (
+                                    <span
+                                      key={c.id}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/80 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+                                    >
+                                      <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                        [{c.account_code}]
+                                      </span>
+                                      <span>{c.account_name}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-3 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                              {act.debit > 0 ? formatRp(act.debit) : "-"}
+                            </td>
+                            <td className="p-3 text-right font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                              {act.credit > 0 ? formatRp(act.credit) : "-"}
+                            </td>
+                            <td
+                              className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${
+                                act.running_balance < 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : "text-slate-800 dark:text-white"
+                              }`}
+                            >
+                              {formatSignedRp(act.running_balance)}
+                            </td>
+                          </tr>
+                        ))}
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pengajuan Biaya Belum Dibayar (Belum Masuk Jurnal) jika ada */}
+              {!detailLoading &&
+                detailData &&
+                detailData.pendingExpenses.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-900/15 p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300 uppercase">
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isEn
+                          ? `Unpaid Expenses Linked to This Account (${detailData.pendingExpenses.length} items — Not Yet Posted to Journal)`
+                          : `Pengajuan Biaya Belum Dibayar Terkait Akun Ini (${detailData.pendingExpenses.length} item — Belum Terjurnal)`}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {detailData.pendingExpenses.map((pe) => (
+                        <div
+                          key={pe.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-slate-800 border border-amber-200/70 dark:border-amber-800/40 rounded-lg px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 dark:text-white">
+                              {pe.description}
+                            </div>
+                            <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                              {formatActivityDate(pe.date)}
+                              {pe.kbd_no ? ` • KBD: ${pe.kbd_no}` : ""}
+                              {pe.reimbursement_title
+                                ? ` • ${pe.reimbursement_title}`
+                                : ""}
+                            </div>
+                          </div>
+                          <div className="font-extrabold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                            {formatRp(pe.net_amount)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </div>
+
+            {/* Footer Modal */}
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                {isEn
+                  ? `Showing ${filteredDetailActivities.length} of ${
+                      detailData?.summary.activity_count ?? 0
+                    } recorded journal activities`
+                  : `Menampilkan ${filteredDetailActivities.length} dari ${
+                      detailData?.summary.activity_count ?? 0
+                    } aktivitas jurnal tercatat`}
+              </span>
+              <button
+                type="button"
+                onClick={closeDetailModal}
+                className="px-5 py-2 rounded-lg bg-slate-800 dark:bg-slate-600 hover:bg-slate-900 dark:hover:bg-slate-500 text-white font-bold transition-colors"
+              >
+                {isEn ? "Close" : "Tutup"}
+              </button>
+            </div>
           </div>
         </div>
       )}
