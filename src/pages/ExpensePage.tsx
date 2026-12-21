@@ -28572,9 +28572,8 @@ export default function ExpensesPage() {
                 const url = window.URL.createObjectURL(new Blob([res.data]));
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `${
-                    mode === "reimbursement" ? "KBD_Reimbursement_" : "KBD_"
-                }${todayStr()}.csv`;
+                a.download = `${mode === "reimbursement" ? "KBD_Reimbursement_" : "KBD_"
+                    }${todayStr()}.csv`;
                 a.click();
                 window.URL.revokeObjectURL(url);
                 clearSwrCacheByPrefix(CACHE_PREFIX);
@@ -28962,7 +28961,7 @@ export default function ExpensesPage() {
                 pph_account_code:
                     nextPph > 0
                         ? it.pph_account_code ||
-                          suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                        suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
                         : it.pph_account_code,
             };
         });
@@ -29038,7 +29037,7 @@ export default function ExpensesPage() {
             pph_account_code:
                 nextPph > 0
                     ? it.pph_account_code ||
-                      suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                    suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
                     : "",
         }));
     };
@@ -29072,7 +29071,7 @@ export default function ExpensesPage() {
                 pph_account_code:
                     nextPph > 0
                         ? it.pph_account_code ||
-                          suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                        suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
                         : "",
             };
         });
@@ -29570,54 +29569,55 @@ export default function ExpensesPage() {
                 </td>
                 <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
                     <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
-                    {exp.reimbursement_title && (
-                        <div className="mb-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 text-[11px] font-bold">
-                                <Receipt className="w-3 h-3" /> {exp.reimbursement_title}
-                            </span>
-                        </div>
-                    )}
-                    <div>{exp.description}</div>
-                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                        {exp.account && (
-                            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                [{exp.account.code}] {exp.account.name}
-                            </span>
+                        {exp.reimbursement_title && (
+                            <div className="mb-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 text-[11px] font-bold">
+                                    <Receipt className="w-3 h-3" /> {exp.reimbursement_title}
+                                </span>
+                            </div>
                         )}
-                        {exp.reference_no && <span>• {exp.reference_no}</span>}
-                    </div>
-                    {(ppn > 0 || pph > 0) && (
-                        <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
-                            {ppn > 0 && (
-                                <span
-                                    title={ppnAccLabel || undefined}
-                                    className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-semibold"
-                                >
-                                    +PPN{ppnPctDisplay ? ` (${ppnPctDisplay}%)` : ""}:{" "}
-                                    {formatRp(ppn)}
-                                    {ppnAccLabel && (
-                                        <span className="ml-1 opacity-80 font-mono">
-                                            • {ppnAccLabel}
-                                        </span>
-                                    )}
+                        <div>{exp.description}</div>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                            {exp.account && (
+                                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                    [{exp.account.code}] {exp.account.name}
                                 </span>
                             )}
-                            {pph > 0 && (
-                                <span
-                                    title={pphAccLabel || undefined}
-                                    className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40 font-semibold"
-                                >
-                                    -PPh{pphPctDisplay ? ` (${pphPctDisplay}%)` : ""}:{" "}
-                                    {formatRp(pph)}
-                                    {pphAccLabel && (
-                                        <span className="ml-1 opacity-80 font-mono">
-                                            • {pphAccLabel}
-                                        </span>
-                                    )}
-                                </span>
-                            )}
+                            {exp.reference_no && <span>• {exp.reference_no}</span>}
                         </div>
-                    )}
+                        {(ppn > 0 || pph > 0) && (
+                            <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
+                                {ppn > 0 && (
+                                    <span
+                                        title={ppnAccLabel || undefined}
+                                        className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-semibold"
+                                    >
+                                        +PPN{ppnPctDisplay ? ` (${ppnPctDisplay}%)` : ""}:{" "}
+                                        {formatRp(ppn)}
+                                        {ppnAccLabel && (
+                                            <span className="ml-1 opacity-80 font-mono">
+                                                • {ppnAccLabel}
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                                {pph > 0 && (
+                                    <span
+                                        title={pphAccLabel || undefined}
+                                        className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40 font-semibold"
+                                    >
+                                        -PPh{pphPctDisplay ? ` (${pphPctDisplay}%)` : ""}:{" "}
+                                        {formatRp(pph)}
+                                        {pphAccLabel && (
+                                            <span className="ml-1 opacity-80 font-mono">
+                                                • {pphAccLabel}
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </td>
                 </td>
                 <td className="p-4 text-center">
                     {paid ? (
@@ -31579,28 +31579,28 @@ export default function ExpensesPage() {
                                 </div>
                                 {(Number(payTarget.ppn_amount ?? 0) > 0 ||
                                     Number(payTarget.pph_amount ?? 0) > 0) && (
-                                    <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
-                                        <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold">
-                                            DPP: {formatRp(payTarget.amount)}
-                                        </span>
-                                        {Number(payTarget.ppn_amount ?? 0) > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-semibold">
-                                                +PPN: {formatRp(Number(payTarget.ppn_amount))}
-                                                {payTarget.ppn_account_code
-                                                    ? ` [${payTarget.ppn_account_code}]`
-                                                    : ""}
+                                        <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
+                                            <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold">
+                                                DPP: {formatRp(payTarget.amount)}
                                             </span>
-                                        )}
-                                        {Number(payTarget.pph_amount ?? 0) > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 font-semibold">
-                                                -PPh: {formatRp(Number(payTarget.pph_amount))}
-                                                {payTarget.pph_account_code
-                                                    ? ` [${payTarget.pph_account_code}]`
-                                                    : ""}
-                                            </span>
-                                        )}
-                                    </div>
-                                )}
+                                            {Number(payTarget.ppn_amount ?? 0) > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-semibold">
+                                                    +PPN: {formatRp(Number(payTarget.ppn_amount))}
+                                                    {payTarget.ppn_account_code
+                                                        ? ` [${payTarget.ppn_account_code}]`
+                                                        : ""}
+                                                </span>
+                                            )}
+                                            {Number(payTarget.pph_amount ?? 0) > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-400 font-semibold">
+                                                    -PPh: {formatRp(Number(payTarget.pph_amount))}
+                                                    {payTarget.pph_account_code
+                                                        ? ` [${payTarget.pph_account_code}]`
+                                                        : ""}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
                                     <span className="text-xs font-bold uppercase text-slate-500">
                                         {t("expenses.netOutLabel")}
