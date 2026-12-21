@@ -9972,6 +9972,7 @@ import {
   RotateCcw,
   AlertTriangle,
   Edit,
+  Calendar,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -9991,6 +9992,7 @@ import {
   compareDateStrings,
 } from "../components/TableColumnTools";
 import SearchableProductSelect from "../components/SearchableProductSelect";
+import SearchableContactSelect from "../components/SearchableContactSelect";
 
 type ProductOption = {
   sku: string;
@@ -10127,6 +10129,8 @@ export default function SalesOrderPage() {
 
   // Real-time 0ms Search & Per-Column Filter/Sort
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const {
     columnFilters,
     sortConfig,
@@ -10299,6 +10303,10 @@ export default function SalesOrderPage() {
     const q = search.trim().toLowerCase();
 
     const filtered = sales.filter((so) => {
+      const docDate = (so.date || "").slice(0, 10);
+      if (startDate && (!docDate || docDate < startDate)) return false;
+      if (endDate && (!docDate || docDate > endDate)) return false;
+
       const statusDisplay = getStatusLabel(so.status || "");
 
       if (q !== "") {
@@ -10365,6 +10373,8 @@ export default function SalesOrderPage() {
   }, [
     sales,
     search,
+    startDate,
+    endDate,
     columnFilters,
     sortConfig,
     extractTextCol,
@@ -10372,11 +10382,25 @@ export default function SalesOrderPage() {
     getStatusLabel,
   ]);
 
+  // const hasAnyFilterOrSort =
+  //   search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+  // const resetAllFilters = () => {
+  //   setSearch("");
+  //   resetAllColumnControls();
+  // };
+
   const hasAnyFilterOrSort =
-    search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+    search.trim() !== "" ||
+    startDate !== "" ||
+    endDate !== "" ||
+    hasActiveColumnFilters ||
+    sortConfig !== null;
 
   const resetAllFilters = () => {
     setSearch("");
+    setStartDate("");
+    setEndDate("");
     resetAllColumnControls();
   };
 
@@ -10714,7 +10738,7 @@ export default function SalesOrderPage() {
 
       {/* LIVE SEARCH 0ms + CHIP FILTER */}
       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
-        <div className="flex flex-col sm:flex-row items-center gap-3">
+        {/* <div className="flex flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
             <input
@@ -10744,6 +10768,75 @@ export default function SalesOrderPage() {
               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
             </button>
           )}
+        </div> */}
+
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+          {/* Filter Rentang Tanggal */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
+              <Calendar className="w-4 h-4 text-indigo-500" />
+              {isEn ? "Period:" : "Periode:"}
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+            />
+            <span className="text-slate-400 font-bold">-</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+            />
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
+                title={isEn ? "Clear date range" : "Hapus filter tanggal"}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Live Search */}
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("salesOrder.searchPlaceholder")}
+              className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 font-medium text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {hasAnyFilterOrSort && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+            </button>
+          )}
         </div>
 
         {!loading && (
@@ -10758,6 +10851,23 @@ export default function SalesOrderPage() {
 
             {hasAnyFilterOrSort && (
               <div className="flex flex-wrap items-center gap-1.5">
+                {(startDate || endDate) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+                    {isEn ? "Date:" : "Tanggal:"}{" "}
+                    {startDate ? formatDate(startDate) : "..."} -{" "}
+                    {endDate ? formatDate(endDate) : "..."}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStartDate("");
+                        setEndDate("");
+                      }}
+                      className="hover:text-red-500"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
                 {SO_TEXT_COLS.map((col) => {
                   const f = columnFilters[col];
                   if (!f.text.trim() && !f.firstLetter) return null;
@@ -11293,7 +11403,7 @@ export default function SalesOrderPage() {
                         {t("salesOrder.quickAddCustomer")}
                       </button>
                     </div>
-                    <select
+                    {/* <select
                       required
                       value={contactId}
                       onChange={(e) => setContactId(e.target.value)}
@@ -11307,7 +11417,19 @@ export default function SalesOrderPage() {
                           {c.name}
                         </option>
                       ))}
-                    </select>
+                    </select> */}
+
+                    <SearchableContactSelect
+                      contacts={customers}
+                      value={contactId}
+                      onChange={setContactId}
+                      placeholder={t("salesOrder.selectCustomerPlaceholder")}
+                      searchPlaceholder={
+                        isEn ? "Search customer name..." : "Cari nama customer..."
+                      }
+                      accentColor="indigo"
+                      isEn={isEn}
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">

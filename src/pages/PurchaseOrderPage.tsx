@@ -22,7 +22,7 @@
 //   // Modal State
 //   const [isModalOpen, setIsModalOpen] = useState(false);
 //   const [isSaving, setIsSaving] = useState(false);
-  
+
 //   // Form State
 //   const [formData, setFormData] = useState({
 //     date: new Date().toISOString().split('T')[0],
@@ -31,7 +31,7 @@
 //     contact_id: "",
 //     notes: ""
 //   });
-  
+
 //   // State khusus untuk tabel keranjang barang
 //   const [formItems, setFormItems] = useState<PurchaseItem[]>([]);
 
@@ -112,7 +112,7 @@
 
 //       await api.post('/purchases', payload);
 //       setIsModalOpen(false);
-      
+
 //       // Reset Form
 //       setFormData({ date: new Date().toISOString().split('T')[0], due_date: "", reference_no: "", contact_id: "", notes: "" });
 //       setFormItems([]);
@@ -204,10 +204,10 @@
 //               <h3 className="text-xl font-bold text-slate-800">Buat Pesanan Pembelian Baru</h3>
 //               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700"><X size={24} /></button>
 //             </div>
-            
+
 //             <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
 //               <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                
+
 //                 {/* Bagian Header Form */}
 //                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
 //                   <div className="lg:col-span-2">
@@ -238,7 +238,7 @@
 //                       <Plus size={16} /> Tambah Baris
 //                     </button>
 //                   </div>
-                  
+
 //                   <table className="w-full text-left border-collapse border border-slate-300">
 //                     <thead className="bg-slate-100">
 //                       <tr>
@@ -7987,6 +7987,7 @@ import {
   Search,
   RotateCcw,
   Edit,
+  Calendar,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -8006,6 +8007,7 @@ import {
   compareDateStrings,
 } from "../components/TableColumnTools";
 import SearchableProductSelect from "../components/SearchableProductSelect";
+import SearchableContactSelect from "../components/SearchableContactSelect";
 
 type ProductOption = {
   sku: string;
@@ -8136,6 +8138,8 @@ export default function PurchaseOrderPage() {
 
   // Real-time 0ms Search & Per-Column Filter/Sort
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const {
     columnFilters,
     sortConfig,
@@ -8306,6 +8310,10 @@ export default function PurchaseOrderPage() {
     const q = search.trim().toLowerCase();
 
     const filtered = purchases.filter((po) => {
+      const docDate = (po.date || "").slice(0, 10);
+      if (startDate && (!docDate || docDate < startDate)) return false;
+      if (endDate && (!docDate || docDate > endDate)) return false;
+
       const statusLabel = getPoStatusLabel(po.status);
 
       if (q !== "") {
@@ -8372,6 +8380,8 @@ export default function PurchaseOrderPage() {
   }, [
     purchases,
     search,
+    startDate,
+    endDate,
     columnFilters,
     sortConfig,
     extractTextCol,
@@ -8379,11 +8389,25 @@ export default function PurchaseOrderPage() {
     getPoStatusLabel,
   ]);
 
+  // const hasAnyFilterOrSort =
+  //   search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+  // const resetAllFilters = () => {
+  //   setSearch("");
+  //   resetAllColumnControls();
+  // };
+
   const hasAnyFilterOrSort =
-    search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+    search.trim() !== "" ||
+    startDate !== "" ||
+    endDate !== "" ||
+    hasActiveColumnFilters ||
+    sortConfig !== null;
 
   const resetAllFilters = () => {
     setSearch("");
+    setStartDate("");
+    setEndDate("");
     resetAllColumnControls();
   };
 
@@ -8412,7 +8436,7 @@ export default function PurchaseOrderPage() {
     if (poDate && newDue) {
       const diff = Math.round(
         (new Date(newDue).getTime() - new Date(poDate).getTime()) /
-          (1000 * 60 * 60 * 24)
+        (1000 * 60 * 60 * 24)
       );
       setDueDays(diff >= 0 ? diff : 0);
     }
@@ -8475,7 +8499,7 @@ export default function PurchaseOrderPage() {
     const dueStr = po.due_date ? po.due_date.split("T")[0] : startStr;
     const diff = Math.round(
       (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
-        (1000 * 60 * 60 * 24)
+      (1000 * 60 * 60 * 24)
     );
 
     setEditingPoId(po.id);
@@ -8487,12 +8511,12 @@ export default function PurchaseOrderPage() {
     setItems(
       po.items.length > 0
         ? po.items.map((it) => ({
-            product_sku: it.product_sku,
-            quantity: Number(it.quantity) || 1,
-            price: Number(it.price) || 0,
-            discount: Number(it.discount) || 0,
-            tax_rate: Number(it.tax_rate ?? 0),
-          }))
+          product_sku: it.product_sku,
+          quantity: Number(it.quantity) || 1,
+          price: Number(it.price) || 0,
+          discount: Number(it.discount) || 0,
+          tax_rate: Number(it.tax_rate ?? 0),
+        }))
         : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
     );
     setShowCreateModal(true);
@@ -8539,18 +8563,18 @@ export default function PurchaseOrderPage() {
     try {
       const res = editingPoId
         ? await api.put(`/purchases/${editingPoId}`, {
-            contact_id: Number(contactId),
-            date: poDate,
-            due_date: dueDate,
-            items,
-          })
+          contact_id: Number(contactId),
+          date: poDate,
+          due_date: dueDate,
+          items,
+        })
         : await api.post("/purchases", {
-            contact_id: Number(contactId),
-            date: poDate,
-            due_date: dueDate,
-            action,
-            items,
-          });
+          contact_id: Number(contactId),
+          date: poDate,
+          due_date: dueDate,
+          action,
+          items,
+        });
 
       setFeedback({
         type: "success",
@@ -8597,11 +8621,10 @@ export default function PurchaseOrderPage() {
     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
-            feedback.type === "success"
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
-          }`}
+            }`}
         >
           <span>{feedback.msg}</span>
           <button
@@ -8635,7 +8658,7 @@ export default function PurchaseOrderPage() {
       </div>
 
       {/* LIVE SEARCH 0ms + CHIP FILTER */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+      {/* <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
         <div className="flex flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
@@ -8720,6 +8743,95 @@ export default function PurchaseOrderPage() {
             )}
           </div>
         )}
+      </div> */}
+
+      {/* LIVE SEARCH 0ms + FILTER RENTANG TANGGAL + CHIP FILTER */}
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+          {/* Filter Rentang Tanggal */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
+              <Calendar className="w-4 h-4 text-orange-500" />
+              {isEn ? "Period:" : "Periode:"}
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+            />
+            <span className="text-slate-400 font-bold">-</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+            />
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
+                title={isEn ? "Clear date range" : "Hapus filter tanggal"}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+            {(startDate || endDate) && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+                {isEn ? "Date:" : "Tanggal:"}{" "}
+                {startDate ? formatDate(startDate) : "..."} -{" "}
+                {endDate ? formatDate(endDate) : "..."}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartDate("");
+                    setEndDate("");
+                  }}
+                  className="hover:text-red-500"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+          </div>
+
+          {/* Live Search */}
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("purchaseOrder.searchPlaceholder")}
+              className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 font-medium text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {hasAnyFilterOrSort && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* TABEL PO */}
@@ -8949,10 +9061,10 @@ export default function PurchaseOrderPage() {
                         "Ditolak",
                         "Diretur",
                       ].includes(po.status) && (
-                        <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
-                          {po.status}
-                        </span>
-                      )}
+                          <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
+                            {po.status}
+                          </span>
+                        )}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex justify-center items-center gap-1.5">
@@ -9199,7 +9311,7 @@ export default function PurchaseOrderPage() {
                         {t("purchaseOrder.quickAddSupplier")}
                       </button>
                     </div>
-                    <select
+                    {/* <select
                       required
                       value={contactId}
                       onChange={(e) => setContactId(e.target.value)}
@@ -9213,7 +9325,19 @@ export default function PurchaseOrderPage() {
                           {s.name}
                         </option>
                       ))}
-                    </select>
+                    </select> */}
+
+                    <SearchableContactSelect
+                      contacts={suppliers}
+                      value={contactId}
+                      onChange={setContactId}
+                      placeholder={t("purchaseOrder.selectSupplierPlaceholder")}
+                      searchPlaceholder={
+                        isEn ? "Search supplier name..." : "Cari nama supplier..."
+                      }
+                      accentColor="orange"
+                      isEn={isEn}
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
