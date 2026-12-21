@@ -15792,6 +15792,7 @@ type FlattenedJournalRow = {
   debit: number;
   credit: number;
   isBankRow: boolean;
+  isLastInJournal: boolean;
   balance: number;
   accountName: string;
 };
@@ -15878,8 +15879,8 @@ const DEFAULT_PERMS: JournalPermissions = {
 const BANK_PAGE_SIZES = [10, 20, 50, 100] as const;
 const MEMORIAL_PAGE_SIZES = [5, 10, 20, 50] as const;
 
-const CACHE_PREFIX = "bmp_journals_mutasi_v3_";
-const MEMORIAL_CACHE_PREFIX = "bmp_journals_memorial_v3_";
+const CACHE_PREFIX = "bmp_journals_mutasi_v4_";
+const MEMORIAL_CACHE_PREFIX = "bmp_journals_memorial_v4_";
 
 const buildCacheKey = (acc: string, sDate: string, eDate: string) =>
   `${CACHE_PREFIX}${acc || "none"}_${sDate || "all"}_${eDate || "all"}`;
@@ -16178,6 +16179,63 @@ const detectJournalSource = (refNo?: string | null, isEn = false): string => {
   return isEn ? "Manual / General Entry" : "Jurnal Manual / Umum";
 };
 
+const sortEntriesDebitFirst = <T extends { debit: number; credit: number }>(
+  entries: T[]
+): T[] => {
+  return entries
+    .map((entry, idx) => ({ entry, idx }))
+    .sort((a, b) => {
+      const rankA =
+        Number(a.entry.debit) > 0 ? 0 : Number(a.entry.credit) > 0 ? 1 : 2;
+      const rankB =
+        Number(b.entry.debit) > 0 ? 0 : Number(b.entry.credit) > 0 ? 1 : 2;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.idx - b.idx;
+    })
+    .map((item) => item.entry);
+};
+
+// const buildFlattenedRows = (
+//   jList: JournalDoc[],
+//   bankCode: string,
+//   initBal: number,
+//   noDescLabel: string
+// ): FlattenedJournalRow[] => {
+//   let running = initBal;
+//   let rowNo = 1;
+//   const rows: FlattenedJournalRow[] = [];
+
+//   jList.forEach((j) => {
+//     j.entries.forEach((entry) => {
+//       const isBankRow = entry.account_code === bankCode;
+//       if (isBankRow) {
+//         running += Number(entry.debit) - Number(entry.credit);
+//       }
+//       let desc = j.description;
+//       if (j.reference_no && !j.description.includes(j.reference_no)) {
+//         desc += ` - ${j.reference_no}`;
+//       }
+//       rows.push({
+//         no: rowNo++,
+//         journalId: j.id,
+//         entryId: entry.id,
+//         journal: j,
+//         entry,
+//         date: j.date,
+//         desc,
+//         accountCode: entry.account_code,
+//         debit: Number(entry.debit),
+//         credit: Number(entry.credit),
+//         isBankRow,
+//         balance: running,
+//         accountName: entry.account?.name || noDescLabel,
+//       });
+//     });
+//   });
+
+//   return rows;
+// };
+
 const buildFlattenedRows = (
   jList: JournalDoc[],
   bankCode: string,
@@ -16189,7 +16247,8 @@ const buildFlattenedRows = (
   const rows: FlattenedJournalRow[] = [];
 
   jList.forEach((j) => {
-    j.entries.forEach((entry) => {
+    const orderedEntries = sortEntriesDebitFirst(j.entries);
+    orderedEntries.forEach((entry, idx) => {
       const isBankRow = entry.account_code === bankCode;
       if (isBankRow) {
         running += Number(entry.debit) - Number(entry.credit);
@@ -16210,6 +16269,7 @@ const buildFlattenedRows = (
         debit: Number(entry.debit),
         credit: Number(entry.credit),
         isBankRow,
+        isLastInJournal: idx === orderedEntries.length - 1,
         balance: running,
         accountName: entry.account?.name || noDescLabel,
       });
@@ -16280,7 +16340,7 @@ const buildBankMutationHtml = (
                 : "text-blue"
               : "";
             return `
-              <tr>
+              <tr class="${row.isLastInJournal ? "pair-end" : ""}">
                 <td class="center">${row.no}</td>
                 <td class="center">${escapeHtml(
                   formatShortDate(row.date, shortLoc)
@@ -16929,7 +16989,7 @@ export default function JournalsPage() {
 
       setDetailModal(null);
       const cleanDate = journal.date ? journal.date.split("T")[0] : todayStr();
-      const lines: MemorialFormLine[] = journal.entries.map((ent, i) => ({
+      const lines: MemorialFormLine[] = sortEntriesDebitFirst(journal.entries).map((ent, i) => ({
         id: `edit_${journal.id}_${ent.id}_${i}`,
         account_code: ent.account_code,
         debit: Math.round(Number(ent.debit) || 0),
@@ -17029,7 +17089,7 @@ export default function JournalsPage() {
   const openDuplicateToMemorialModal = useCallback(
     (journal: JournalDoc) => {
       const cleanDate = journal.date ? journal.date.split("T")[0] : todayStr();
-      const clonedLines: MemorialFormLine[] = journal.entries.map((ent, i) => ({
+      const clonedLines: MemorialFormLine[] = sortEntriesDebitFirst(journal.entries).map((ent, i) => ({
         id: `dup_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         account_code: ent.account_code,
         debit: Math.round(Number(ent.debit) || 0),
@@ -17165,22 +17225,40 @@ export default function JournalsPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
+    //   const res = await api.post("/journals", {
+    //     date: manualDate,
+    //     description: manualDesc.trim(),
+    //     reference_no: "",
+    //     entries: [
+    //       {
+    //         account_code: accountCode,
+    //         debit: manualDebit > 0 ? manualDebit : 0,
+    //         credit: manualCredit > 0 ? manualCredit : 0,
+    //       },
+    //       {
+    //         account_code: targetAcc.trim(),
+    //         debit: manualCredit > 0 ? manualCredit : 0,
+    //         credit: manualDebit > 0 ? manualDebit : 0,
+    //       },
+    //     ],
+    //   });
+
+    const manualEntries =
+        manualDebit > 0
+          ? [
+              { account_code: accountCode, debit: manualDebit, credit: 0 },
+              { account_code: targetAcc.trim(), debit: 0, credit: manualDebit },
+            ]
+          : [
+              { account_code: targetAcc.trim(), debit: manualCredit, credit: 0 },
+              { account_code: accountCode, debit: 0, credit: manualCredit },
+            ];
+
       const res = await api.post("/journals", {
         date: manualDate,
         description: manualDesc.trim(),
         reference_no: "",
-        entries: [
-          {
-            account_code: accountCode,
-            debit: manualDebit > 0 ? manualDebit : 0,
-            credit: manualCredit > 0 ? manualCredit : 0,
-          },
-          {
-            account_code: targetAcc.trim(),
-            debit: manualCredit > 0 ? manualCredit : 0,
-            credit: manualDebit > 0 ? manualDebit : 0,
-          },
-        ],
+        entries: manualEntries,
       });
       setFeedback({
         type: "success",
@@ -17306,13 +17384,23 @@ export default function JournalsPage() {
     e.preventDefault();
     setFeedback(null);
 
-    const activeEntries = memFormLines
-      .filter((l) => l.account_code && (l.debit > 0 || l.credit > 0))
-      .map((l) => ({
-        account_code: l.account_code,
-        debit: l.debit > 0 ? l.debit : 0,
-        credit: l.credit > 0 ? l.credit : 0,
-      }));
+    // const activeEntries = memFormLines
+    //   .filter((l) => l.account_code && (l.debit > 0 || l.credit > 0))
+    //   .map((l) => ({
+    //     account_code: l.account_code,
+    //     debit: l.debit > 0 ? l.debit : 0,
+    //     credit: l.credit > 0 ? l.credit : 0,
+    //   }));
+
+    const activeEntries = sortEntriesDebitFirst(
+      memFormLines
+        .filter((l) => l.account_code && (l.debit > 0 || l.credit > 0))
+        .map((l) => ({
+          account_code: l.account_code,
+          debit: l.debit > 0 ? l.debit : 0,
+          credit: l.credit > 0 ? l.credit : 0,
+        }))
+    );
 
     if (activeEntries.length < 2 || memTotals.debit <= 0) {
       setFeedback({
@@ -17391,6 +17479,7 @@ export default function JournalsPage() {
   const detailComputed = useMemo(() => {
     if (!detailModal) return null;
     const { journal, focusedEntryId, focusedAccountCode } = detailModal;
+    const sortedEntries = sortEntriesDebitFirst(journal.entries);
     const totalDebit = journal.entries.reduce(
       (sum, e) => sum + Number(e.debit || 0),
       0
@@ -17878,7 +17967,12 @@ export default function JournalsPage() {
                                   openDetailModal(row.journal, row.entry)
                                 }
                                 title={t("journals.detailTitle")}
-                                className="hover:bg-blue-50/50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                                // className="hover:bg-blue-50/50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
+                                className={`hover:bg-blue-50/50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer ${
+                                  row.isLastInJournal && !sortConfig
+                                    ? "border-b-2 border-b-slate-500 dark:border-b-slate-400"
+                                    : ""
+                                }`}
                               >
                                 <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
                                   {row.no}
@@ -18441,7 +18535,8 @@ export default function JournalsPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {j.entries.map((entry) => (
+                          {/* {j.entries.map((entry) => ( */}
+                          {sortEntriesDebitFirst(j.entries).map((entry) => (
                             <tr
                               key={entry.id}
                               onClick={() => openDetailModal(j, entry)}
@@ -18733,7 +18828,8 @@ export default function JournalsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                      {detailComputed.journal.entries.map((ent) => {
+                      {/* {detailComputed.journal.entries.map((ent) => { */}
+                      {sortEntriesDebitFirst(detailComputed.journal.entries).map((ent) => {
                         const isFocused =
                           detailComputed.focusedEntry?.id === ent.id;
                         return (
@@ -18929,7 +19025,8 @@ export default function JournalsPage() {
                   </p>
                 </div>
                 <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1">
-                  {deleteTarget.entries.map((ent) => (
+                  {/* {deleteTarget.entries.map((ent) => ( */}
+                  {sortEntriesDebitFirst(deleteTarget.entries).map((ent) => (
                     <div
                       key={ent.id}
                       className="flex justify-between gap-2 text-[11px]"
