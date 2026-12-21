@@ -26703,6 +26703,8 @@ import {
     Paperclip,
     ExternalLink,
     Check,
+    Receipt,
+    FolderPlus,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useAuth } from "../../contexts/AuthContext";
@@ -26729,13 +26731,113 @@ type AccountOption = {
     name: string;
 };
 
+// type ExpenseStatus = "Belum Dibayar" | "Lunas";
+// type TaxInputMode = "nominal" | "percent";
+
+// type ExpenseRow = {
+//     id: number;
+//     date: string;
+//     kbd_no?: string | null;
+//     reference_no?: string | null;
+//     contact_id?: number | null;
+//     account_code: string;
+//     payment_code?: string | null;
+//     ppn_account_code?: string | null;
+//     pph_account_code?: string | null;
+//     status?: ExpenseStatus | string;
+//     paid_at?: string | null;
+//     payment_proof?: string | null;
+//     payment_proof_url?: string | null;
+//     amount: number;
+//     ppn_amount?: number;
+//     pph_amount?: number;
+//     description: string;
+//     account?: AccountOption;
+//     payment_account?: AccountOption;
+//     ppn_account?: AccountOption | null;
+//     pph_account?: AccountOption | null;
+// };
+
+// type KbdGroupSummary = {
+//     kbdNo: string;
+//     unpaidItems: ExpenseRow[];
+//     unpaidTotal: number;
+//     totalItems: number;
+// };
+
+// type ProofUploadTarget =
+//     | { mode: "single"; expense: ExpenseRow; isReplace: boolean }
+//     | { mode: "kbd"; kbdNo: string; paidCount: number; isReplace: boolean };
+
+// type ViewingProofState = {
+//     url: string;
+//     title: string;
+//     uploadTarget: ProofUploadTarget;
+// };
+
+// type TableEntry =
+//     | { type: "single"; expense: ExpenseRow }
+//     | {
+//         type: "group";
+//         kbdNo: string;
+//         items: ExpenseRow[];
+//         totalAmount: number;
+//         totalNet: number;
+//         hasTax: boolean;
+//         paidCount: number;
+//         unpaidItems: ExpenseRow[];
+//         unpaidTotal: number;
+//         latestDate: string;
+//         proofUrl: string | null;
+//     };
+
+// type KbdPrintData = {
+//     expenses: ExpenseRow[];
+//     kbdNo: string;
+//     total: number;
+//     dateStr: string;
+//     creatorName: string;
+//     reportTitle: string;
+// };
+
+// type KbdPrintLabels = {
+//     lang: string;
+//     purpose: string;
+//     preparedBy: string;
+//     financeBy: string;
+//     acknowledgedBy: string;
+// };
+
+// type ExpenseCache = {
+//     expenses: ExpenseRow[];
+//     expenseAccounts: AccountOption[];
+//     paymentAccounts: AccountOption[];
+//     ppnAccounts: AccountOption[];
+//     pphAccounts: AccountOption[];
+// };
+
+// type ExpTextCol = "kbd_no" | "description" | "status";
+// type ExpSortCol = ExpTextCol | "date" | "amount";
+
+// const EXP_TEXT_COLS: readonly ExpTextCol[] = [
+//     "kbd_no",
+//     "description",
+//     "status",
+// ];
+
+// const CACHE_PREFIX = "bmp_expenses_v4_";
+
 type ExpenseStatus = "Belum Dibayar" | "Lunas";
 type TaxInputMode = "nominal" | "percent";
+type KbdType = "regular" | "reimbursement";
 
 type ExpenseRow = {
     id: number;
     date: string;
     kbd_no?: string | null;
+    kbd_type?: KbdType | string;
+    reimbursement_title?: string | null;
+    section_order?: number;
     reference_no?: string | null;
     contact_id?: number | null;
     account_code: string;
@@ -26778,6 +26880,8 @@ type TableEntry =
     | {
         type: "group";
         kbdNo: string;
+        isReimbursement: boolean;
+        sectionTitles: string[];
         items: ExpenseRow[];
         totalAmount: number;
         totalNet: number;
@@ -26789,8 +26893,16 @@ type TableEntry =
         proofUrl: string | null;
     };
 
+type KbdPrintSection = {
+    title: string;
+    subtotal: number;
+    items: ExpenseRow[];
+};
+
 type KbdPrintData = {
     expenses: ExpenseRow[];
+    sections?: KbdPrintSection[];
+    kbdType?: KbdType | string;
     kbdNo: string;
     total: number;
     dateStr: string;
@@ -26804,6 +26916,30 @@ type KbdPrintLabels = {
     preparedBy: string;
     financeBy: string;
     acknowledgedBy: string;
+};
+
+type ReimbDraftItem = {
+    uid: string;
+    date: string;
+    account_code: string;
+    description: string;
+    reference_no: string;
+    amount: number;
+    ppn_amount: number;
+    ppn_mode: TaxInputMode;
+    ppn_percent_str: string;
+    ppn_account_code: string;
+    pph_amount: number;
+    pph_mode: TaxInputMode;
+    pph_percent_str: string;
+    pph_account_code: string;
+    pph_account_manual: boolean;
+};
+
+type ReimbDraftSection = {
+    uid: string;
+    title: string;
+    items: ReimbDraftItem[];
 };
 
 type ExpenseCache = {
@@ -26823,7 +26959,7 @@ const EXP_TEXT_COLS: readonly ExpTextCol[] = [
     "status",
 ];
 
-const CACHE_PREFIX = "bmp_expenses_v4_";
+const CACHE_PREFIX = "bmp_expenses_v5_";
 const buildCacheKey = (sDate: string, eDate: string) =>
     `${CACHE_PREFIX}${sDate || "all"}_${eDate || "all"}`;
 
@@ -26837,6 +26973,45 @@ const formatPercentStr = (val: number): string => {
 };
 
 const todayStr = () => new Date().toISOString().split("T")[0];
+
+const isReimbursementRow = (exp: ExpenseRow): boolean =>
+    exp.kbd_type === "reimbursement" ||
+    Boolean((exp.reimbursement_title || "").trim());
+
+const makeUid = (): string =>
+    `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
+const createEmptyReimbItem = (defaultDate = ""): ReimbDraftItem => ({
+    uid: makeUid(),
+    date: defaultDate,
+    account_code: "",
+    description: "",
+    reference_no: "",
+    amount: 0,
+    ppn_amount: 0,
+    ppn_mode: "nominal",
+    ppn_percent_str: "",
+    ppn_account_code: "",
+    pph_amount: 0,
+    pph_mode: "nominal",
+    pph_percent_str: "",
+    pph_account_code: "",
+    pph_account_manual: false,
+});
+
+const createEmptyReimbSection = (defaultDate = ""): ReimbDraftSection => ({
+    uid: makeUid(),
+    title: "",
+    items: [createEmptyReimbItem(defaultDate)],
+});
+
+const calcReimbItemNet = (item: ReimbDraftItem): number =>
+    Math.max(
+        0,
+        Number(item.amount || 0) +
+        Number(item.ppn_amount || 0) -
+        Number(item.pph_amount || 0)
+    );
 
 const isExpensePaid = (exp: ExpenseRow): boolean =>
     exp.status === "Lunas" || (!exp.status && Boolean(exp.payment_code));
@@ -27242,33 +27417,151 @@ function SearchableAccountSelect({
     );
 }
 
+// const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
+//     const rowsHtml = data.expenses
+//         .map((exp, idx) => {
+//             const amount = Number(exp.amount ?? 0);
+//             const ppn = Number(exp.ppn_amount ?? 0);
+//             const pph = Number(exp.pph_amount ?? 0);
+//             const netPaid = amount + ppn - pph;
+
+//             let taxDetailHtml = "";
+//             if (ppn > 0 || pph > 0) {
+//                 const parts: string[] = [`DPP: ${formatRp(amount)}`];
+//                 if (ppn > 0) {
+//                     parts.push(
+//                         `<span style="color:#047857;">+ PPN: ${formatRp(ppn)}</span>`
+//                     );
+//                 }
+//                 if (pph > 0) {
+//                     parts.push(
+//                         `<span style="color:#be123c;">- PPh: ${formatRp(pph)}</span>`
+//                     );
+//                 }
+//                 taxDetailHtml = `<div class="tax-sub">(${parts.join(" | ")})</div>`;
+//             }
+
+//             return `
+//         <tr>
+//           <td class="col-no">${idx + 1}</td>
+//           <td class="col-desc">
+//             <div>${escapeHtml(exp.description)}</div>
+//             ${taxDetailHtml}
+//           </td>
+//           <td class="col-rp">Rp</td>
+//           <td class="col-amt">${Math.round(netPaid).toLocaleString("id-ID")}</td>
+//         </tr>`;
+//         })
+//         .join("");
+
+//     return `<!DOCTYPE html>
+// <html lang="${escapeHtml(labels.lang)}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>KBD - ${escapeHtml(data.kbdNo)}</title>
+//   <style>
+//     @page { size: A4 portrait; margin: 16mm 18mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 13px; color: #000; margin: 0; padding: 0; line-height: 1.45; }
+//     .company-name { font-size: 15px; font-weight: bold; margin-bottom: 24px; }
+//     .title-block { text-align: center; font-weight: bold; margin-bottom: 18px; }
+//     .report-title { font-size: 15px; }
+//     .kbd-no { font-size: 13px; margin-top: 4px; }
+//     .divider { border-top: 1.5px solid #000; margin-bottom: 12px; }
+//     .section-label { font-weight: bold; margin-bottom: 8px; }
+//     table.items { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+//     table.items td { vertical-align: top; padding: 4px 2px; }
+//     .col-no { width: 32px; text-align: center; }
+//     .col-desc { width: 64%; }
+//     .col-rp { width: 32px; text-align: left; }
+//     .col-amt { width: 130px; text-align: right; }
+//     .tax-sub { font-size: 11px; color: #475569; margin-top: 2px; }
+//     .spacer-row td { height: 14px; }
+//     .total-row td { font-weight: bold; }
+//     .total-cell { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px !important; }
+//     .date-line { margin-top: 22px; margin-bottom: 18px; }
+//     table.signatures { width: 100%; border-collapse: collapse; margin-top: 20px; }
+//     table.signatures td { width: 33.33%; }
+//     .sig-left { text-align: left; }
+//     .sig-center { text-align: center; }
+//     .sig-right { text-align: right; }
+//     .sig-name { font-weight: bold; padding-top: 64px; }
+//   </style>
+// </head>
+// <body>
+//   <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+
+//   <div class="title-block">
+//     <div class="report-title">ANGGARAN DANA</div>
+//     <div class="kbd-no">No. ${escapeHtml(data.kbdNo)}</div>
+//   </div>
+
+//   <div class="divider"></div>
+
+//   <div class="section-label">${escapeHtml(labels.purpose)}</div>
+
+//   <table class="items">
+//     <tbody>
+//       ${rowsHtml}
+//       <tr class="spacer-row">
+//         <td colspan="4"></td>
+//       </tr>
+//       <tr class="total-row">
+//         <td colspan="2"></td>
+//         <td class="col-rp total-cell">Rp</td>
+//         <td class="col-amt total-cell">${Math.round(
+//         Number(data.total ?? 0)
+//     ).toLocaleString("id-ID")}</td>
+//       </tr>
+//     </tbody>
+//   </table>
+
+//   <div class="date-line">Surabaya, ${escapeHtml(data.dateStr)}</div>
+
+//   <table class="signatures">
+//     <tbody>
+//       <tr>
+//         <td class="sig-left">${escapeHtml(labels.preparedBy)}</td>
+//         <td class="sig-center">${escapeHtml(labels.financeBy)}</td>
+//         <td class="sig-right">${escapeHtml(labels.acknowledgedBy)}</td>
+//       </tr>
+//       <tr>
+//         <td class="sig-left sig-name">${escapeHtml(data.creatorName)}</td>
+//         <td class="sig-center sig-name">Melisa</td>
+//         <td class="sig-right sig-name">Reynold Tomy Harijanto</td>
+//       </tr>
+//     </tbody>
+//   </table>
+// </body>
+// </html>`;
+// };
+
 const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
-    const rowsHtml = data.expenses
-        .map((exp, idx) => {
-            const amount = Number(exp.amount ?? 0);
-            const ppn = Number(exp.ppn_amount ?? 0);
-            const pph = Number(exp.pph_amount ?? 0);
-            const netPaid = amount + ppn - pph;
+    const renderItemRow = (exp: ExpenseRow, displayNo: number) => {
+        const amount = Number(exp.amount ?? 0);
+        const ppn = Number(exp.ppn_amount ?? 0);
+        const pph = Number(exp.pph_amount ?? 0);
+        const netPaid = amount + ppn - pph;
 
-            let taxDetailHtml = "";
-            if (ppn > 0 || pph > 0) {
-                const parts: string[] = [`DPP: ${formatRp(amount)}`];
-                if (ppn > 0) {
-                    parts.push(
-                        `<span style="color:#047857;">+ PPN: ${formatRp(ppn)}</span>`
-                    );
-                }
-                if (pph > 0) {
-                    parts.push(
-                        `<span style="color:#be123c;">- PPh: ${formatRp(pph)}</span>`
-                    );
-                }
-                taxDetailHtml = `<div class="tax-sub">(${parts.join(" | ")})</div>`;
+        let taxDetailHtml = "";
+        if (ppn > 0 || pph > 0) {
+            const parts: string[] = [`DPP: ${formatRp(amount)}`];
+            if (ppn > 0) {
+                parts.push(
+                    `<span style="color:#047857;">+ PPN: ${formatRp(ppn)}</span>`
+                );
             }
+            if (pph > 0) {
+                parts.push(
+                    `<span style="color:#be123c;">- PPh: ${formatRp(pph)}</span>`
+                );
+            }
+            taxDetailHtml = `<div class="tax-sub">(${parts.join(" | ")})</div>`;
+        }
 
-            return `
+        return `
         <tr>
-          <td class="col-no">${idx + 1}</td>
+          <td class="col-no">${displayNo}</td>
           <td class="col-desc">
             <div>${escapeHtml(exp.description)}</div>
             ${taxDetailHtml}
@@ -27276,8 +27569,69 @@ const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
           <td class="col-rp">Rp</td>
           <td class="col-amt">${Math.round(netPaid).toLocaleString("id-ID")}</td>
         </tr>`;
-        })
-        .join("");
+    };
+
+    const isReimb =
+        data.kbdType === "reimbursement" ||
+        (Array.isArray(data.sections) && data.sections.length > 0);
+
+    let bodyRowsHtml = "";
+
+    if (isReimb) {
+        const sections: KbdPrintSection[] =
+            Array.isArray(data.sections) && data.sections.length > 0
+                ? data.sections
+                : (() => {
+                    const buckets = new Map<string, KbdPrintSection>();
+                    for (const exp of data.expenses) {
+                        const title =
+                            (exp.reimbursement_title || "").trim() || "Pengeluaran Lainnya";
+                        let sec = buckets.get(title);
+                        if (!sec) {
+                            sec = { title, subtotal: 0, items: [] };
+                            buckets.set(title, sec);
+                        }
+                        sec.items.push(exp);
+                        sec.subtotal += calcExpenseNet(exp);
+                    }
+                    return Array.from(buckets.values());
+                })();
+
+        bodyRowsHtml = sections
+            .map((sec, sIdx) => {
+                const letter = String.fromCharCode(65 + (sIdx % 26));
+                const itemRows = sec.items
+                    .map((exp, idx) => renderItemRow(exp, idx + 1))
+                    .join("");
+
+                return `
+          <tr class="section-header-row">
+            <td class="col-no section-letter">${letter}.</td>
+            <td colspan="3" class="section-title">${escapeHtml(sec.title)}</td>
+          </tr>
+          ${itemRows}
+          <tr class="subtotal-row">
+            <td></td>
+            <td class="subtotal-label">Subtotal ${escapeHtml(sec.title)}</td>
+            <td class="col-rp subtotal-cell">Rp</td>
+            <td class="col-amt subtotal-cell">${Math.round(
+                    Number(sec.subtotal ?? 0)
+                ).toLocaleString("id-ID")}</td>
+          </tr>
+          <tr class="section-gap-row">
+            <td colspan="4"></td>
+          </tr>`;
+            })
+            .join("");
+    } else {
+        bodyRowsHtml = data.expenses
+            .map((exp, idx) => renderItemRow(exp, idx + 1))
+            .join("");
+    }
+
+    const headerTitle =
+        data.reportTitle ||
+        (isReimb ? "ANGGARAN DANA REIMBURSEMENT" : "ANGGARAN DANA");
 
     return `<!DOCTYPE html>
 <html lang="${escapeHtml(labels.lang)}">
@@ -27290,7 +27644,7 @@ const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 13px; color: #000; margin: 0; padding: 0; line-height: 1.45; }
     .company-name { font-size: 15px; font-weight: bold; margin-bottom: 24px; }
     .title-block { text-align: center; font-weight: bold; margin-bottom: 18px; }
-    .report-title { font-size: 15px; }
+    .report-title { font-size: 15px; letter-spacing: 0.3px; }
     .kbd-no { font-size: 13px; margin-top: 4px; }
     .divider { border-top: 1.5px solid #000; margin-bottom: 12px; }
     .section-label { font-weight: bold; margin-bottom: 8px; }
@@ -27301,9 +27655,16 @@ const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
     .col-rp { width: 32px; text-align: left; }
     .col-amt { width: 130px; text-align: right; }
     .tax-sub { font-size: 11px; color: #475569; margin-top: 2px; }
-    .spacer-row td { height: 14px; }
-    .total-row td { font-weight: bold; }
-    .total-cell { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px !important; }
+    .section-header-row td { background-color: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; padding: 6px 4px !important; font-weight: bold; color: #0f172a; }
+    .section-letter { text-align: center; }
+    .section-title { font-size: 13px; }
+    .subtotal-row td { padding-top: 5px !important; padding-bottom: 5px !important; font-weight: bold; font-size: 12px; color: #334155; }
+    .subtotal-label { text-align: right; padding-right: 14px !important; font-style: italic; }
+    .subtotal-cell { border-top: 1px dashed #64748b; }
+    .section-gap-row td { height: 10px; }
+    .spacer-row td { height: 12px; }
+    .total-row td { font-weight: bold; font-size: 13.5px; }
+    .total-cell { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 2px !important; }
     .date-line { margin-top: 22px; margin-bottom: 18px; }
     table.signatures { width: 100%; border-collapse: collapse; margin-top: 20px; }
     table.signatures td { width: 33.33%; }
@@ -27317,7 +27678,7 @@ const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
   <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
 
   <div class="title-block">
-    <div class="report-title">ANGGARAN DANA</div>
+    <div class="report-title">${escapeHtml(headerTitle)}</div>
     <div class="kbd-no">No. ${escapeHtml(data.kbdNo)}</div>
   </div>
 
@@ -27327,12 +27688,10 @@ const buildKbdHtml = (data: KbdPrintData, labels: KbdPrintLabels): string => {
 
   <table class="items">
     <tbody>
-      ${rowsHtml}
-      <tr class="spacer-row">
-        <td colspan="4"></td>
-      </tr>
+      ${bodyRowsHtml}
+      ${isReimb ? "" : '<tr class="spacer-row"><td colspan="4"></td></tr>'}
       <tr class="total-row">
-        <td colspan="2"></td>
+        <td colspan="2" style="text-align:right; padding-right:14px;">TOTAL</td>
         <td class="col-rp total-cell">Rp</td>
         <td class="col-amt total-cell">${Math.round(
         Number(data.total ?? 0)
@@ -27530,6 +27889,19 @@ export default function ExpensesPage() {
     const [pphAccountManuallySet, setPphAccountManuallySet] = useState(false);
 
     const [formDescription, setFormDescription] = useState("");
+
+    const [formKbdType, setFormKbdType] = useState<KbdType>("regular");
+    const [formReimbursementTitle, setFormReimbursementTitle] = useState("");
+
+    // Modal Catat Reimbursement (Multi-Judul & Multi-Item dalam 1x Save)
+    const [showReimbModal, setShowReimbModal] = useState(false);
+    const [reimbDate, setReimbDate] = useState(todayStr());
+    const [reimbKbdNo, setReimbKbdNo] = useState("");
+    const [reimbRefNo, setReimbRefNo] = useState("");
+    const [reimbSections, setReimbSections] = useState<ReimbDraftSection[]>(() => [
+        createEmptyReimbSection(todayStr()),
+    ]);
+    const [savingReimb, setSavingReimb] = useState(false);
 
     // Modal Tahap 2 (Satuan): Pembayaran 1 Biaya + Upload Bukti Bayar
     const [payTarget, setPayTarget] = useState<ExpenseRow | null>(null);
@@ -27736,6 +28108,8 @@ export default function ExpensesPage() {
             if (q !== "") {
                 const haystack = [
                     exp.kbd_no || "",
+                    exp.reimbursement_title || "",
+                    exp.kbd_type || "",
                     exp.description || "",
                     exp.reference_no || "",
                     exp.account_code || "",
@@ -27835,39 +28209,104 @@ export default function ExpensesPage() {
             const kbd = (exp.kbd_no || "").trim();
             const groupItems = kbd ? groupedByKbd.get(kbd) : undefined;
 
+            // if (kbd && groupItems && groupItems.length > 1) {
+            //     if (emittedKbds.has(kbd)) continue;
+            //     emittedKbds.add(kbd);
+
+            //     const totalAmount = groupItems.reduce(
+            //         (sum, it) => sum + Number(it.amount ?? 0),
+            //         0
+            //     );
+            //     const totalNet = groupItems.reduce(
+            //         (sum, it) => sum + calcExpenseNet(it),
+            //         0
+            //     );
+            //     const hasTax = groupItems.some(
+            //         (it) => Number(it.ppn_amount ?? 0) > 0 || Number(it.pph_amount ?? 0) > 0
+            //     );
+            //     const unpaidItems = groupItems.filter((it) => !isExpensePaid(it));
+            //     const unpaidTotal = unpaidItems.reduce(
+            //         (sum, it) => sum + calcExpenseNet(it),
+            //         0
+            //     );
+            //     const paidCount = groupItems.length - unpaidItems.length;
+            //     const latestDate = groupItems.reduce(
+            //         (latest, it) => (it.date > latest ? it.date : latest),
+            //         groupItems[0].date
+            //     );
+            //     const proofUrl =
+            //         groupItems.find((it) => Boolean(it.payment_proof_url))
+            //             ?.payment_proof_url ?? null;
+
+            //     entries.push({
+            //         type: "group",
+            //         kbdNo: kbd,
+            //         items: groupItems,
+            //         totalAmount,
+            //         totalNet,
+            //         hasTax,
+            //         paidCount,
+            //         unpaidItems,
+            //         unpaidTotal,
+            //         latestDate,
+            //         proofUrl,
+            //     });
+            // } else {
+            //     entries.push({ type: "single", expense: exp });
+            // }
+
             if (kbd && groupItems && groupItems.length > 1) {
                 if (emittedKbds.has(kbd)) continue;
                 emittedKbds.add(kbd);
 
-                const totalAmount = groupItems.reduce(
+                const sortedItems = [...groupItems].sort((a, b) => {
+                    const secCmp = Number(a.section_order ?? 0) - Number(b.section_order ?? 0);
+                    if (secCmp !== 0) return secCmp;
+                    const dateCmp = compareDateStrings(a.date, b.date);
+                    if (dateCmp !== 0) return dateCmp;
+                    return a.id - b.id;
+                });
+
+                const isReimbursement = sortedItems.some((it) => isReimbursementRow(it));
+                const sectionTitles = Array.from(
+                    new Set(
+                        sortedItems
+                            .map((it) => (it.reimbursement_title || "").trim())
+                            .filter(Boolean)
+                    )
+                );
+
+                const totalAmount = sortedItems.reduce(
                     (sum, it) => sum + Number(it.amount ?? 0),
                     0
                 );
-                const totalNet = groupItems.reduce(
+                const totalNet = sortedItems.reduce(
                     (sum, it) => sum + calcExpenseNet(it),
                     0
                 );
-                const hasTax = groupItems.some(
+                const hasTax = sortedItems.some(
                     (it) => Number(it.ppn_amount ?? 0) > 0 || Number(it.pph_amount ?? 0) > 0
                 );
-                const unpaidItems = groupItems.filter((it) => !isExpensePaid(it));
+                const unpaidItems = sortedItems.filter((it) => !isExpensePaid(it));
                 const unpaidTotal = unpaidItems.reduce(
                     (sum, it) => sum + calcExpenseNet(it),
                     0
                 );
-                const paidCount = groupItems.length - unpaidItems.length;
-                const latestDate = groupItems.reduce(
+                const paidCount = sortedItems.length - unpaidItems.length;
+                const latestDate = sortedItems.reduce(
                     (latest, it) => (it.date > latest ? it.date : latest),
-                    groupItems[0].date
+                    sortedItems[0].date
                 );
                 const proofUrl =
-                    groupItems.find((it) => Boolean(it.payment_proof_url))
+                    sortedItems.find((it) => Boolean(it.payment_proof_url))
                         ?.payment_proof_url ?? null;
 
                 entries.push({
                     type: "group",
                     kbdNo: kbd,
-                    items: groupItems,
+                    isReimbursement,
+                    sectionTitles,
+                    items: sortedItems,
                     totalAmount,
                     totalNet,
                     hasTax,
@@ -28038,7 +28477,73 @@ export default function ExpensesPage() {
     };
 
     // Export KBD (CSV atau Print PDF langsung — Sinkron No. KBD ke seluruh item terpilih)
-    const handleExportKbd = async (format: "csv" | "print") => {
+    // const handleExportKbd = async (format: "csv" | "print") => {
+    //     if (exporting) return;
+    //     if (selectedIds.length === 0) {
+    //         setFeedback({
+    //             type: "error",
+    //             msg: t("expenses.errSelectMinOne"),
+    //         });
+    //         return;
+    //     }
+
+    //     setExporting(true);
+    //     setFeedback(null);
+    //     const idsParam = selectedIds.join(",");
+
+    //     try {
+    //         if (format === "csv") {
+    //             const res = await api.get("/expenses/export-kbd", {
+    //                 params: { ids: idsParam, format: "csv" },
+    //                 responseType: "blob",
+    //             });
+    //             const url = window.URL.createObjectURL(new Blob([res.data]));
+    //             const a = document.createElement("a");
+    //             a.href = url;
+    //             a.download = `KBD_${todayStr()}.csv`;
+    //             a.click();
+    //             window.URL.revokeObjectURL(url);
+    //             clearSwrCacheByPrefix(CACHE_PREFIX);
+    //             await fetchExpenses(startDate, endDate, true);
+    //         } else {
+    //             const res = await api.get("/expenses/export-kbd", {
+    //                 params: { ids: idsParam, format: "json" },
+    //             });
+    //             const d: KbdPrintData | undefined = res.data?.data;
+    //             if (d) {
+    //                 const selectedSet = new Set(selectedIds);
+    //                 setExpenses((prev) =>
+    //                     prev.map((row) =>
+    //                         selectedSet.has(row.id) ? { ...row, kbd_no: d.kbdNo } : row
+    //                     )
+    //                 );
+    //                 clearSwrCacheByPrefix(CACHE_PREFIX);
+    //                 await fetchExpenses(startDate, endDate, true);
+
+    //                 printKbdDirect(d, {
+    //                     lang: isEn ? "en" : "id",
+    //                     purpose: t("expenses.printPurpose"),
+    //                     preparedBy: t("expenses.printPreparedBy"),
+    //                     financeBy: t("expenses.printFinanceBy"),
+    //                     acknowledgedBy: t("expenses.printAcknowledgedBy"),
+    //                 });
+    //             }
+    //         }
+    //     } catch (err) {
+    //         setFeedback({
+    //             type: "error",
+    //             msg: extractApiError(err, t("expenses.errExport")),
+    //         });
+    //     } finally {
+    //         setExporting(false);
+    //     }
+    // };
+
+    // Export KBD (CSV atau Print PDF langsung — mendukung mode Reguler / Reimbursement)
+    const handleExportKbd = async (
+        format: "csv" | "print",
+        mode?: KbdType
+    ) => {
         if (exporting) return;
         if (selectedIds.length === 0) {
             setFeedback({
@@ -28053,23 +28558,29 @@ export default function ExpensesPage() {
         const idsParam = selectedIds.join(",");
 
         try {
+            const params: Record<string, string> = {
+                ids: idsParam,
+                format: format === "csv" ? "csv" : "json",
+            };
+            if (mode) params.mode = mode;
+
             if (format === "csv") {
                 const res = await api.get("/expenses/export-kbd", {
-                    params: { ids: idsParam, format: "csv" },
+                    params,
                     responseType: "blob",
                 });
                 const url = window.URL.createObjectURL(new Blob([res.data]));
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `KBD_${todayStr()}.csv`;
+                a.download = `${
+                    mode === "reimbursement" ? "KBD_Reimbursement_" : "KBD_"
+                }${todayStr()}.csv`;
                 a.click();
                 window.URL.revokeObjectURL(url);
                 clearSwrCacheByPrefix(CACHE_PREFIX);
                 await fetchExpenses(startDate, endDate, true);
             } else {
-                const res = await api.get("/expenses/export-kbd", {
-                    params: { ids: idsParam, format: "json" },
-                });
+                const res = await api.get("/expenses/export-kbd", { params });
                 const d: KbdPrintData | undefined = res.data?.data;
                 if (d) {
                     const selectedSet = new Set(selectedIds);
@@ -28170,6 +28681,8 @@ export default function ExpensesPage() {
         setFormPphAccountCode("");
         setPphAccountManuallySet(false);
         setFormDescription("");
+        setFormKbdType("regular");
+        setFormReimbursementTitle("");
         setShowExpModal(true);
     };
 
@@ -28306,6 +28819,8 @@ export default function ExpensesPage() {
             pph_amount: formPph || 0,
             pph_account_code: formPph > 0 ? formPphAccountCode || null : null,
             description: formDescription.trim(),
+            kbd_type: formReimbursementTitle.trim() ? "reimbursement" : formKbdType,
+            reimbursement_title: formReimbursementTitle.trim() || null,
         };
 
         if (editingId && editingIsPaid) {
@@ -28337,6 +28852,347 @@ export default function ExpensesPage() {
             setSubmitting(false);
         }
     };
+
+    // ==================== HANDLER MODAL CATAT REIMBURSEMENT (MULTI-JUDUL & MULTI-ITEM) ====================
+    const openReimbModal = () => {
+        const today = todayStr();
+        setReimbDate(today);
+        setReimbKbdNo("");
+        setReimbRefNo("");
+        setReimbSections([createEmptyReimbSection(today)]);
+        setShowReimbModal(true);
+    };
+
+    const addReimbSection = () => {
+        setReimbSections((prev) => [...prev, createEmptyReimbSection(reimbDate)]);
+    };
+
+    const removeReimbSection = (secUid: string) => {
+        setReimbSections((prev) =>
+            prev.length <= 1 ? prev : prev.filter((s) => s.uid !== secUid)
+        );
+    };
+
+    const updateReimbSectionTitle = (secUid: string, title: string) => {
+        setReimbSections((prev) =>
+            prev.map((s) => (s.uid === secUid ? { ...s, title } : s))
+        );
+    };
+
+    const addReimbItem = (secUid: string) => {
+        setReimbSections((prev) =>
+            prev.map((s) =>
+                s.uid === secUid
+                    ? { ...s, items: [...s.items, createEmptyReimbItem(reimbDate)] }
+                    : s
+            )
+        );
+    };
+
+    const removeReimbItem = (secUid: string, itemUid: string) => {
+        setReimbSections((prev) =>
+            prev.map((s) => {
+                if (s.uid !== secUid || s.items.length <= 1) return s;
+                return { ...s, items: s.items.filter((it) => it.uid !== itemUid) };
+            })
+        );
+    };
+
+    const updateReimbItem = (
+        secUid: string,
+        itemUid: string,
+        updater: (item: ReimbDraftItem) => ReimbDraftItem
+    ) => {
+        setReimbSections((prev) =>
+            prev.map((s) =>
+                s.uid === secUid
+                    ? {
+                        ...s,
+                        items: s.items.map((it) =>
+                            it.uid === itemUid ? updater(it) : it
+                        ),
+                    }
+                    : s
+            )
+        );
+    };
+
+    const handleReimbAmountChange = (
+        secUid: string,
+        itemUid: string,
+        rawVal: string
+    ) => {
+        const nextAmt = Math.max(0, Number(rawVal) || 0);
+        updateReimbItem(secUid, itemUid, (it) => {
+            let nextPpn = it.ppn_amount;
+            let nextPpnPctStr = it.ppn_percent_str;
+            if (it.ppn_mode === "percent") {
+                const pct = Math.max(0, parseFloat(it.ppn_percent_str) || 0);
+                nextPpn = nextAmt > 0 && pct > 0 ? Math.round((nextAmt * pct) / 100) : 0;
+            } else {
+                nextPpnPctStr =
+                    nextAmt > 0 && it.ppn_amount > 0
+                        ? formatPercentStr((it.ppn_amount / nextAmt) * 100)
+                        : "";
+            }
+
+            let nextPph = it.pph_amount;
+            let nextPphPctStr = it.pph_percent_str;
+            if (it.pph_mode === "percent") {
+                const pct = Math.max(0, parseFloat(it.pph_percent_str) || 0);
+                nextPph = nextAmt > 0 && pct > 0 ? Math.round((nextAmt * pct) / 100) : 0;
+            } else {
+                nextPphPctStr =
+                    nextAmt > 0 && it.pph_amount > 0
+                        ? formatPercentStr((it.pph_amount / nextAmt) * 100)
+                        : "";
+            }
+
+            return {
+                ...it,
+                amount: nextAmt,
+                ppn_amount: nextPpn,
+                ppn_percent_str: nextPpnPctStr,
+                ppn_account_code:
+                    nextPpn > 0
+                        ? it.ppn_account_code || suggestDefaultPpnCode(ppnAccounts)
+                        : it.ppn_account_code,
+                pph_amount: nextPph,
+                pph_percent_str: nextPphPctStr,
+                pph_account_code:
+                    nextPph > 0
+                        ? it.pph_account_code ||
+                          suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                        : it.pph_account_code,
+            };
+        });
+    };
+
+    const handleReimbPpnNominalChange = (
+        secUid: string,
+        itemUid: string,
+        rawVal: string
+    ) => {
+        const nextPpn = Math.max(0, Number(rawVal) || 0);
+        updateReimbItem(secUid, itemUid, (it) => ({
+            ...it,
+            ppn_amount: nextPpn,
+            ppn_percent_str:
+                it.amount > 0 && nextPpn > 0
+                    ? formatPercentStr((nextPpn / it.amount) * 100)
+                    : "",
+            ppn_account_code:
+                nextPpn > 0
+                    ? it.ppn_account_code || suggestDefaultPpnCode(ppnAccounts)
+                    : "",
+        }));
+    };
+
+    const handleReimbPpnPercentChange = (
+        secUid: string,
+        itemUid: string,
+        rawVal: string
+    ) => {
+        if (rawVal === "") {
+            updateReimbItem(secUid, itemUid, (it) => ({
+                ...it,
+                ppn_percent_str: "",
+                ppn_amount: 0,
+                ppn_account_code: "",
+            }));
+            return;
+        }
+        const parsed = parseFloat(rawVal);
+        if (Number.isNaN(parsed) || parsed < 0) return;
+        const clamped = Math.min(100, parsed);
+        updateReimbItem(secUid, itemUid, (it) => {
+            const nextPpn =
+                it.amount > 0 && clamped > 0
+                    ? Math.round((it.amount * clamped) / 100)
+                    : 0;
+            return {
+                ...it,
+                ppn_percent_str: parsed > 100 ? "100" : rawVal,
+                ppn_amount: nextPpn,
+                ppn_account_code:
+                    nextPpn > 0
+                        ? it.ppn_account_code || suggestDefaultPpnCode(ppnAccounts)
+                        : "",
+            };
+        });
+    };
+
+    const handleReimbPphNominalChange = (
+        secUid: string,
+        itemUid: string,
+        rawVal: string
+    ) => {
+        const nextPph = Math.max(0, Number(rawVal) || 0);
+        updateReimbItem(secUid, itemUid, (it) => ({
+            ...it,
+            pph_amount: nextPph,
+            pph_percent_str:
+                it.amount > 0 && nextPph > 0
+                    ? formatPercentStr((nextPph / it.amount) * 100)
+                    : "",
+            pph_account_code:
+                nextPph > 0
+                    ? it.pph_account_code ||
+                      suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                    : "",
+        }));
+    };
+
+    const handleReimbPphPercentChange = (
+        secUid: string,
+        itemUid: string,
+        rawVal: string
+    ) => {
+        if (rawVal === "") {
+            updateReimbItem(secUid, itemUid, (it) => ({
+                ...it,
+                pph_percent_str: "",
+                pph_amount: 0,
+                pph_account_code: "",
+            }));
+            return;
+        }
+        const parsed = parseFloat(rawVal);
+        if (Number.isNaN(parsed) || parsed < 0) return;
+        const clamped = Math.min(100, parsed);
+        updateReimbItem(secUid, itemUid, (it) => {
+            const nextPph =
+                it.amount > 0 && clamped > 0
+                    ? Math.round((it.amount * clamped) / 100)
+                    : 0;
+            return {
+                ...it,
+                pph_percent_str: parsed > 100 ? "100" : rawVal,
+                pph_amount: nextPph,
+                pph_account_code:
+                    nextPph > 0
+                        ? it.pph_account_code ||
+                          suggestDefaultPphCode(pphAccounts, it.account_code, it.description)
+                        : "",
+            };
+        });
+    };
+
+    const handleSaveReimbursement = async (e: FormEvent) => {
+        e.preventDefault();
+
+        for (let sIdx = 0; sIdx < reimbSections.length; sIdx++) {
+            const sec = reimbSections[sIdx];
+            const secLetter = String.fromCharCode(65 + (sIdx % 26));
+            if (!sec.title.trim()) {
+                setFeedback({
+                    type: "error",
+                    msg: isEn
+                        ? `Section ${secLetter} must have a title.`
+                        : `Judul Bagian ${secLetter} wajib diisi.`,
+                });
+                return;
+            }
+            for (let iIdx = 0; iIdx < sec.items.length; iIdx++) {
+                const it = sec.items[iIdx];
+                if (!it.account_code) {
+                    setFeedback({
+                        type: "error",
+                        msg: isEn
+                            ? `Please select an expense account on Section ${secLetter} item #${iIdx + 1}.`
+                            : `Silakan pilih Akun Biaya pada Bagian ${secLetter} item #${iIdx + 1}.`,
+                    });
+                    return;
+                }
+                if (!it.description.trim() || it.amount < 1) {
+                    setFeedback({
+                        type: "error",
+                        msg: isEn
+                            ? `Description and amount are required on Section ${secLetter} item #${iIdx + 1}.`
+                            : `Uraian dan nominal DPP wajib diisi pada Bagian ${secLetter} item #${iIdx + 1}.`,
+                    });
+                    return;
+                }
+                if (it.amount + it.ppn_amount - it.pph_amount < 0) {
+                    setFeedback({
+                        type: "error",
+                        msg: isEn
+                            ? `Withholding tax exceeds base + VAT on Section ${secLetter} item #${iIdx + 1}.`
+                            : `Potongan PPh melebihi DPP + PPN pada Bagian ${secLetter} item #${iIdx + 1}.`,
+                    });
+                    return;
+                }
+            }
+        }
+
+        setSavingReimb(true);
+        setFeedback(null);
+
+        const payload = {
+            date: reimbDate,
+            kbd_no: reimbKbdNo.trim() || null,
+            reference_no: reimbRefNo.trim() || null,
+            sections: reimbSections.map((sec) => ({
+                title: sec.title.trim(),
+                items: sec.items.map((it) => ({
+                    date: it.date || reimbDate,
+                    account_code: it.account_code,
+                    description: it.description.trim(),
+                    reference_no: it.reference_no.trim() || reimbRefNo.trim() || null,
+                    amount: it.amount,
+                    ppn_amount: it.ppn_amount || 0,
+                    ppn_account_code:
+                        it.ppn_amount > 0 ? it.ppn_account_code || null : null,
+                    pph_amount: it.pph_amount || 0,
+                    pph_account_code:
+                        it.pph_amount > 0 ? it.pph_account_code || null : null,
+                })),
+            })),
+        };
+
+        try {
+            const res = await api.post("/expenses/reimbursement", payload);
+            setFeedback({
+                type: "success",
+                msg:
+                    res.data?.message ||
+                    (isEn
+                        ? "Reimbursement KBD saved successfully!"
+                        : "Pengeluaran Reimbursement berhasil disimpan!"),
+            });
+            setShowReimbModal(false);
+            clearSwrCacheByPrefix(CACHE_PREFIX);
+            clearSwrCacheByPrefix("bmp_journals_");
+            clearSwrCacheByPrefix("bmp_accounts_");
+            await fetchExpenses(startDate, endDate, true);
+            window.dispatchEvent(new CustomEvent("finance-updated"));
+        } catch (err) {
+            setFeedback({
+                type: "error",
+                msg: extractApiError(
+                    err,
+                    isEn ? "Failed to save reimbursement." : "Gagal menyimpan reimbursement."
+                ),
+            });
+        } finally {
+            setSavingReimb(false);
+        }
+    };
+
+    const reimbTotalItems = useMemo(
+        () => reimbSections.reduce((acc, s) => acc + s.items.length, 0),
+        [reimbSections]
+    );
+
+    const reimbGrandTotalNet = useMemo(
+        () =>
+            reimbSections.reduce(
+                (acc, s) =>
+                    acc + s.items.reduce((sum, it) => sum + calcReimbItemNet(it), 0),
+                0
+            ),
+        [reimbSections]
+    );
 
     // Tahap 2 (Satuan): Proses Pembayaran 1 Biaya + Upload Bukti Bayar
     const handleConfirmPayment = async (e: FormEvent) => {
@@ -28713,6 +29569,14 @@ export default function ExpensesPage() {
                     )}
                 </td>
                 <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
+                    <td className="p-4 text-sm text-slate-800 dark:text-slate-200 font-medium">
+                    {exp.reimbursement_title && (
+                        <div className="mb-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 text-[11px] font-bold">
+                                <Receipt className="w-3 h-3" /> {exp.reimbursement_title}
+                            </span>
+                        </div>
+                    )}
                     <div>{exp.description}</div>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                         {exp.account && (
@@ -28889,8 +29753,7 @@ export default function ExpensesPage() {
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                    {/* DROPDOWN EKSPOR KBD (TUNGGAL: ANGGARAN DANA) */}
+                {/* <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <div className="relative group z-20 flex-1 sm:flex-none">
                         <button
                             type="button"
@@ -28941,6 +29804,92 @@ export default function ExpensesPage() {
                         >
                             <Plus className="w-4 h-4" /> {t("expenses.addBtn")}
                         </button>
+                    )}
+                </div> */}
+
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                    {/* DROPDOWN EKSPOR KBD (REGULER & REIMBURSEMENT) */}
+                    <div className="relative group z-20 flex-1 sm:flex-none">
+                        <button
+                            type="button"
+                            disabled={exporting}
+                            className="w-full sm:w-auto bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2"
+                        >
+                            <Printer className="w-4 h-4" />{" "}
+                            {exporting
+                                ? t("expenses.preparing")
+                                : t("expenses.exportSelected")}
+                            {selectedIds.length > 0 && (
+                                <span className="px-1.5 py-0.5 text-xs rounded-full bg-emerald-600 dark:bg-emerald-500 text-white">
+                                    {selectedIds.length}
+                                </span>
+                            )}
+                            <ChevronDown className="w-4 h-4" />
+                        </button>
+                        <div className="absolute right-0 top-full pt-1 w-60 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+                            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-500 dark:text-slate-300 uppercase">
+                                    {t("expenses.kbdTitle")}
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => handleExportKbd("csv", "regular")}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-100 dark:border-slate-700 transition-colors"
+                                >
+                                    {t("expenses.downloadCsv")}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => handleExportKbd("print", "regular")}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 transition-colors"
+                                >
+                                    {t("expenses.printPdf")}
+                                </button>
+
+                                <div className="px-3 py-2 bg-violet-50 dark:bg-violet-900/30 border-b border-slate-200 dark:border-slate-700 font-bold text-xs text-violet-700 dark:text-violet-300 uppercase">
+                                    {isEn ? "KBD Reimbursement" : "KBD Reimbursement (Per Judul)"}
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => handleExportKbd("csv", "reimbursement")}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-violet-50 dark:hover:bg-violet-900/20 disabled:opacity-50 font-semibold text-violet-700 dark:text-violet-300 border-b border-slate-100 dark:border-slate-700 transition-colors"
+                                >
+                                    {isEn ? "Download Reimbursement CSV" : "Unduh CSV Reimbursement"}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={exporting}
+                                    onClick={() => handleExportKbd("print", "reimbursement")}
+                                    className="w-full text-left px-4 py-2 text-sm hover:bg-violet-50 dark:hover:bg-violet-900/20 disabled:opacity-50 font-semibold text-violet-700 dark:text-violet-300 transition-colors"
+                                >
+                                    {isEn ? "Print Reimbursement PDF" : "Cetak PDF Reimbursement"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {perms.canCreate && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={openReimbModal}
+                                className="flex-1 sm:flex-none bg-violet-600 hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 text-white px-4 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+                            >
+                                <Receipt className="w-4 h-4" />{" "}
+                                {isEn ? "Record Reimbursement" : "Catat Reimbursement"}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={openCreateModal}
+                                className="flex-1 sm:flex-none bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2"
+                            >
+                                <Plus className="w-4 h-4" /> {t("expenses.addBtn")}
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -29361,7 +30310,7 @@ export default function ExpensesPage() {
                                                     </div>
                                                 </td>
 
-                                                <td className="p-4 text-sm">
+                                                {/* <td className="p-4 text-sm">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/50">
                                                             <Layers className="w-3.5 h-3.5" />
@@ -29382,6 +30331,42 @@ export default function ExpensesPage() {
                                                             {entry.items
                                                                 .map((it) => it.description)
                                                                 .join(" • ")}
+                                                        </p>
+                                                    )}
+                                                </td> */}
+
+                                                <td className="p-4 text-sm">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {entry.isReimbursement && (
+                                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-violet-100 dark:bg-violet-900/40 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50">
+                                                                <Receipt className="w-3.5 h-3.5" />
+                                                                Reimbursement
+                                                                {entry.sectionTitles.length > 0
+                                                                    ? ` (${entry.sectionTitles.length} ${isEn ? "sections" : "judul"})`
+                                                                    : ""}
+                                                            </span>
+                                                        )}
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 dark:bg-orange-900/40 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/50">
+                                                            <Layers className="w-3.5 h-3.5" />
+                                                            {t("expenses.groupItemBadge", {
+                                                                count: entry.items.length,
+                                                            })}
+                                                        </span>
+                                                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                                            {isExpanded
+                                                                ? t("expenses.groupHideHint")
+                                                                : t("expenses.groupClickHint", {
+                                                                    count: entry.items.length,
+                                                                })}
+                                                        </span>
+                                                    </div>
+                                                    {!isExpanded && (
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate max-w-md">
+                                                            {entry.isReimbursement && entry.sectionTitles.length > 0
+                                                                ? entry.sectionTitles.join(" • ")
+                                                                : entry.items
+                                                                    .map((it) => it.description)
+                                                                    .join(" • ")}
                                                         </p>
                                                     )}
                                                 </td>
@@ -29596,6 +30581,27 @@ export default function ExpensesPage() {
                                     />
                                 </div>
                             </div>
+
+                            {(formKbdType === "reimbursement" || formReimbursementTitle) && (
+                                <div>
+                                    <label className="block text-sm font-semibold text-violet-700 dark:text-violet-300 mb-1">
+                                        {isEn
+                                            ? "Reimbursement Section Title"
+                                            : "Judul Bagian / Kelompok Reimbursement"}
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={formReimbursementTitle}
+                                        onChange={(e) => setFormReimbursementTitle(e.target.value)}
+                                        placeholder={
+                                            isEn
+                                                ? "e.g., Business Trip / Field Operations"
+                                                : "Contoh: Perjalanan Dinas Jakarta / Operasional Lapangan"
+                                        }
+                                        className="w-full border border-violet-300 dark:border-violet-700 bg-violet-50/40 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-violet-500 text-sm transition-colors"
+                                    />
+                                </div>
+                            )}
 
                             <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
                                 <div className="flex justify-between items-center mb-2">
@@ -29964,6 +30970,568 @@ export default function ExpensesPage() {
                                         ? t("expenses.saving")
                                         : t("expenses.saveAndJournalBtn")}
                                 </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL CATAT REIMBURSEMENT (MULTI-JUDUL & MULTI-PENGELUARAN DALAM 1x SAVE) */}
+            {showReimbModal && (
+                <div
+                    className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-3 sm:p-4 backdrop-blur-sm"
+                    onClick={() => setShowReimbModal(false)}
+                >
+                    <div
+                        className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col border-t-4 border-violet-600 max-h-[92vh] transition-colors"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header Modal */}
+                        <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-violet-50/70 dark:bg-violet-900/20 shrink-0">
+                            <div>
+                                <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                    <Receipt className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+                                    {isEn
+                                        ? "Record Reimbursement KBD (Multi-Section)"
+                                        : "Catat Biaya Reimbursement (Multi-Judul & Multi-Item)"}
+                                </h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    {isEn
+                                        ? "Add multiple section titles and multiple expense items in one submission."
+                                        : "Tambahkan beberapa judul kelompok beserta rincian pengeluarannya dalam 1x simpan untuk 1 dokumen KBD Reimbursement."}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowReimbModal(false)}
+                                className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <form
+                            onSubmit={handleSaveReimbursement}
+                            className="flex flex-col flex-1 min-h-0"
+                        >
+                            {/* Body Scrollable */}
+                            <div className="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1">
+                                {/* Informasi Umum KBD Reimbursement */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
+                                            {isEn ? "Default Date *" : "Tanggal Default *"}
+                                        </label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={reimbDate}
+                                            onChange={(e) => setReimbDate(e.target.value)}
+                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-500 dark:[color-scheme:dark]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
+                                            {isEn ? "KBD No. (Auto if blank)" : "No. KBD (Kosong = Otomatis)"}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            list="existing-kbd-options"
+                                            value={reimbKbdNo}
+                                            onChange={(e) => setReimbKbdNo(e.target.value)}
+                                            placeholder={
+                                                isEn ? "Auto-generated KBD No." : "Otomatis dibuat sistem..."
+                                            }
+                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
+                                            {isEn ? "Global Ref No. (Optional)" : "No. Ref Global (Opsional)"}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={reimbRefNo}
+                                            onChange={(e) => setReimbRefNo(e.target.value)}
+                                            placeholder={
+                                                isEn ? "e.g., REIMB-12/2026" : "Contoh: REIMB-XII-2026"
+                                            }
+                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-500"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Daftar Bagian / Judul Kelompok */}
+                                <div className="space-y-5">
+                                    {reimbSections.map((sec, sIdx) => {
+                                        const secLetter = String.fromCharCode(65 + (sIdx % 26));
+                                        const secSubtotal = sec.items.reduce(
+                                            (sum, it) => sum + calcReimbItemNet(it),
+                                            0
+                                        );
+
+                                        return (
+                                            <div
+                                                key={sec.uid}
+                                                className="rounded-xl border-2 border-violet-200 dark:border-violet-800/60 bg-white dark:bg-slate-800 overflow-hidden shadow-sm"
+                                            >
+                                                {/* Header Judul Bagian */}
+                                                <div className="bg-violet-50 dark:bg-violet-900/30 px-4 py-3 border-b border-violet-200 dark:border-violet-800/60 flex flex-col sm:flex-row sm:items-center gap-3">
+                                                    <div className="flex items-center gap-2 flex-1">
+                                                        <span className="px-2.5 py-1 rounded-lg bg-violet-600 text-white text-xs font-black shrink-0">
+                                                            {isEn ? `Section ${secLetter}` : `Bagian ${secLetter}`}
+                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            required
+                                                            value={sec.title}
+                                                            onChange={(e) =>
+                                                                updateReimbSectionTitle(sec.uid, e.target.value)
+                                                            }
+                                                            placeholder={
+                                                                isEn
+                                                                    ? "Enter section title (e.g., Business Trip / Fuel & Tolls)..."
+                                                                    : "Ketik judul kelompok (contoh: Perjalanan Dinas / BBM & Tol)..."
+                                                            }
+                                                            className="w-full border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-violet-500"
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                                        <span className="text-xs font-bold text-violet-700 dark:text-violet-300">
+                                                            Subtotal: {formatRp(secSubtotal)}
+                                                        </span>
+                                                        {reimbSections.length > 1 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeReimbSection(sec.uid)}
+                                                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors"
+                                                                title={isEn ? "Remove section" : "Hapus bagian ini"}
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Daftar Item Pengeluaran di dalam Bagian ini */}
+                                                <div className="p-4 space-y-3 bg-slate-50/50 dark:bg-slate-900/20">
+                                                    {sec.items.map((item, iIdx) => {
+                                                        const itemNet = calcReimbItemNet(item);
+
+                                                        return (
+                                                            <div
+                                                                key={item.uid}
+                                                                className="p-3.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3"
+                                                            >
+                                                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700 pb-2">
+                                                                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                                                        {secLetter}.{iIdx + 1} —{" "}
+                                                                        {isEn ? "Expense Item" : "Item Pengeluaran"}
+                                                                    </span>
+                                                                    <div className="flex items-center gap-3">
+                                                                        <span className="text-xs font-extrabold text-orange-700 dark:text-orange-400">
+                                                                            Netto: {formatRp(itemNet)}
+                                                                        </span>
+                                                                        {sec.items.length > 1 && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    removeReimbItem(sec.uid, item.uid)
+                                                                                }
+                                                                                className="text-slate-400 hover:text-rose-500 p-1 rounded"
+                                                                                title={isEn ? "Remove item" : "Hapus item"}
+                                                                            >
+                                                                                <X className="w-4 h-4" />
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Baris 1: Tanggal, Akun Biaya (Debit), Uraian */}
+                                                                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                                                    <div className="md:col-span-3">
+                                                                        <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                                                            {isEn ? "Item Date" : "Tanggal"}
+                                                                        </label>
+                                                                        <input
+                                                                            type="date"
+                                                                            value={item.date || reimbDate}
+                                                                            onChange={(e) =>
+                                                                                updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                    ...it,
+                                                                                    date: e.target.value,
+                                                                                }))
+                                                                            }
+                                                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-xs font-medium outline-none focus:ring-2 focus:ring-violet-500 dark:[color-scheme:dark]"
+                                                                        />
+                                                                    </div>
+
+                                                                    <div className="md:col-span-5">
+                                                                        <label className="block text-[11px] font-bold text-orange-700 dark:text-orange-400 mb-1">
+                                                                            {t("expenses.labelExpenseAcc")}
+                                                                        </label>
+                                                                        <SearchableAccountSelect
+                                                                            accounts={expenseAccounts}
+                                                                            value={item.account_code}
+                                                                            onChange={(code) =>
+                                                                                updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                    ...it,
+                                                                                    account_code: code,
+                                                                                    pph_account_code:
+                                                                                        it.pph_amount > 0 && !it.pph_account_manual
+                                                                                            ? suggestDefaultPphCode(
+                                                                                                pphAccounts,
+                                                                                                code,
+                                                                                                it.description
+                                                                                            )
+                                                                                            : it.pph_account_code,
+                                                                                }))
+                                                                            }
+                                                                            placeholder={t("expenses.selectExpensePlaceholder")}
+                                                                            accentColor="orange"
+                                                                            isEn={isEn}
+                                                                        />
+                                                                    </div>
+
+                                                                    <div className="md:col-span-4">
+                                                                        <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                                                                            {t("expenses.labelDescription")} *
+                                                                        </label>
+                                                                        <input
+                                                                            type="text"
+                                                                            required
+                                                                            value={item.description}
+                                                                            onChange={(e) => {
+                                                                                const desc = e.target.value;
+                                                                                updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                    ...it,
+                                                                                    description: desc,
+                                                                                    pph_account_code:
+                                                                                        it.pph_amount > 0 && !it.pph_account_manual
+                                                                                            ? suggestDefaultPphCode(
+                                                                                                pphAccounts,
+                                                                                                it.account_code,
+                                                                                                desc
+                                                                                            )
+                                                                                            : it.pph_account_code,
+                                                                                }));
+                                                                            }}
+                                                                            placeholder={t("expenses.descPlaceholder")}
+                                                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-500"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Baris 2: DPP, PPN (Rp/%), PPh (Rp/%) */}
+                                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+                                                                    <div>
+                                                                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                                                            {t("expenses.labelDpp")}
+                                                                        </label>
+                                                                        <input
+                                                                            type="number"
+                                                                            required
+                                                                            min={1}
+                                                                            value={item.amount || ""}
+                                                                            onChange={(e) =>
+                                                                                handleReimbAmountChange(
+                                                                                    sec.uid,
+                                                                                    item.uid,
+                                                                                    e.target.value
+                                                                                )
+                                                                            }
+                                                                            placeholder="0"
+                                                                            className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-violet-500"
+                                                                        />
+                                                                    </div>
+
+                                                                    {/* PPN */}
+                                                                    <div>
+                                                                        <div className="flex items-center justify-between mb-1">
+                                                                            <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                                                                {t("expenses.labelPpn")}
+                                                                            </label>
+                                                                            <div className="inline-flex rounded border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-900/20 p-0.5 text-[10px] font-bold">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            ppn_mode: "nominal",
+                                                                                        }))
+                                                                                    }
+                                                                                    className={`px-1.5 py-0.5 rounded ${item.ppn_mode === "nominal"
+                                                                                        ? "bg-emerald-600 text-white"
+                                                                                        : "text-emerald-700 dark:text-emerald-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    Rp
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            ppn_mode: "percent",
+                                                                                        }))
+                                                                                    }
+                                                                                    className={`px-1.5 py-0.5 rounded ${item.ppn_mode === "percent"
+                                                                                        ? "bg-emerald-600 text-white"
+                                                                                        : "text-emerald-700 dark:text-emerald-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    %
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                        {item.ppn_mode === "nominal" ? (
+                                                                            <input
+                                                                                type="number"
+                                                                                min={0}
+                                                                                value={item.ppn_amount || ""}
+                                                                                onChange={(e) =>
+                                                                                    handleReimbPpnNominalChange(
+                                                                                        sec.uid,
+                                                                                        item.uid,
+                                                                                        e.target.value
+                                                                                    )
+                                                                                }
+                                                                                placeholder="Rp 0"
+                                                                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                            />
+                                                                        ) : (
+                                                                            <input
+                                                                                type="number"
+                                                                                min={0}
+                                                                                max={100}
+                                                                                step="any"
+                                                                                value={item.ppn_percent_str}
+                                                                                onChange={(e) =>
+                                                                                    handleReimbPpnPercentChange(
+                                                                                        sec.uid,
+                                                                                        item.uid,
+                                                                                        e.target.value
+                                                                                    )
+                                                                                }
+                                                                                placeholder="0 %"
+                                                                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-400 rounded-lg p-2 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                            />
+                                                                        )}
+                                                                        {(item.ppn_amount > 0 || item.ppn_percent_str) && (
+                                                                            <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 text-center mt-0.5">
+                                                                                {item.ppn_mode === "nominal"
+                                                                                    ? `= ${item.ppn_percent_str || "0"}%`
+                                                                                    : `= ${formatRp(item.ppn_amount)}`}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+
+                                                                    {/* PPh */}
+                                                                    <div>
+                                                                        <div className="flex items-center justify-between mb-1">
+                                                                            <label className="text-[11px] font-bold text-rose-700 dark:text-rose-400">
+                                                                                {t("expenses.labelPph")}
+                                                                            </label>
+                                                                            <div className="inline-flex rounded border border-rose-200 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-900/20 p-0.5 text-[10px] font-bold">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            pph_mode: "nominal",
+                                                                                        }))
+                                                                                    }
+                                                                                    className={`px-1.5 py-0.5 rounded ${item.pph_mode === "nominal"
+                                                                                        ? "bg-rose-600 text-white"
+                                                                                        : "text-rose-700 dark:text-rose-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    Rp
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            pph_mode: "percent",
+                                                                                        }))
+                                                                                    }
+                                                                                    className={`px-1.5 py-0.5 rounded ${item.pph_mode === "percent"
+                                                                                        ? "bg-rose-600 text-white"
+                                                                                        : "text-rose-700 dark:text-rose-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    %
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                        {item.pph_mode === "nominal" ? (
+                                                                            <input
+                                                                                type="number"
+                                                                                min={0}
+                                                                                value={item.pph_amount || ""}
+                                                                                onChange={(e) =>
+                                                                                    handleReimbPphNominalChange(
+                                                                                        sec.uid,
+                                                                                        item.uid,
+                                                                                        e.target.value
+                                                                                    )
+                                                                                }
+                                                                                placeholder="Rp 0"
+                                                                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-400 rounded-lg p-2 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-rose-500"
+                                                                            />
+                                                                        ) : (
+                                                                            <input
+                                                                                type="number"
+                                                                                min={0}
+                                                                                max={100}
+                                                                                step="any"
+                                                                                value={item.pph_percent_str}
+                                                                                onChange={(e) =>
+                                                                                    handleReimbPphPercentChange(
+                                                                                        sec.uid,
+                                                                                        item.uid,
+                                                                                        e.target.value
+                                                                                    )
+                                                                                }
+                                                                                placeholder="0 %"
+                                                                                className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-400 rounded-lg p-2 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-rose-500"
+                                                                            />
+                                                                        )}
+                                                                        {(item.pph_amount > 0 || item.pph_percent_str) && (
+                                                                            <div className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 text-center mt-0.5">
+                                                                                {item.pph_mode === "nominal"
+                                                                                    ? `= ${item.pph_percent_str || "0"}%`
+                                                                                    : `= ${formatRp(item.pph_amount)}`}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Pilihan Akun Pajak Item (hanya muncul jika PPN / PPh > 0) */}
+                                                                {(item.ppn_amount > 0 || item.pph_amount > 0) && (
+                                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">
+                                                                        {item.ppn_amount > 0 && (
+                                                                            <div>
+                                                                                <label className="block text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+                                                                                    {isEn ? "VAT Account (Debit)" : "Akun PPN (Debit)"}
+                                                                                </label>
+                                                                                <SearchableAccountSelect
+                                                                                    accounts={ppnAccounts}
+                                                                                    value={item.ppn_account_code}
+                                                                                    onChange={(code) =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            ppn_account_code: code,
+                                                                                        }))
+                                                                                    }
+                                                                                    placeholder={
+                                                                                        isEn ? "Select PPN account..." : "Pilih akun PPN..."
+                                                                                    }
+                                                                                    accentColor="emerald"
+                                                                                    isEn={isEn}
+                                                                                />
+                                                                            </div>
+                                                                        )}
+                                                                        {item.pph_amount > 0 && (
+                                                                            <div>
+                                                                                <label className="block text-[11px] font-bold text-rose-700 dark:text-rose-400 mb-1">
+                                                                                    {isEn
+                                                                                        ? "Withholding Tax Account (Credit)"
+                                                                                        : "Akun Hutang PPh (Kredit)"}
+                                                                                </label>
+                                                                                <SearchableAccountSelect
+                                                                                    accounts={pphAccounts}
+                                                                                    value={item.pph_account_code}
+                                                                                    onChange={(code) =>
+                                                                                        updateReimbItem(sec.uid, item.uid, (it) => ({
+                                                                                            ...it,
+                                                                                            pph_account_code: code,
+                                                                                            pph_account_manual: true,
+                                                                                        }))
+                                                                                    }
+                                                                                    placeholder={
+                                                                                        isEn
+                                                                                            ? "Select Hutang PPh account..."
+                                                                                            : "Pilih akun Hutang PPh..."
+                                                                                    }
+                                                                                    accentColor="rose"
+                                                                                    isEn={isEn}
+                                                                                />
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+
+                                                    {/* Tombol Tambah Item di dalam Bagian ini */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => addReimbItem(sec.uid)}
+                                                        className="w-full py-2 border-2 border-dashed border-violet-300 dark:border-violet-700 hover:border-violet-500 hover:bg-violet-50/70 dark:hover:bg-violet-900/20 text-violet-700 dark:text-violet-300 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                                                    >
+                                                        <Plus className="w-3.5 h-3.5" />
+                                                        {isEn
+                                                            ? `Add Expense Item to Section ${secLetter}`
+                                                            : `Tambah Pengeluaran di Bagian ${secLetter}`}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Tombol Tambah Judul Bagian Baru */}
+                                <button
+                                    type="button"
+                                    onClick={addReimbSection}
+                                    className="w-full py-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-violet-500 hover:bg-violet-50/50 dark:hover:bg-violet-900/20 text-slate-700 dark:text-slate-200 hover:text-violet-700 dark:hover:text-violet-300 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                                >
+                                    <FolderPlus className="w-4 h-4" />
+                                    {isEn
+                                        ? "Add Another Section Title"
+                                        : "Tambah Judul Bagian / Kelompok Baru"}
+                                </button>
+                            </div>
+
+                            {/* Footer Sticky Total & Submit */}
+                            <div className="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                                <div className="text-sm">
+                                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                        {reimbSections.length}{" "}
+                                        {isEn ? "sections" : "judul bagian"} • {reimbTotalItems}{" "}
+                                        {isEn ? "expense items" : "item pengeluaran"}
+                                    </div>
+                                    <div className="font-black text-lg text-violet-700 dark:text-violet-400">
+                                        {isEn ? "Grand Total:" : "Total Netto:"}{" "}
+                                        {formatRp(reimbGrandTotalNet)}
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center justify-end gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowReimbModal(false)}
+                                        className="px-5 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded-lg font-bold text-sm transition-colors"
+                                    >
+                                        {t("expenses.cancel")}
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={savingReimb}
+                                        className="bg-violet-600 hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold text-sm shadow-md inline-flex items-center gap-2 transition-colors"
+                                    >
+                                        <Save className="w-4 h-4" />
+                                        {savingReimb
+                                            ? t("expenses.saving")
+                                            : isEn
+                                                ? `Save All (${reimbTotalItems} Items)`
+                                                : `Simpan Semua (${reimbTotalItems} Item)`}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>
