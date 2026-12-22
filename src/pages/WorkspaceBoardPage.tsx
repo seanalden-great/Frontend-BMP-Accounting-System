@@ -3849,8 +3849,19 @@ export default function WorkspaceBoardPage() {
 
   useEffect(() => {
     if (openListMenuId === null) return;
+    // const handleClickOutside = (ev: MouseEvent) => {
+    //   if (listMenuRef.current && listMenuRef.current.contains(ev.target as Node)) {
+    //     return;
+    //   }
+    //   closeListMenu();
+    // };
+
     const handleClickOutside = (ev: MouseEvent) => {
-      if (listMenuRef.current && listMenuRef.current.contains(ev.target as Node)) {
+      const target = ev.target as HTMLElement | null;
+      if (
+        (listMenuRef.current && target && listMenuRef.current.contains(target)) ||
+        target?.closest("[data-list-menu-trigger]")
+      ) {
         return;
       }
       closeListMenu();
@@ -3866,29 +3877,7 @@ export default function WorkspaceBoardPage() {
     };
   }, [openListMenuId, closeListMenu]);
 
-  const runListEndpoint = async (
-    endpoint: string,
-    payload: Record<string, unknown> = {},
-    closeAfter = true
-  ) => {
-    if (listActionBusy) return;
-    setListActionBusy(true);
-    try {
-      const res = await api.post(endpoint, payload);
-      if (res.data?.data) {
-        setActiveBoard(res.data.data);
-      }
-      if (res.data?.message) {
-        showToast("success", res.data.message);
-      }
-      if (activeBoard?.id) void fetchActivities(activeBoard.id);
-      if (closeAfter) closeListMenu();
-    } catch (err) {
-      showToast("error", extractApiError(err, "Gagal menjalankan aksi kolom."));
-    } finally {
-      setListActionBusy(false);
-    }
-  };
+
 
   // Inline Add Card State (Universal: Teks + Link/URL + Semua File *.*)
   const [addingCardListId, setAddingCardListId] = useState<number | null>(null);
@@ -3977,6 +3966,30 @@ export default function WorkspaceBoardPage() {
       setLoadingActivities(false);
     }
   }, []);
+
+    const runListEndpoint = async (
+    endpoint: string,
+    payload: Record<string, unknown> = {},
+    closeAfter = true
+  ) => {
+    if (listActionBusy) return;
+    setListActionBusy(true);
+    try {
+      const res = await api.post(endpoint, payload);
+      if (res.data?.data) {
+        setActiveBoard(res.data.data);
+      }
+      if (res.data?.message) {
+        showToast("success", res.data.message);
+      }
+      if (activeBoard?.id) void fetchActivities(activeBoard.id);
+      if (closeAfter) closeListMenu();
+    } catch (err) {
+      showToast("error", extractApiError(err, "Gagal menjalankan aksi kolom."));
+    } finally {
+      setListActionBusy(false);
+    }
+  };
 
   const fetchWorkspace = useCallback(
     async (boardId?: number, silent = false) => {
@@ -5567,8 +5580,27 @@ export default function WorkspaceBoardPage() {
                       <span className="text-xs font-bold text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">
                         {visibleCards.length}
                       </span>
+                      {/* <button
+                        type="button"
+                        onClick={(e) => openListActionMenu(e, list)}
+                        className={`p-1 rounded transition-colors ${
+                          openListMenuId === list.id
+                            ? "bg-slate-300 dark:bg-slate-700 text-slate-900 dark:text-white"
+                            : "hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                        }`}
+                        title="List actions"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button> */}
+
                       <button
                         type="button"
+                        data-list-menu-trigger="true"
+                        draggable={false}
+                        onDragStart={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
                         onClick={(e) => openListActionMenu(e, list)}
                         className={`p-1 rounded transition-colors ${
                           openListMenuId === list.id
@@ -7038,6 +7070,863 @@ export default function WorkspaceBoardPage() {
             alt="Preview"
             className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
           />
+        </div>
+      )}
+
+      {/* ==================== PORTAL POPOVER: LIST ACTIONS (ALA TRELLO) ==================== */}
+      {openListMenuId !== null &&
+        listMenuPos &&
+        activeBoard &&
+        (() => {
+          const targetList = activeBoard.lists.find((l) => l.id === openListMenuId);
+          if (!targetList) return null;
+
+          const sortOptions = [
+            { key: "newest", label: "Date created (newest first)" },
+            { key: "oldest", label: "Date created (oldest first)" },
+            { key: "title_asc", label: "Card name (alphabetically A–Z)" },
+            { key: "title_desc", label: "Card name (Z–A)" },
+            { key: "due_date", label: "Due date" },
+          ];
+
+          const subTitleMap: Record<ListMenuSubView, string> = {
+            main: "List actions",
+            copy: "Copy list",
+            move: "Move list",
+            "move-cards": "Move all cards in list",
+            sort: "Sort list",
+            "auto-added": "When a card is added",
+            "auto-daily": "Every day, sort list by",
+            "auto-monday": "Every Monday, sort list by",
+            "auto-rule": "Create a rule",
+          };
+
+          const rules = targetList.automation_rules ?? [];
+
+          return createPortal(
+            <div
+              ref={listMenuRef}
+              style={{
+                position: "fixed",
+                top: listMenuPos.top,
+                left: listMenuPos.left,
+                width: 304,
+              }}
+              className="z-[90] bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden select-none"
+            >
+              {/* Header Popover */}
+              <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50/80 dark:bg-slate-900/50">
+                {listMenuView !== "main" ? (
+                  <button
+                    type="button"
+                    onClick={() => setListMenuView("main")}
+                    className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500"
+                    title="Kembali"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <span className="w-6" />
+                )}
+                <span className="text-sm font-bold text-slate-700 dark:text-slate-100 truncate">
+                  {subTitleMap[listMenuView]}
+                </span>
+                <button
+                  type="button"
+                  onClick={closeListMenu}
+                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-rose-500"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* BODY POPOVER */}
+              <div className="max-h-[calc(100vh-110px)] overflow-y-auto py-1.5 text-[13px]">
+                {listMenuView === "main" && (
+                  <>
+                    {/* BAGIAN 1: List actions */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeListMenu();
+                        resetInlineAddCard();
+                        setAddingCardListId(targetList.id);
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center gap-2.5"
+                    >
+                      <Plus className="w-4 h-4 text-slate-500" />
+                      <span>Add card</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopyListTitle(`${targetList.title} (Copy)`);
+                        setListMenuView("copy");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center gap-2.5"
+                    >
+                      <Copy className="w-4 h-4 text-slate-500" />
+                      <span>Copy list</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoveTargetBoardId(targetList.board_id);
+                        setMoveTargetPos(
+                          Math.max(
+                            0,
+                            activeBoard.lists.findIndex((l) => l.id === targetList.id)
+                          )
+                        );
+                        setListMenuView("move");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center gap-2.5"
+                    >
+                      <ArrowRightLeft className="w-4 h-4 text-slate-500" />
+                      <span>Move list</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setListMenuView("move-cards")}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center gap-2.5"
+                    >
+                      <Layers className="w-4 h-4 text-slate-500" />
+                      <span>Move all cards in this list</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setListMenuView("sort")}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ArrowUpDown className="w-4 h-4 text-slate-500" />
+                        <span>Sort by</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={listActionBusy}
+                      onClick={() =>
+                        runListEndpoint(`/workspace/lists/${targetList.id}/pin`)
+                      }
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Pin
+                          className={`w-4 h-4 ${
+                            targetList.is_pinned
+                              ? "text-amber-500 fill-amber-500"
+                              : "text-slate-500"
+                          }`}
+                        />
+                        <span>{targetList.is_pinned ? "Unpin list" : "Pin list"}</span>
+                      </span>
+                      {targetList.is_pinned && (
+                        <Check className="w-4 h-4 text-amber-500" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={listActionBusy}
+                      onClick={() =>
+                        runListEndpoint(`/workspace/lists/${targetList.id}/watch`)
+                      }
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Eye
+                          className={`w-4 h-4 ${
+                            targetList.is_watching ? "text-blue-600" : "text-slate-500"
+                          }`}
+                        />
+                        <span>Watch</span>
+                      </span>
+                      {targetList.is_watching && (
+                        <Check className="w-4 h-4 text-blue-600" />
+                      )}
+                    </button>
+
+                    {/* BAGIAN 2: Automation */}
+                    <div className="my-1.5 border-t border-slate-200 dark:border-slate-700" />
+                    <div className="px-4 py-1.5 flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-amber-500" />
+                        Automation
+                      </span>
+                      {rules.length > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px]">
+                          {rules.length} aktif
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoTrigger("when_card_added");
+                        setAutoActionType("add_label");
+                        setAutoActionValue(LABEL_CATALOG[0]?.id || "urgent");
+                        setListMenuView("auto-added");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between"
+                    >
+                      <span>When a card is added to the list</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoSortKey("newest");
+                        setListMenuView("auto-daily");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between"
+                    >
+                      <span>Every day, sort list by</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoSortKey("due_date");
+                        setListMenuView("auto-monday");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between"
+                    >
+                      <span>Every Monday, sort list by</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoTrigger("when_card_added");
+                        setAutoActionType("add_label");
+                        setAutoActionValue(LABEL_CATALOG[0]?.id || "urgent");
+                        setListMenuView("auto-rule");
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/70 font-medium flex items-center justify-between text-blue-600 dark:text-blue-400"
+                    >
+                      <span>Create a rule</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+
+                    {/* BAGIAN 3: Archive */}
+                    <div className="my-1.5 border-t border-slate-200 dark:border-slate-700" />
+
+                    <button
+                      type="button"
+                      disabled={listActionBusy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Arsipkan kolom "${targetList.title}"? (Anda tetap bisa memulihkannya dari menu Arsip)`
+                          )
+                        ) {
+                          void runListEndpoint(`/workspace/lists/${targetList.id}/archive`);
+                        }
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-2.5 disabled:opacity-50"
+                    >
+                      <Archive className="w-4 h-4" />
+                      <span>Archive this list</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={listActionBusy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Arsipkan semua kartu (${targetList.cards.length} kartu) di kolom "${targetList.title}"?`
+                          )
+                        ) {
+                          void runListEndpoint(
+                            `/workspace/lists/${targetList.id}/archive-all-cards`
+                          );
+                        }
+                      }}
+                      className="w-full text-left px-4 py-2 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-2.5 disabled:opacity-50"
+                    >
+                      <Archive className="w-4 h-4" />
+                      <span>Archive all cards in this list</span>
+                    </button>
+                  </>
+                )}
+
+                {/* SUB-VIEW: COPY LIST */}
+                {listMenuView === "copy" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!copyListTitle.trim()) return;
+                      void runListEndpoint(`/workspace/lists/${targetList.id}/copy`, {
+                        title: copyListTitle.trim(),
+                      });
+                    }}
+                    className="p-3 space-y-3"
+                  >
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        Nama kolom salinan
+                      </label>
+                      <input
+                        type="text"
+                        autoFocus
+                        required
+                        value={copyListTitle}
+                        onChange={(e) => setCopyListTitle(e.target.value)}
+                        className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={listActionBusy || !copyListTitle.trim()}
+                      className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {listActionBusy ? "Menyalin..." : "Create list"}
+                    </button>
+                  </form>
+                )}
+
+                {/* SUB-VIEW: MOVE LIST */}
+                {listMenuView === "move" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void runListEndpoint(`/workspace/lists/${targetList.id}/move`, {
+                        target_board_id: moveTargetBoardId,
+                        target_position: moveTargetPos,
+                      });
+                    }}
+                    className="p-3 space-y-3"
+                  >
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        Board
+                      </label>
+                      <select
+                        value={moveTargetBoardId}
+                        onChange={(e) => {
+                          setMoveTargetBoardId(Number(e.target.value));
+                          setMoveTargetPos(0);
+                        }}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        {boards.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name} {b.id === activeBoard.id ? "(Saat ini)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        Position
+                      </label>
+                      <select
+                        value={moveTargetPos}
+                        onChange={(e) => setMoveTargetPos(Number(e.target.value))}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        {Array.from(
+                          {
+                            length:
+                              moveTargetBoardId === activeBoard.id
+                                ? activeBoard.lists.length
+                                : 10,
+                          },
+                          (_, idx) => (
+                            <option key={idx} value={idx}>
+                              Posisi #{idx + 1}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={listActionBusy}
+                      className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {listActionBusy ? "Memindahkan..." : "Move"}
+                    </button>
+                  </form>
+                )}
+
+                {/* SUB-VIEW: MOVE ALL CARDS */}
+                {listMenuView === "move-cards" && (
+                  <div className="py-1">
+                    {activeBoard.lists.filter((l) => l.id !== targetList.id).length === 0 ? (
+                      <div className="px-4 py-4 text-xs text-slate-500 text-center">
+                        Tidak ada kolom tujuan lain di board ini.
+                      </div>
+                    ) : (
+                      activeBoard.lists.map((dest) => {
+                        const isSelf = dest.id === targetList.id;
+                        return (
+                          <button
+                            key={dest.id}
+                            type="button"
+                            disabled={isSelf || listActionBusy}
+                            onClick={() =>
+                              runListEndpoint(
+                                `/workspace/lists/${targetList.id}/move-all-cards`,
+                                { target_list_id: dest.id }
+                              )
+                            }
+                            className={`w-full text-left px-4 py-2 text-xs font-semibold truncate ${
+                              isSelf
+                                ? "text-slate-400 cursor-not-allowed"
+                                : "hover:bg-slate-100 dark:hover:bg-slate-700/70"
+                            }`}
+                          >
+                            {dest.title} {isSelf ? "(kolom saat ini)" : ""}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {/* SUB-VIEW: SORT BY */}
+                {listMenuView === "sort" && (
+                  <div className="py-1">
+                    {sortOptions.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        disabled={listActionBusy}
+                        onClick={() =>
+                          runListEndpoint(`/workspace/lists/${targetList.id}/sort`, {
+                            sort_by: opt.key,
+                          })
+                        }
+                        className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700/70 disabled:opacity-50"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* SUB-VIEW: AUTOMATION — WHEN CARD ADDED */}
+                {listMenuView === "auto-added" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const labelDesc =
+                        autoActionType === "add_label"
+                          ? `When card added → Add label "${
+                              LABEL_CATALOG.find((l) => l.id === autoActionValue)?.name ||
+                              autoActionValue
+                            }"`
+                          : autoActionType === "assign_member"
+                          ? "When card added → Assign member"
+                          : autoActionType === "mark_complete"
+                          ? "When card added → Mark complete"
+                          : `When card added → Sort by ${autoActionValue}`;
+
+                      void runListEndpoint(
+                        `/workspace/lists/${targetList.id}/automation`,
+                        {
+                          mode: "add",
+                          trigger: "when_card_added",
+                          action_type: autoActionType,
+                          action_value:
+                            autoActionType === "mark_complete" ? "1" : autoActionValue,
+                          label: labelDesc,
+                        }
+                      );
+                    }}
+                    className="p-3 space-y-3"
+                  >
+                    <div>
+                      <label className="block text-xs font-bold mb-1">Aksi otomatis</label>
+                      <select
+                        value={autoActionType}
+                        onChange={(e) => {
+                          const next = e.target.value as typeof autoActionType;
+                          setAutoActionType(next);
+                          if (next === "add_label") setAutoActionValue(LABEL_CATALOG[0]?.id || "urgent");
+                          if (next === "assign_member") setAutoActionValue(String(users[0]?.id || ""));
+                          if (next === "sort_by") setAutoActionValue("newest");
+                        }}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        <option value="add_label">Tambahkan Label otomatis</option>
+                        <option value="assign_member">Tugaskan PIC / Anggota otomatis</option>
+                        <option value="mark_complete">Tandai Selesai otomatis</option>
+                        <option value="sort_by">Urutkan kolom otomatis</option>
+                      </select>
+                    </div>
+
+                    {autoActionType === "add_label" && (
+                      <select
+                        value={autoActionValue}
+                        onChange={(e) => setAutoActionValue(e.target.value)}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        {LABEL_CATALOG.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {autoActionType === "assign_member" && (
+                      <select
+                        value={autoActionValue}
+                        onChange={(e) => setAutoActionValue(e.target.value)}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        {users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.full_name || u.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {autoActionType === "sort_by" && (
+                      <select
+                        value={autoActionValue}
+                        onChange={(e) => setAutoActionValue(e.target.value)}
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        {sortOptions.map((o) => (
+                          <option key={o.key} value={o.key}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={listActionBusy}
+                      className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      Simpan Automation
+                    </button>
+                  </form>
+                )}
+
+                {/* SUB-VIEW: AUTOMATION — DAILY / MONDAY SORT */}
+                {(listMenuView === "auto-daily" || listMenuView === "auto-monday") && (
+                  <div className="p-3 space-y-2">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {listMenuView === "auto-daily"
+                        ? "Pilih kriteria sortir otomatis setiap hari:"
+                        : "Pilih kriteria sortir otomatis setiap hari Senin:"}
+                    </p>
+                    {sortOptions.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        disabled={listActionBusy}
+                        onClick={() =>
+                          runListEndpoint(`/workspace/lists/${targetList.id}/automation`, {
+                            mode: "add",
+                            trigger:
+                              listMenuView === "auto-daily" ? "daily_sort" : "monday_sort",
+                            action_type: "sort_by",
+                            action_value: opt.key,
+                            label: `${
+                              listMenuView === "auto-daily" ? "Every day" : "Every Monday"
+                            } → Sort by ${opt.label}`,
+                            run_now: true,
+                          })
+                        }
+                        className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-xs font-semibold"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* SUB-VIEW: AUTOMATION — CREATE & KELOLA RULE */}
+                {listMenuView === "auto-rule" && (
+                  <div className="p-3 space-y-3">
+                    {rules.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-bold uppercase text-slate-500">
+                          Aturan Aktif ({rules.length})
+                        </div>
+                        {rules.map((r) => (
+                          <div
+                            key={r.id}
+                            className="flex items-center justify-between gap-2 p-2 rounded-lg bg-amber-50/70 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 text-[11px]"
+                          >
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 leading-snug">
+                              {r.label}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={listActionBusy}
+                              onClick={() =>
+                                runListEndpoint(
+                                  `/workspace/lists/${targetList.id}/automation`,
+                                  { mode: "remove", rule_id: r.id },
+                                  false
+                                )
+                              }
+                              className="text-rose-500 hover:text-rose-700 p-1 shrink-0"
+                              title="Hapus rule"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const effectiveActionType =
+                          autoTrigger === "when_card_added" ? autoActionType : "sort_by";
+                        const effectiveVal =
+                          autoTrigger === "when_card_added"
+                            ? autoActionType === "mark_complete"
+                              ? "1"
+                              : autoActionValue
+                            : autoSortKey;
+                        const triggerText =
+                          autoTrigger === "when_card_added"
+                            ? "When card added"
+                            : autoTrigger === "daily_sort"
+                            ? "Every day"
+                            : "Every Monday";
+                        const labelDesc = `${triggerText} → ${effectiveActionType} (${effectiveVal})`;
+
+                        void runListEndpoint(
+                          `/workspace/lists/${targetList.id}/automation`,
+                          {
+                            mode: "add",
+                            trigger: autoTrigger,
+                            action_type: effectiveActionType,
+                            action_value: effectiveVal,
+                            label: labelDesc,
+                            run_now: autoTrigger !== "when_card_added",
+                          },
+                          false
+                        );
+                      }}
+                      className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-700"
+                    >
+                      <div className="text-[11px] font-bold uppercase text-slate-500">
+                        Buat Rule Baru
+                      </div>
+                      <select
+                        value={autoTrigger}
+                        onChange={(e) =>
+                          setAutoTrigger(e.target.value as typeof autoTrigger)
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                      >
+                        <option value="when_card_added">When a card is added to the list</option>
+                        <option value="daily_sort">Every day, sort list by</option>
+                        <option value="monday_sort">Every Monday, sort list by</option>
+                      </select>
+
+                      {autoTrigger === "when_card_added" ? (
+                        <>
+                          <select
+                            value={autoActionType}
+                            onChange={(e) => {
+                              const next = e.target.value as typeof autoActionType;
+                              setAutoActionType(next);
+                              if (next === "add_label") setAutoActionValue(LABEL_CATALOG[0]?.id || "urgent");
+                              if (next === "assign_member") setAutoActionValue(String(users[0]?.id || ""));
+                              if (next === "sort_by") setAutoActionValue("newest");
+                            }}
+                            className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                          >
+                            <option value="add_label">Add label</option>
+                            <option value="assign_member">Assign PIC / member</option>
+                            <option value="mark_complete">Mark card complete</option>
+                            <option value="sort_by">Sort list</option>
+                          </select>
+
+                          {autoActionType === "add_label" && (
+                            <select
+                              value={autoActionValue}
+                              onChange={(e) => setAutoActionValue(e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                            >
+                              {LABEL_CATALOG.map((l) => (
+                                <option key={l.id} value={l.id}>
+                                  {l.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {autoActionType === "assign_member" && (
+                            <select
+                              value={autoActionValue}
+                              onChange={(e) => setAutoActionValue(e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                            >
+                              {users.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.full_name || u.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {autoActionType === "sort_by" && (
+                            <select
+                              value={autoActionValue}
+                              onChange={(e) => setAutoActionValue(e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                            >
+                              {sortOptions.map((o) => (
+                                <option key={o.key} value={o.key}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </>
+                      ) : (
+                        <select
+                          value={autoSortKey}
+                          onChange={(e) => setAutoSortKey(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                        >
+                          {sortOptions.map((o) => (
+                            <option key={o.key} value={o.key}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={listActionBusy}
+                        className="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold"
+                      >
+                        Simpan Rule
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
+
+      {/* ==================== MODAL ARSIP (PULIHKAN KOLOM / KARTU TERARSIP) ==================== */}
+      {showArchiveModal && activeBoard && (
+        <div
+          className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+          onClick={() => setShowArchiveModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <Archive className="w-5 h-5 text-amber-500" />
+                Item Terarsip — {activeBoard.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowArchiveModal(false)}
+                className="text-slate-400 hover:text-rose-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5 text-xs">
+              <div className="space-y-2">
+                <h4 className="font-bold uppercase text-slate-500">
+                  Kolom Terarsip ({activeBoard.archivedLists?.length ?? 0})
+                </h4>
+                {(activeBoard.archivedLists?.length ?? 0) === 0 ? (
+                  <p className="text-slate-400 italic">Tidak ada kolom terarsip.</p>
+                ) : (
+                  activeBoard.archivedLists!.map((al) => (
+                    <div
+                      key={al.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40"
+                    >
+                      <span className="font-bold text-sm truncate">{al.title}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={listActionBusy}
+                          onClick={() =>
+                            runListEndpoint(`/workspace/lists/${al.id}/restore`, {}, false)
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold inline-flex items-center gap-1"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Pulihkan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteList(al.id)}
+                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/30"
+                          title="Hapus permanen"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="font-bold uppercase text-slate-500">
+                  Kartu Terarsip ({activeBoard.archivedCards?.length ?? 0})
+                </h4>
+                {(activeBoard.archivedCards?.length ?? 0) === 0 ? (
+                  <p className="text-slate-400 italic">Tidak ada kartu terarsip.</p>
+                ) : (
+                  activeBoard.archivedCards!.map((ac) => (
+                    <div
+                      key={ac.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold truncate">{ac.title}</div>
+                        <div className="text-[11px] text-slate-500">
+                          Kolom: {ac.list_title}
+                          {ac.reference_code ? ` • ${ac.reference_code}` : ""}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={listActionBusy}
+                        onClick={() =>
+                          runListEndpoint(`/workspace/cards/${ac.id}/restore`, {}, false)
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 shrink-0"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Pulihkan
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
