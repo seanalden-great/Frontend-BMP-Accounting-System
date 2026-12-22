@@ -5816,6 +5816,7 @@ import {
   ArrowUpDown,
   Clock,
   CheckCircle2,
+  Ban
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -5843,6 +5844,7 @@ type AccountRow = {
   debit: number | null;
   kredit: number | null;
   sisa: number;
+  excludeFromReport?: boolean;
 };
 
 type ExportPrintPayload = {
@@ -5943,7 +5945,8 @@ type AccSortCol = AccTextCol | "debit" | "kredit" | "sisa";
 
 const ACC_TEXT_COLS: readonly AccTextCol[] = ["code", "name", "pos"];
 
-const CACHE_KEY = "bmp_accounts_coa_v1";
+// const CACHE_KEY = "bmp_accounts_coa_v1";
+const CACHE_KEY = "bmp_accounts_coa_v2";
 
 const formatRp = (val: number) =>
   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
@@ -5975,47 +5978,43 @@ const buildCoaReportHtml = (
   const rowsHtml =
     data.accounts.length === 0
       ? `<tr><td colspan="6" class="center" style="padding: 16px;">${escapeHtml(
-          labels.printEmpty
-        )}</td></tr>`
+        labels.printEmpty
+      )}</td></tr>`
       : data.accounts
-          .map((acc) => {
-            const debitVal = Number(acc.debit ?? 0);
-            const kreditVal = Number(acc.kredit ?? 0);
-            const sisaVal = Number(acc.sisa ?? 0);
-            const indentPx = Number(acc.level ?? 0) * 14 + 6;
+        .map((acc) => {
+          const debitVal = Number(acc.debit ?? 0);
+          const kreditVal = Number(acc.kredit ?? 0);
+          const sisaVal = Number(acc.sisa ?? 0);
+          const indentPx = Number(acc.level ?? 0) * 14 + 6;
 
-            let sisaHtml = "";
-            if (sisaVal > 0) {
-              sisaHtml = `<span class="text-blue">${escapeHtml(
-                formatRp(sisaVal)
-              )}</span>`;
-            } else if (sisaVal < 0) {
-              sisaHtml = `<span class="text-red">(${escapeHtml(
-                formatRp(Math.abs(sisaVal))
-              )})</span>`;
-            }
+          let sisaHtml = "";
+          if (sisaVal > 0) {
+            sisaHtml = `<span class="text-blue">${escapeHtml(
+              formatRp(sisaVal)
+            )}</span>`;
+          } else if (sisaVal < 0) {
+            sisaHtml = `<span class="text-red">(${escapeHtml(
+              formatRp(Math.abs(sisaVal))
+            )})</span>`;
+          }
 
-            return `
+          return `
               <tr>
-                <td class="center font-mono ${
-                  acc.isHeader ? "bold" : ""
-                }">${escapeHtml(acc.code)}</td>
-                <td class="${
-                  acc.isHeader ? "bold" : ""
-                }" style="padding-left: ${indentPx}px;">${escapeHtml(
+                <td class="center font-mono ${acc.isHeader ? "bold" : ""
+            }">${escapeHtml(acc.code)}</td>
+                <td class="${acc.isHeader ? "bold" : ""
+            }" style="padding-left: ${indentPx}px;">${escapeHtml(
               acc.name
             )}</td>
                 <td class="center">${escapeHtml(acc.pos)}</td>
-                <td class="right">${
-                  debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
-                }</td>
-                <td class="right">${
-                  kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
-                }</td>
+                <td class="right">${debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
+            }</td>
+                <td class="right">${kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
+            }</td>
                 <td class="right bold">${sisaHtml}</td>
               </tr>`;
-          })
-          .join("");
+        })
+        .join("");
 
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(labels.lang)}">
@@ -6064,11 +6063,11 @@ const buildCoaReportHtml = (
         <th rowspan="2" style="width: 35%;">${escapeHtml(labels.colName)}</th>
         <th rowspan="2" style="width: 6%;">${escapeHtml(labels.colPos)}</th>
         <th colspan="2" style="width: 32%;">${escapeHtml(
-          labels.colBalanceGroup
-        )}</th>
+    labels.colBalanceGroup
+  )}</th>
         <th rowspan="2" style="width: 16%;">${escapeHtml(
-          labels.colNetBalance
-        )}</th>
+    labels.colNetBalance
+  )}</th>
       </tr>
       <tr>
         <th style="width: 16%;">D</th>
@@ -6082,11 +6081,11 @@ const buildCoaReportHtml = (
       <tr>
         <td colspan="3" class="right">${escapeHtml(labels.footerTotal)}</td>
         <td class="right">${escapeHtml(
-          formatRp(Number(data.grandTotalDebit ?? 0))
-        )}</td>
+    formatRp(Number(data.grandTotalDebit ?? 0))
+  )}</td>
         <td class="right">${escapeHtml(
-          formatRp(Number(data.grandTotalKredit ?? 0))
-        )}</td>
+    formatRp(Number(data.grandTotalKredit ?? 0))
+  )}</td>
         <td class="center ${isBal ? "bal-ok" : "bal-err"}">${escapeHtml(
     isBal ? labels.balanced : labels.unbalanced
   )}</td>
@@ -6218,6 +6217,12 @@ export default function AccountPage() {
   const [formIsHeader, setFormIsHeader] = useState(false);
   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
   const [formLevel, setFormLevel] = useState<number>(0);
+
+  const [formExcludeFromReport, setFormExcludeFromReport] = useState(false);
+  const [togglingReportCode, setTogglingReportCode] = useState<string | null>(
+    null
+  );
+  const [showExcludedOnly, setShowExcludedOnly] = useState(false);
 
   // ================= MODAL DETAIL RIWAYAT AKTIVITAS AKUN =================
   const [detailAccount, setDetailAccount] = useState<AccountRow | null>(null);
@@ -6435,6 +6440,7 @@ export default function AccountPage() {
     clearSwrCacheByPrefix("bmp_fixed_assets_");
     clearSwrCacheByPrefix("bmp_purchase_");
     clearSwrCacheByPrefix("bmp_sales_");
+    clearSwrCacheByPrefix("bmp_reports_");
   };
 
   const extractTextCol = useCallback(
@@ -6447,10 +6453,16 @@ export default function AccountPage() {
     [accounts, extractTextCol]
   );
 
+  const excludedCount = useMemo(
+    () => accounts.filter((a) => !a.isHeader && a.excludeFromReport).length,
+    [accounts]
+  );
+
   const displayedAccounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     const filtered = accounts.filter((acc) => {
+      if (showExcludedOnly && !acc.excludeFromReport) return false;
       if (q !== "") {
         const haystack = `${acc.code} ${acc.name} ${acc.pos}`.toLowerCase();
         if (!haystack.includes(q)) return false;
@@ -6475,10 +6487,10 @@ export default function AccountPage() {
       }
       return direction === "asc" ? cmp : -cmp;
     });
-  }, [accounts, searchQuery, columnFilters, sortConfig, extractTextCol]);
+  }, [accounts, searchQuery, columnFilters, sortConfig, extractTextCol, showExcludedOnly]);
 
   const hasAnyFilterOrSort =
-    searchQuery.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+    searchQuery.trim() !== "" || hasActiveColumnFilters || sortConfig || showExcludedOnly !== null;
 
   const openCreateModal = () => {
     setEditingCode(null);
@@ -6488,6 +6500,7 @@ export default function AccountPage() {
     setFormPos("-");
     setFormLevel(0);
     setShowModal(true);
+    setFormExcludeFromReport(false);
   };
 
   const openEditModal = (acc: AccountRow) => {
@@ -6498,6 +6511,7 @@ export default function AccountPage() {
     setFormPos(acc.pos);
     setFormLevel(acc.level);
     setShowModal(true);
+    setFormExcludeFromReport(Boolean(acc.excludeFromReport));
   };
 
   // const handleSave = async (e: FormEvent) => {
@@ -6548,19 +6562,21 @@ export default function AccountPage() {
       const trimmedCode = formCode.trim();
       const res = editingCode
         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
-            code: trimmedCode,
-            name: formName.trim(),
-            is_header: formIsHeader,
-            normal_balance: formPos,
-            level: formLevel,
-          })
+          code: trimmedCode,
+          name: formName.trim(),
+          is_header: formIsHeader,
+          normal_balance: formPos,
+          level: formLevel,
+          exclude_from_report: formExcludeFromReport
+        })
         : await api.post("/accounts", {
-            code: trimmedCode,
-            name: formName.trim(),
-            is_header: formIsHeader,
-            normal_balance: formPos,
-            level: formLevel,
-          });
+          code: trimmedCode,
+          name: formName.trim(),
+          is_header: formIsHeader,
+          normal_balance: formPos,
+          level: formLevel,
+          exclude_from_report: formExcludeFromReport
+        });
 
       setFeedback({
         type: "success",
@@ -6629,6 +6645,47 @@ export default function AccountPage() {
     }
   };
 
+  const handleToggleExcludeReport = async (acc: AccountRow) => {
+    if (togglingReportCode) return;
+    const nextExclude = !Boolean(acc.excludeFromReport);
+
+    setTogglingReportCode(acc.code);
+    setFeedback(null);
+    try {
+      const res = await api.post(
+        `/accounts/${encodeURIComponent(acc.code)}/toggle-report-exclude`,
+        { exclude_from_report: nextExclude }
+      );
+      setFeedback({
+        type: "success",
+        msg:
+          res.data?.message ||
+          (nextExclude
+            ? isEn
+              ? `Account [${acc.code}] excluded from financial reports.`
+              : `Akun [${acc.code}] berhasil diabaikan dari Laporan Keuangan.`
+            : isEn
+              ? `Account [${acc.code}] re-included in financial reports.`
+              : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
+      });
+      invalidateDependentSwr();
+      await fetchAccounts(true);
+      window.dispatchEvent(new CustomEvent("finance-updated"));
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        msg: extractApiError(
+          err,
+          isEn
+            ? "Failed to update report exclusion status."
+            : "Gagal memperbarui status pengabaian laporan."
+        ),
+      });
+    } finally {
+      setTogglingReportCode(null);
+    }
+  };
+
   const handleExport = async (
     type: "internal" | "pajak",
     format: "csv" | "pdf"
@@ -6689,11 +6746,10 @@ export default function AccountPage() {
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
-            feedback.type === "success"
-              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
-              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
-          }`}
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
+            ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+            : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+            }`}
         >
           <span>{feedback.msg}</span>
           <button
@@ -6827,6 +6883,7 @@ export default function AccountPage() {
                   onClick={() => {
                     setSearchQuery("");
                     resetAllColumnControls();
+                    setShowExcludedOnly(false)
                   }}
                   className="px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
                 >
@@ -6834,6 +6891,22 @@ export default function AccountPage() {
                 </button>
               )}
             </div>
+
+            {excludedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowExcludedOnly((prev) => !prev)}
+                className={`px-3 py-2 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 shrink-0 transition-colors ${showExcludedOnly
+                  ? "bg-amber-600 text-white border-amber-600"
+                  : "bg-amber-50 dark:bg-amber-900/25 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100"
+                  }`}
+              >
+                <Ban className="w-3.5 h-3.5" />
+                {isEn
+                  ? `Ignored (${excludedCount})`
+                  : `Diabaikan (${excludedCount})`}
+              </button>
+            )}
           </div>
 
           {!loading && (
@@ -6956,7 +7029,7 @@ export default function AccountPage() {
               </th>
               <th
                 rowSpan={2}
-                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-32"
+                className="border border-slate-400 dark:border-slate-600 p-2 text-center w-40"
               >
                 {t("accounts.colAction")}
               </th>
@@ -7018,24 +7091,45 @@ export default function AccountPage() {
               displayedAccounts.map((acc) => (
                 <tr
                   key={acc.code}
-                  className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                  // className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                  className={`transition-colors ${acc.excludeFromReport
+                    ? "bg-amber-50/50 dark:bg-amber-900/15 hover:bg-amber-50 dark:hover:bg-amber-900/25"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                    }`}
                 >
                   <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
-                      acc.isHeader ? "font-bold" : ""
-                    }`}
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader ? "font-bold" : ""
+                      }`}
                   >
                     {acc.code}
                   </td>
-                  <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
-                      acc.isHeader
-                        ? "font-bold text-slate-900 dark:text-white"
-                        : ""
-                    }`}
+                  {/* <td
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
+                      ? "font-bold text-slate-900 dark:text-white"
+                      : ""
+                      }`}
                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
                   >
                     {acc.name}
+                  </td> */}
+                  <td
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
+                      ? "font-bold text-slate-900 dark:text-white"
+                      : ""
+                      }`}
+                    style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={acc.excludeFromReport ? "opacity-75" : ""}>
+                        {acc.name}
+                      </span>
+                      {acc.excludeFromReport && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60">
+                          <Ban className="w-2.5 h-2.5" />
+                          {isEn ? "Excluded from Reports" : "Diabaikan di Laporan"}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
                     {acc.pos}
@@ -7047,19 +7141,18 @@ export default function AccountPage() {
                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
                   </td>
                   <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
-                      acc.sisa > 0
-                        ? "font-black text-blue-700 dark:text-blue-400"
-                        : acc.sisa < 0
+                    className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${acc.sisa > 0
+                      ? "font-black text-blue-700 dark:text-blue-400"
+                      : acc.sisa < 0
                         ? "font-black text-red-600 dark:text-red-400"
                         : "font-bold"
-                    }`}
+                      }`}
                   >
                     {acc.sisa > 0
                       ? formatRp(acc.sisa)
                       : acc.sisa < 0
-                      ? `(${formatRp(Math.abs(acc.sisa))})`
-                      : "-"}
+                        ? `(${formatRp(Math.abs(acc.sisa))})`
+                        : "-"}
                   </td>
                   {/* <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
                     <div className="flex items-center justify-center gap-1.5">
@@ -7099,6 +7192,28 @@ export default function AccountPage() {
                       >
                         <Eye className="w-4 h-4" />
                       </button>
+                      {permissions.can_update && (
+                        <button
+                          type="button"
+                          disabled={togglingReportCode === acc.code}
+                          onClick={() => handleToggleExcludeReport(acc)}
+                          className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${acc.excludeFromReport
+                              ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60"
+                              : "text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+                            }`}
+                          title={
+                            acc.excludeFromReport
+                              ? isEn
+                                ? "Include back in Financial Reports"
+                                : "Sertakan kembali di Laporan Keuangan"
+                              : isEn
+                                ? "Ignore / Exclude from Financial Reports"
+                                : "Abaikan akun ini dari Laporan Keuangan"
+                          }
+                        >
+                          <Ban className="w-4 h-4" />
+                        </button>
+                      )}
                       {permissions.can_update && (
                         <button
                           type="button"
@@ -7275,6 +7390,27 @@ export default function AccountPage() {
                 </span>
               </label>
 
+              <label className="flex items-start gap-2.5 p-3 bg-amber-50/60 dark:bg-amber-900/15 rounded-lg border border-amber-200 dark:border-amber-800/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formExcludeFromReport}
+                  onChange={(e) => setFormExcludeFromReport(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 text-amber-600 rounded cursor-pointer"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-amber-900 dark:text-amber-300 block">
+                    {isEn
+                      ? "Exclude from Financial Reports"
+                      : "Abaikan dari Laporan Keuangan"}
+                  </span>
+                  <span className="text-amber-700/90 dark:text-amber-400/80">
+                    {isEn
+                      ? "Excluded from Profit & Loss, Balance Sheet, and Cash Flow, but remains active in Journals & other modules."
+                      : "Tidak dihitung di Laba Rugi, Neraca, & Arus Kas, namun tetap aktif di Jurnal dan modul lainnya."}
+                  </span>
+                </div>
+              </label>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -7354,8 +7490,8 @@ export default function AccountPage() {
                         ? `Header (${detailData?.account.childCodeCount ?? 0} sub-accounts)`
                         : `Header (${detailData?.account.childCodeCount ?? 0} sub-akun)`
                       : isEn
-                      ? "Detail Account"
-                      : "Akun Detail"}
+                        ? "Detail Account"
+                        : "Akun Detail"}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
                     Normal:{" "}
@@ -7364,8 +7500,8 @@ export default function AccountPage() {
                         ? "Credit (K)"
                         : "Kredit (K)"
                       : isEn
-                      ? "Debit (D)"
-                      : "Debit (D)"}
+                        ? "Debit (D)"
+                        : "Debit (D)"}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -7412,11 +7548,10 @@ export default function AccountPage() {
                     <button
                       type="button"
                       onClick={() => applyQuickRange("all")}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                        !detailStartDate && !detailEndDate
-                          ? "bg-indigo-600 text-white border-indigo-600"
-                          : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
-                      }`}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${!detailStartDate && !detailEndDate
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
+                        }`}
                     >
                       {isEn ? "All" : "Semua"}
                     </button>
@@ -7492,8 +7627,8 @@ export default function AccountPage() {
                         ? "Newest"
                         : "Terbaru"
                       : isEn
-                      ? "Oldest"
-                      : "Terlama"}
+                        ? "Oldest"
+                        : "Terlama"}
                   </button>
                 </div>
               </div>
@@ -7549,11 +7684,10 @@ export default function AccountPage() {
                     {isEn ? "Ending Balance" : "Saldo Akhir"}
                   </div>
                   <div
-                    className={`text-sm sm:text-base font-black mt-0.5 ${
-                      (detailData?.summary.ending_balance ?? 0) < 0
-                        ? "text-red-600 dark:text-red-400"
-                        : "text-indigo-700 dark:text-indigo-300"
-                    }`}
+                    className={`text-sm sm:text-base font-black mt-0.5 ${(detailData?.summary.ending_balance ?? 0) < 0
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-indigo-700 dark:text-indigo-300"
+                      }`}
                   >
                     {detailLoading
                       ? "..."
@@ -7611,8 +7745,8 @@ export default function AccountPage() {
                               ? "No activities match your current search/filter."
                               : "Tidak ada aktivitas yang cocok dengan pencarian/filter."
                             : isEn
-                            ? "No recorded journal activity for this account in the selected period."
-                            : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
+                              ? "No recorded journal activity for this account in the selected period."
+                              : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
                         </td>
                       </tr>
                     ) : (
@@ -7705,11 +7839,10 @@ export default function AccountPage() {
                               {act.credit > 0 ? formatRp(act.credit) : "-"}
                             </td>
                             <td
-                              className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${
-                                act.running_balance < 0
-                                  ? "text-red-600 dark:text-red-400"
-                                  : "text-slate-800 dark:text-white"
-                              }`}
+                              className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${act.running_balance < 0
+                                ? "text-red-600 dark:text-red-400"
+                                : "text-slate-800 dark:text-white"
+                                }`}
                             >
                               {formatSignedRp(act.running_balance)}
                             </td>
@@ -7766,12 +7899,10 @@ export default function AccountPage() {
             <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
               <span className="text-slate-500 dark:text-slate-400 font-semibold">
                 {isEn
-                  ? `Showing ${filteredDetailActivities.length} of ${
-                      detailData?.summary.activity_count ?? 0
-                    } recorded journal activities`
-                  : `Menampilkan ${filteredDetailActivities.length} dari ${
-                      detailData?.summary.activity_count ?? 0
-                    } aktivitas jurnal tercatat`}
+                  ? `Showing ${filteredDetailActivities.length} of ${detailData?.summary.activity_count ?? 0
+                  } recorded journal activities`
+                  : `Menampilkan ${filteredDetailActivities.length} dari ${detailData?.summary.activity_count ?? 0
+                  } aktivitas jurnal tercatat`}
               </span>
               <button
                 type="button"
