@@ -5792,6 +5792,2133 @@
 //   );
 // }
 
+// // src/pages/AccountPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+// } from "react";
+// import {
+//   Book,
+//   Printer,
+//   Plus,
+//   Search,
+//   X,
+//   Edit,
+//   Trash2,
+//   Save,
+//   RotateCcw,
+//   Eye,
+//   Calendar,
+//   ArrowUpDown,
+//   Clock,
+//   CheckCircle2,
+//   Ban
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+// } from "../components/TableColumnTools";
+
+// type AccountRow = {
+//   code: string;
+//   name: string;
+//   isHeader: boolean;
+//   pos: "D" | "K" | "-";
+//   level: number;
+//   debit: number | null;
+//   kredit: number | null;
+//   sisa: number;
+//   excludeFromReport?: boolean;
+// };
+
+// type ExportPrintPayload = {
+//   reportName: string;
+//   accounts: AccountRow[];
+//   grandTotalDebit: number;
+//   grandTotalKredit: number;
+// };
+
+// type CoaPrintLabels = {
+//   lang: string;
+//   dateLocale: string;
+//   printedAt: string;
+//   printEmpty: string;
+//   colCode: string;
+//   colName: string;
+//   colPos: string;
+//   colBalanceGroup: string;
+//   colNetBalance: string;
+//   footerTotal: string;
+//   balanced: string;
+//   unbalanced: string;
+// };
+
+// type AccountPageCache = {
+//   accounts: AccountRow[];
+//   grandTotalDebit: number;
+//   grandTotalKredit: number;
+//   permissions: {
+//     can_create: boolean;
+//     can_update: boolean;
+//     can_delete: boolean;
+//   };
+// };
+
+// type ContraAccountItem = {
+//   id: number;
+//   account_code: string;
+//   account_name: string;
+//   debit: number;
+//   credit: number;
+// };
+
+// type AccountActivityRow = {
+//   entry_id: number;
+//   journal_id: number;
+//   date: string;
+//   reference_no: string;
+//   description: string;
+//   source: string;
+//   account_code: string;
+//   account_name: string;
+//   debit: number;
+//   credit: number;
+//   running_balance: number;
+//   is_reconciled: boolean;
+//   contra_accounts: ContraAccountItem[];
+// };
+
+// type PendingExpenseActivity = {
+//   id: number;
+//   date: string;
+//   kbd_no?: string | null;
+//   reference_no?: string | null;
+//   account_code: string;
+//   status: string;
+//   amount: number;
+//   ppn_amount: number;
+//   pph_amount: number;
+//   net_amount: number;
+//   description: string;
+//   reimbursement_title?: string | null;
+// };
+
+// type AccountActivityPayload = {
+//   account: {
+//     code: string;
+//     name: string;
+//     isHeader: boolean;
+//     pos: "D" | "K" | "-";
+//     effectivePos: "D" | "K";
+//     level: number;
+//     childCodeCount: number;
+//   };
+//   summary: {
+//     opening_balance: number;
+//     total_debit: number;
+//     total_credit: number;
+//     ending_balance: number;
+//     activity_count: number;
+//   };
+//   activities: AccountActivityRow[];
+//   pendingExpenses: PendingExpenseActivity[];
+// };
+
+// type AccTextCol = "code" | "name" | "pos";
+// type AccSortCol = AccTextCol | "debit" | "kredit" | "sisa";
+
+// const ACC_TEXT_COLS: readonly AccTextCol[] = ["code", "name", "pos"];
+
+// // const CACHE_KEY = "bmp_accounts_coa_v1";
+// const CACHE_KEY = "bmp_accounts_coa_v2";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+
+// const escapeHtml = (str?: string | null): string =>
+//   String(str ?? "")
+//     .replace(/&/g, "&amp;")
+//     .replace(/</g, "&lt;")
+//     .replace(/>/g, "&gt;")
+//     .replace(/"/g, "&quot;")
+//     .replace(/'/g, "&#039;");
+
+// const buildCoaReportHtml = (
+//   data: ExportPrintPayload,
+//   labels: CoaPrintLabels
+// ): string => {
+//   const printedAt = new Date().toLocaleString(labels.dateLocale, {
+//     day: "2-digit",
+//     month: "long",
+//     year: "numeric",
+//     hour: "2-digit",
+//     minute: "2-digit",
+//   });
+
+//   const isBal =
+//     Math.round(Number(data.grandTotalDebit ?? 0) * 100) ===
+//     Math.round(Number(data.grandTotalKredit ?? 0) * 100);
+
+//   const rowsHtml =
+//     data.accounts.length === 0
+//       ? `<tr><td colspan="6" class="center" style="padding: 16px;">${escapeHtml(
+//         labels.printEmpty
+//       )}</td></tr>`
+//       : data.accounts
+//         .map((acc) => {
+//           const debitVal = Number(acc.debit ?? 0);
+//           const kreditVal = Number(acc.kredit ?? 0);
+//           const sisaVal = Number(acc.sisa ?? 0);
+//           const indentPx = Number(acc.level ?? 0) * 14 + 6;
+
+//           let sisaHtml = "";
+//           if (sisaVal > 0) {
+//             sisaHtml = `<span class="text-blue">${escapeHtml(
+//               formatRp(sisaVal)
+//             )}</span>`;
+//           } else if (sisaVal < 0) {
+//             sisaHtml = `<span class="text-red">(${escapeHtml(
+//               formatRp(Math.abs(sisaVal))
+//             )})</span>`;
+//           }
+
+//           return `
+//               <tr>
+//                 <td class="center font-mono ${acc.isHeader ? "bold" : ""
+//             }">${escapeHtml(acc.code)}</td>
+//                 <td class="${acc.isHeader ? "bold" : ""
+//             }" style="padding-left: ${indentPx}px;">${escapeHtml(
+//               acc.name
+//             )}</td>
+//                 <td class="center">${escapeHtml(acc.pos)}</td>
+//                 <td class="right">${debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
+//             }</td>
+//                 <td class="right">${kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
+//             }</td>
+//                 <td class="right bold">${sisaHtml}</td>
+//               </tr>`;
+//         })
+//         .join("");
+
+//   return `<!DOCTYPE html>
+// <html lang="${escapeHtml(labels.lang)}">
+// <head>
+//   <meta charset="UTF-8" />
+//   <title>${escapeHtml(data.reportName)}</title>
+//   <style>
+//     @page { size: A4 portrait; margin: 12mm; }
+//     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+//     body { font-family: 'Helvetica', 'Arial', sans-serif; font-size: 10.5px; color: #0f172a; margin: 0; padding: 0; }
+//     .header { text-align: center; margin-bottom: 16px; border-bottom: 2px solid #1e293b; padding-bottom: 8px; }
+//     .company-name { font-size: 16px; font-weight: bold; letter-spacing: 0.5px; }
+//     .report-title { font-size: 13px; font-weight: bold; margin-top: 4px; }
+//     .print-meta { font-size: 9.5px; color: #64748b; margin-top: 4px; }
+//     table { width: 100%; border-collapse: collapse; }
+//     thead { display: table-header-group; }
+//     tfoot { display: table-row-group; }
+//     tr { page-break-inside: avoid; }
+//     th, td { border: 1px solid #1e293b; padding: 5px 6px; }
+//     thead th { background-color: #f1f5f9; font-size: 10px; font-weight: bold; text-align: center; }
+//     tfoot tr { background-color: #1e293b; color: #ffffff; font-weight: bold; }
+//     tfoot td { padding: 7px 6px; border-color: #1e293b; }
+//     .center { text-align: center; }
+//     .right { text-align: right; }
+//     .bold { font-weight: bold; }
+//     .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+//     .text-blue { color: #2563eb; }
+//     .text-red { color: #dc2626; }
+//     .bal-ok { color: #34d399; }
+//     .bal-err { color: #f87171; }
+//   </style>
+// </head>
+// <body>
+//   <div class="header">
+//     <div class="company-name">PT. BERLIAN MANDIRI PERKASA</div>
+//     <div class="report-title">${escapeHtml(data.reportName)}</div>
+//     <div class="print-meta">${escapeHtml(labels.printedAt)} ${escapeHtml(
+//     printedAt
+//   )}</div>
+//   </div>
+
+//   <table>
+//     <thead>
+//       <tr>
+//         <th rowspan="2" style="width: 11%;">${escapeHtml(labels.colCode)}</th>
+//         <th rowspan="2" style="width: 35%;">${escapeHtml(labels.colName)}</th>
+//         <th rowspan="2" style="width: 6%;">${escapeHtml(labels.colPos)}</th>
+//         <th colspan="2" style="width: 32%;">${escapeHtml(
+//     labels.colBalanceGroup
+//   )}</th>
+//         <th rowspan="2" style="width: 16%;">${escapeHtml(
+//     labels.colNetBalance
+//   )}</th>
+//       </tr>
+//       <tr>
+//         <th style="width: 16%;">D</th>
+//         <th style="width: 16%;">K</th>
+//       </tr>
+//     </thead>
+//     <tbody>
+//       ${rowsHtml}
+//     </tbody>
+//     <tfoot>
+//       <tr>
+//         <td colspan="3" class="right">${escapeHtml(labels.footerTotal)}</td>
+//         <td class="right">${escapeHtml(
+//     formatRp(Number(data.grandTotalDebit ?? 0))
+//   )}</td>
+//         <td class="right">${escapeHtml(
+//     formatRp(Number(data.grandTotalKredit ?? 0))
+//   )}</td>
+//         <td class="center ${isBal ? "bal-ok" : "bal-err"}">${escapeHtml(
+//     isBal ? labels.balanced : labels.unbalanced
+//   )}</td>
+//       </tr>
+//     </tfoot>
+//   </table>
+// </body>
+// </html>`;
+// };
+
+// const printCoaReportDirect = (
+//   data: ExportPrintPayload,
+//   labels: CoaPrintLabels
+// ) => {
+//   const html = buildCoaReportHtml(data, labels);
+//   const iframe = document.createElement("iframe");
+//   iframe.style.position = "fixed";
+//   iframe.style.right = "0";
+//   iframe.style.bottom = "0";
+//   iframe.style.width = "0";
+//   iframe.style.height = "0";
+//   iframe.style.border = "0";
+//   iframe.setAttribute("aria-hidden", "true");
+//   document.body.appendChild(iframe);
+
+//   const iframeDoc = iframe.contentWindow?.document;
+//   if (!iframeDoc || !iframe.contentWindow) {
+//     document.body.removeChild(iframe);
+//     return;
+//   }
+
+//   const prevTitle = document.title;
+//   document.title = data.reportName || "Chart of Accounts";
+
+//   let cleaned = false;
+//   const cleanup = () => {
+//     if (cleaned) return;
+//     cleaned = true;
+//     document.title = prevTitle;
+//     if (iframe.parentNode) {
+//       iframe.parentNode.removeChild(iframe);
+//     }
+//   };
+
+//   iframeDoc.open();
+//   iframeDoc.write(html);
+//   iframeDoc.close();
+
+//   const win = iframe.contentWindow;
+//   win.addEventListener("afterprint", cleanup);
+
+//   setTimeout(() => {
+//     win.focus();
+//     win.print();
+//     setTimeout(cleanup, 60000);
+//   }, 150);
+// };
+
+// export default function AccountPage() {
+//   const { t, locale } = useLanguage();
+//   const dateLocale = locale === "en" ? "en-US" : "id-ID";
+
+//   const isEn = locale === "en";
+
+//   const colLabels = useMemo<Record<AccSortCol, string>>(
+//     () => ({
+//       code: t("accounts.colCode"),
+//       name: t("accounts.colName"),
+//       pos: t("accounts.colPos"),
+//       debit: t("accounts.colDebit"),
+//       kredit: t("accounts.colCredit"),
+//       sisa: t("accounts.colNetBalance"),
+//     }),
+//     [t]
+//   );
+
+//   const initialCacheRef = useRef<AccountPageCache | null>(
+//     readSwrCache<AccountPageCache>(CACHE_KEY)
+//   );
+
+//   const [accounts, setAccounts] = useState<AccountRow[]>(
+//     () => initialCacheRef.current?.accounts ?? []
+//   );
+//   const [grandTotalDebit, setGrandTotalDebit] = useState<number>(
+//     () => initialCacheRef.current?.grandTotalDebit ?? 0
+//   );
+//   const [grandTotalKredit, setGrandTotalKredit] = useState<number>(
+//     () => initialCacheRef.current?.grandTotalKredit ?? 0
+//   );
+//   const [permissions, setPermissions] = useState(
+//     () =>
+//       initialCacheRef.current?.permissions ?? {
+//         can_create: true,
+//         can_update: true,
+//         can_delete: true,
+//       }
+//   );
+
+//   const [searchQuery, setSearchQuery] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<AccTextCol, AccSortCol>(ACC_TEXT_COLS);
+
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [exporting, setExporting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   const [showModal, setShowModal] = useState(false);
+//   const [editingCode, setEditingCode] = useState<string | null>(null);
+//   const [formCode, setFormCode] = useState("");
+//   const [formName, setFormName] = useState("");
+//   const [formIsHeader, setFormIsHeader] = useState(false);
+//   const [formPos, setFormPos] = useState<"-" | "D" | "K">("-");
+//   const [formLevel, setFormLevel] = useState<number>(0);
+
+//   const [formExcludeFromReport, setFormExcludeFromReport] = useState(false);
+//   const [togglingReportCode, setTogglingReportCode] = useState<string | null>(
+//     null
+//   );
+//   const [showExcludedOnly, setShowExcludedOnly] = useState(false);
+
+//   // ================= MODAL DETAIL RIWAYAT AKTIVITAS AKUN =================
+//   const [detailAccount, setDetailAccount] = useState<AccountRow | null>(null);
+//   const [detailStartDate, setDetailStartDate] = useState("");
+//   const [detailEndDate, setDetailEndDate] = useState("");
+//   const [detailSearch, setDetailSearch] = useState("");
+//   const [detailSourceFilter, setDetailSourceFilter] = useState("");
+//   const [detailOrder, setDetailOrder] = useState<"desc" | "asc">("desc");
+//   const [detailLoading, setDetailLoading] = useState(false);
+//   const [detailError, setDetailError] = useState("");
+//   const [detailData, setDetailData] = useState<AccountActivityPayload | null>(
+//     null
+//   );
+//   const detailSeqRef = useRef(0);
+
+//   const isDetailDateInvalid = Boolean(
+//     detailStartDate && detailEndDate && detailStartDate > detailEndDate
+//   );
+
+//   const formatActivityDate = useCallback(
+//     (s?: string | null) => {
+//       if (!s) return "-";
+//       const d = new Date(s);
+//       if (Number.isNaN(d.getTime())) return s;
+//       return d.toLocaleDateString(dateLocale, {
+//         day: "2-digit",
+//         month: "short",
+//         year: "numeric",
+//       });
+//     },
+//     [dateLocale]
+//   );
+
+//   const fetchAccountActivities = useCallback(
+//     async (accCode: string, sDate: string, eDate: string) => {
+//       const seq = ++detailSeqRef.current;
+//       setDetailLoading(true);
+//       setDetailError("");
+
+//       try {
+//         const params: Record<string, string> = {};
+//         if (sDate) params.start_date = sDate;
+//         if (eDate) params.end_date = eDate;
+
+//         const res = await api.get(
+//           `/accounts/${encodeURIComponent(accCode)}/activities`,
+//           { params }
+//         );
+//         if (seq !== detailSeqRef.current) return;
+//         setDetailData(res.data?.data ?? null);
+//       } catch (err) {
+//         if (seq !== detailSeqRef.current) return;
+//         setDetailError(
+//           extractApiError(
+//             err,
+//             isEn
+//               ? "Failed to load account activity history."
+//               : "Gagal memuat riwayat aktivitas akun."
+//           )
+//         );
+//       } finally {
+//         if (seq === detailSeqRef.current) {
+//           setDetailLoading(false);
+//         }
+//       }
+//     },
+//     [isEn]
+//   );
+
+//   const openDetailModal = (acc: AccountRow) => {
+//     setDetailAccount(acc);
+//     setDetailStartDate("");
+//     setDetailEndDate("");
+//     setDetailSearch("");
+//     setDetailSourceFilter("");
+//     setDetailOrder("desc");
+//     setDetailData(null);
+//     setDetailError("");
+//   };
+
+//   const closeDetailModal = () => {
+//     detailSeqRef.current += 1;
+//     setDetailAccount(null);
+//     setDetailData(null);
+//     setDetailError("");
+//   };
+
+//   // Auto-fetch setiap kali modal dibuka atau rentang tanggal diubah
+//   useEffect(() => {
+//     if (!detailAccount) return;
+//     if (isDetailDateInvalid) return;
+//     fetchAccountActivities(detailAccount.code, detailStartDate, detailEndDate);
+//   }, [
+//     detailAccount,
+//     detailStartDate,
+//     detailEndDate,
+//     isDetailDateInvalid,
+//     fetchAccountActivities,
+//   ]);
+
+//   const applyQuickRange = (preset: "all" | "this-month" | "this-year") => {
+//     if (preset === "all") {
+//       setDetailStartDate("");
+//       setDetailEndDate("");
+//       return;
+//     }
+//     const now = new Date();
+//     const y = now.getFullYear();
+//     const m = String(now.getMonth() + 1).padStart(2, "0");
+//     const today = `${y}-${m}-${String(now.getDate()).padStart(2, "0")}`;
+
+//     if (preset === "this-month") {
+//       setDetailStartDate(`${y}-${m}-01`);
+//       setDetailEndDate(today);
+//     } else {
+//       setDetailStartDate(`${y}-01-01`);
+//       setDetailEndDate(today);
+//     }
+//   };
+
+//   const detailSourceOptions = useMemo(() => {
+//     const list = detailData?.activities ?? [];
+//     return Array.from(new Set(list.map((a) => a.source))).sort();
+//   }, [detailData?.activities]);
+
+//   const filteredDetailActivities = useMemo(() => {
+//     const list = detailData?.activities ?? [];
+//     const q = detailSearch.trim().toLowerCase();
+
+//     const matched = list.filter((row) => {
+//       if (detailSourceFilter && row.source !== detailSourceFilter) {
+//         return false;
+//       }
+//       if (q !== "") {
+//         const contraText = row.contra_accounts
+//           .map((c) => `${c.account_code} ${c.account_name}`)
+//           .join(" ");
+//         const hay = [
+//           formatActivityDate(row.date),
+//           row.reference_no,
+//           row.description,
+//           row.source,
+//           row.account_code,
+//           row.account_name,
+//           contraText,
+//           row.debit > 0 ? String(row.debit) : "",
+//           row.credit > 0 ? String(row.credit) : "",
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!hay.includes(q)) return false;
+//       }
+//       return true;
+//     });
+
+//     return detailOrder === "desc" ? [...matched].reverse() : matched;
+//   }, [
+//     detailData?.activities,
+//     detailSearch,
+//     detailSourceFilter,
+//     detailOrder,
+//     formatActivityDate,
+//   ]);
+
+//   const formatSignedRp = (val: number) =>
+//     val < 0 ? `(${formatRp(Math.abs(val))})` : formatRp(val);
+
+//   const fetchAccounts = useCallback(
+//     async (forceRefresh = false) => {
+//       try {
+//         const res = await api.get("/accounts", {
+//           params: forceRefresh ? { refresh: 1 } : undefined,
+//         });
+//         const d = res.data?.data;
+//         const fresh: AccountPageCache = {
+//           accounts: d?.accounts ?? [],
+//           grandTotalDebit: Number(d?.grandTotalDebit ?? 0),
+//           grandTotalKredit: Number(d?.grandTotalKredit ?? 0),
+//           permissions: d?.permissions ?? {
+//             can_create: true,
+//             can_update: true,
+//             can_delete: true,
+//           },
+//         };
+
+//         setAccounts(fresh.accounts);
+//         setGrandTotalDebit(fresh.grandTotalDebit);
+//         setGrandTotalKredit(fresh.grandTotalKredit);
+//         setPermissions(fresh.permissions);
+//         writeSwrCache(CACHE_KEY, fresh);
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, t("accounts.errLoad")),
+//         });
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [t]
+//   );
+
+//   useEffect(() => {
+//     fetchAccounts(false);
+
+//     const handleUpdated = () => fetchAccounts(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchAccounts]);
+
+//   const invalidateDependentSwr = () => {
+//     clearSwrCacheByPrefix("bmp_accounts_");
+//     clearSwrCacheByPrefix("bmp_journals_");
+//     clearSwrCacheByPrefix("bmp_expenses_");
+//     clearSwrCacheByPrefix("bmp_fixed_assets_");
+//     clearSwrCacheByPrefix("bmp_purchase_");
+//     clearSwrCacheByPrefix("bmp_sales_");
+//     clearSwrCacheByPrefix("bmp_reports_");
+//   };
+
+//   const extractTextCol = useCallback(
+//     (acc: AccountRow, col: AccTextCol): string => String(acc[col] ?? ""),
+//     []
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(accounts, ACC_TEXT_COLS, extractTextCol),
+//     [accounts, extractTextCol]
+//   );
+
+//   const excludedCount = useMemo(
+//     () => accounts.filter((a) => !a.isHeader && a.excludeFromReport).length,
+//     [accounts]
+//   );
+
+//   const displayedAccounts = useMemo(() => {
+//     const q = searchQuery.trim().toLowerCase();
+
+//     const filtered = accounts.filter((acc) => {
+//       if (showExcludedOnly && !acc.excludeFromReport) return false;
+//       if (q !== "") {
+//         const haystack = `${acc.code} ${acc.name} ${acc.pos}`.toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(acc.code, columnFilters.code)) return false;
+//       if (!matchesTextColumnFilter(acc.name, columnFilters.name)) return false;
+//       if (!matchesTextColumnFilter(acc.pos, columnFilters.pos)) return false;
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "debit" || key === "kredit" || key === "sisa") {
+//         cmp = Number(a[key] ?? 0) - Number(b[key] ?? 0);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [accounts, searchQuery, columnFilters, sortConfig, extractTextCol, showExcludedOnly]);
+
+//   const hasAnyFilterOrSort =
+//     searchQuery.trim() !== "" || hasActiveColumnFilters || sortConfig || showExcludedOnly !== null;
+
+//   const openCreateModal = () => {
+//     setEditingCode(null);
+//     setFormCode("");
+//     setFormName("");
+//     setFormIsHeader(false);
+//     setFormPos("-");
+//     setFormLevel(0);
+//     setShowModal(true);
+//     setFormExcludeFromReport(false);
+//   };
+
+//   const openEditModal = (acc: AccountRow) => {
+//     setEditingCode(acc.code);
+//     setFormCode(acc.code);
+//     setFormName(acc.name);
+//     setFormIsHeader(Boolean(acc.isHeader));
+//     setFormPos(acc.pos);
+//     setFormLevel(acc.level);
+//     setShowModal(true);
+//     setFormExcludeFromReport(Boolean(acc.excludeFromReport));
+//   };
+
+//   // const handleSave = async (e: FormEvent) => {
+//   //   e.preventDefault();
+//   //   setSubmitting(true);
+//   //   setFeedback(null);
+
+//   //   try {
+//   //     const res = editingCode
+//   //       ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+//   //           name: formName.trim(),
+//   //           is_header: formIsHeader,
+//   //           normal_balance: formPos,
+//   //           level: formLevel,
+//   //         })
+//   //       : await api.post("/accounts", {
+//   //           code: formCode.trim(),
+//   //           name: formName.trim(),
+//   //           is_header: formIsHeader,
+//   //           normal_balance: formPos,
+//   //           level: formLevel,
+//   //         });
+
+//   //     setFeedback({
+//   //       type: "success",
+//   //       msg: res.data?.message || t("accounts.saveSuccess"),
+//   //     });
+//   //     setShowModal(false);
+//   //     invalidateDependentSwr();
+//   //     await fetchAccounts(true);
+//   //     window.dispatchEvent(new CustomEvent("finance-updated"));
+//   //   } catch (err) {
+//   //     setFeedback({
+//   //       type: "error",
+//   //       msg: extractApiError(err, t("accounts.errSave")),
+//   //     });
+//   //   } finally {
+//   //     setSubmitting(false);
+//   //   }
+//   // };
+
+//   const handleSave = async (e: FormEvent) => {
+//     e.preventDefault();
+//     setSubmitting(true);
+//     setFeedback(null);
+
+//     try {
+//       const trimmedCode = formCode.trim();
+//       const res = editingCode
+//         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
+//           code: trimmedCode,
+//           name: formName.trim(),
+//           is_header: formIsHeader,
+//           normal_balance: formPos,
+//           level: formLevel,
+//           exclude_from_report: formExcludeFromReport
+//         })
+//         : await api.post("/accounts", {
+//           code: trimmedCode,
+//           name: formName.trim(),
+//           is_header: formIsHeader,
+//           normal_balance: formPos,
+//           level: formLevel,
+//           exclude_from_report: formExcludeFromReport
+//         });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("accounts.saveSuccess"),
+//       });
+//       setShowModal(false);
+//       invalidateDependentSwr();
+//       await fetchAccounts(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("accounts.errSave")),
+//       });
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleDelete = async (acc: AccountRow) => {
+//     const confirmed = window.confirm(
+//       t("accounts.confirmDelete", { code: acc.code, name: acc.name })
+//     );
+//     if (!confirmed) return;
+
+//     const prevAccounts = accounts;
+//     const nextAccounts = accounts.filter((a) => a.code !== acc.code);
+
+//     setFeedback(null);
+//     setAccounts(nextAccounts);
+//     writeSwrCache(CACHE_KEY, {
+//       accounts: nextAccounts,
+//       grandTotalDebit,
+//       grandTotalKredit,
+//       permissions,
+//     });
+
+//     try {
+//       const res = await api.delete(
+//         `/accounts/${encodeURIComponent(acc.code)}`
+//       );
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("accounts.deleteSuccess"),
+//       });
+//       invalidateDependentSwr();
+//       writeSwrCache(CACHE_KEY, {
+//         accounts: nextAccounts,
+//         grandTotalDebit,
+//         grandTotalKredit,
+//         permissions,
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setAccounts(prevAccounts);
+//       writeSwrCache(CACHE_KEY, {
+//         accounts: prevAccounts,
+//         grandTotalDebit,
+//         grandTotalKredit,
+//         permissions,
+//       });
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("accounts.errDelete")),
+//       });
+//     }
+//   };
+
+//   const handleToggleExcludeReport = async (acc: AccountRow) => {
+//     if (togglingReportCode) return;
+//     const nextExclude = !Boolean(acc.excludeFromReport);
+
+//     setTogglingReportCode(acc.code);
+//     setFeedback(null);
+//     try {
+//       const res = await api.post(
+//         `/accounts/${encodeURIComponent(acc.code)}/toggle-report-exclude`,
+//         { exclude_from_report: nextExclude }
+//       );
+//       setFeedback({
+//         type: "success",
+//         msg:
+//           res.data?.message ||
+//           (nextExclude
+//             ? isEn
+//               ? `Account [${acc.code}] excluded from financial reports.`
+//               : `Akun [${acc.code}] berhasil diabaikan dari Laporan Keuangan.`
+//             : isEn
+//               ? `Account [${acc.code}] re-included in financial reports.`
+//               : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
+//       });
+//       invalidateDependentSwr();
+//       await fetchAccounts(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(
+//           err,
+//           isEn
+//             ? "Failed to update report exclusion status."
+//             : "Gagal memperbarui status pengabaian laporan."
+//         ),
+//       });
+//     } finally {
+//       setTogglingReportCode(null);
+//     }
+//   };
+
+//   const handleExport = async (
+//     type: "internal" | "pajak",
+//     format: "csv" | "pdf"
+//   ) => {
+//     if (exporting) return;
+//     setExporting(true);
+//     setFeedback(null);
+//     try {
+//       if (format === "csv") {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "csv" },
+//           responseType: "blob",
+//         });
+//         const url = window.URL.createObjectURL(new Blob([res.data]));
+//         const a = document.createElement("a");
+//         a.href = url;
+//         a.download = `CoA_${type}.xls`;
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//       } else {
+//         const res = await api.get("/accounts/export", {
+//           params: { type, format: "json" },
+//         });
+//         const d: ExportPrintPayload | undefined = res.data?.data;
+//         if (d) {
+//           printCoaReportDirect(d, {
+//             lang: locale === "en" ? "en" : "id",
+//             dateLocale,
+//             printedAt: t("accounts.printedAt"),
+//             printEmpty: t("accounts.printEmpty"),
+//             colCode: t("accounts.colCode"),
+//             colName: t("accounts.colName"),
+//             colPos: t("accounts.colPos"),
+//             colBalanceGroup: t("accounts.colBalanceGroup"),
+//             colNetBalance: t("accounts.colNetBalance"),
+//             footerTotal: t("accounts.footerTotal"),
+//             balanced: t("accounts.balanced"),
+//             unbalanced: t("accounts.unbalanced"),
+//           });
+//         }
+//       }
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("accounts.errExport")),
+//       });
+//     } finally {
+//       setExporting(false);
+//     }
+//   };
+
+//   const isBalanced =
+//     Math.round(grandTotalDebit * 100) === Math.round(grandTotalKredit * 100);
+//   const selisih = Math.abs(grandTotalDebit - grandTotalKredit);
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 relative transition-colors">
+//       {/* FEEDBACK */}
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
+//             ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//             : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//             }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3">
+//             <Book className="w-7 h-7 text-blue-600 dark:text-blue-400" />{" "}
+//             {t("accounts.title")}
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1">
+//             {t("accounts.subtitle")}
+//           </p>
+//         </div>
+
+//         <div className="flex items-center gap-3 w-full sm:w-auto">
+//           {/* DROPDOWN EKSPOR */}
+//           <div className="relative group z-20">
+//             <button
+//               type="button"
+//               disabled={exporting}
+//               className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 disabled:opacity-60 text-emerald-700 dark:text-emerald-400 px-4 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 transition-colors"
+//             >
+//               <Printer className="w-4 h-4" />{" "}
+//               {exporting ? t("accounts.preparing") : t("accounts.exportBtn")}
+//             </button>
+//             <div className="absolute right-0 top-full pt-1 w-56 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-30">
+//               <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+//                 <div className="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-b dark:border-slate-700 font-bold text-xs text-slate-400 dark:text-slate-300 uppercase">
+//                   {t("accounts.internalReport")}
+//                 </div>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("internal", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   {t("accounts.downloadExcel")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("internal", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200 border-b dark:border-slate-700"
+//                 >
+//                   {t("accounts.printPdf")}
+//                 </button>
+
+//                 <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border-b dark:border-slate-700 font-bold text-xs text-purple-500 dark:text-purple-400 uppercase">
+//                   {t("accounts.taxReport")}
+//                 </div>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("pajak", "csv")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   {t("accounts.downloadExcel")}
+//                 </button>
+//                 <button
+//                   type="button"
+//                   disabled={exporting}
+//                   onClick={() => handleExport("pajak", "pdf")}
+//                   className="w-full text-left px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-50 font-semibold text-slate-700 dark:text-slate-200"
+//                 >
+//                   {t("accounts.printPdf")}
+//                 </button>
+//               </div>
+//             </div>
+//           </div>
+
+//           {permissions.can_create && (
+//             <button
+//               type="button"
+//               onClick={openCreateModal}
+//               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center gap-2 flex-1 sm:flex-none justify-center transition-colors"
+//             >
+//               <Plus className="w-4 h-4" /> {t("accounts.addBtn")}
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL COA */}
+//       <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-300 dark:border-slate-700 overflow-x-auto transition-colors">
+//         <div className="mb-4 space-y-3">
+//           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+//             <div className="text-center sm:text-left">
+//               <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 PT. BERLIAN MANDIRI PERKASA
+//               </h2>
+//               <p className="text-lg font-semibold mt-1 text-slate-700 dark:text-slate-300">
+//                 {t("accounts.tableSubtitle")}
+//               </p>
+//             </div>
+
+//             {/* PENCARIAN REAL-TIME 0ms */}
+//             <div className="flex items-center gap-2 w-full sm:w-auto">
+//               <div className="relative flex-1 sm:w-80">
+//                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                 <input
+//                   type="text"
+//                   value={searchQuery}
+//                   onChange={(e) => setSearchQuery(e.target.value)}
+//                   placeholder={t("accounts.searchPlaceholder")}
+//                   className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+//                 />
+//                 {searchQuery && (
+//                   <button
+//                     type="button"
+//                     onClick={() => setSearchQuery("")}
+//                     className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-red-500"
+//                   >
+//                     <X className="w-4 h-4" />
+//                   </button>
+//                 )}
+//               </div>
+
+//               {hasAnyFilterOrSort && (
+//                 <button
+//                   type="button"
+//                   onClick={() => {
+//                     setSearchQuery("");
+//                     resetAllColumnControls();
+//                     setShowExcludedOnly(false)
+//                   }}
+//                   className="px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+//                 >
+//                   <RotateCcw className="w-3.5 h-3.5" /> {t("accounts.reset")}
+//                 </button>
+//               )}
+//             </div>
+
+//             {excludedCount > 0 && (
+//               <button
+//                 type="button"
+//                 onClick={() => setShowExcludedOnly((prev) => !prev)}
+//                 className={`px-3 py-2 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 shrink-0 transition-colors ${showExcludedOnly
+//                   ? "bg-amber-600 text-white border-amber-600"
+//                   : "bg-amber-50 dark:bg-amber-900/25 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100"
+//                   }`}
+//               >
+//                 <Ban className="w-3.5 h-3.5" />
+//                 {isEn
+//                   ? `Ignored (${excludedCount})`
+//                   : `Diabaikan (${excludedCount})`}
+//               </button>
+//             )}
+//           </div>
+
+//           {!loading && (
+//             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//               <span>
+//                 {t("accounts.showingCount", {
+//                   shown: displayedAccounts.length,
+//                   total: accounts.length,
+//                 })}
+//               </span>
+
+//               {hasAnyFilterOrSort && (
+//                 <div className="flex flex-wrap items-center gap-1.5">
+//                   {ACC_TEXT_COLS.map((col) => {
+//                     const f = columnFilters[col];
+//                     if (!f.text.trim() && !f.firstLetter) return null;
+//                     return (
+//                       <span
+//                         key={col}
+//                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold"
+//                       >
+//                         {colLabels[col]}:
+//                         {f.firstLetter &&
+//                           ` ${t("accounts.startsWith")} "${f.firstLetter}"`}
+//                         {f.firstLetter && f.text.trim() && " +"}
+//                         {f.text.trim() && ` "${f.text.trim()}"`}
+//                         <button
+//                           type="button"
+//                           onClick={() => resetColumnFilter(col)}
+//                           className="hover:text-red-500"
+//                         >
+//                           <X className="w-3 h-3" />
+//                         </button>
+//                       </span>
+//                     );
+//                   })}
+//                   {sortConfig && (
+//                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                       {t("accounts.sortPrefix")} {colLabels[sortConfig.key]} (
+//                       {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                       <button
+//                         type="button"
+//                         onClick={() => setSortConfig(null)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   )}
+//                 </div>
+//               )}
+//             </div>
+//           )}
+//         </div>
+
+//         <table className="w-full text-sm border-collapse border border-slate-400 dark:border-slate-600 min-w-[920px]">
+//           <thead className="bg-slate-200 dark:bg-slate-700/50 text-slate-800 dark:text-slate-200">
+//             <tr>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-28"
+//               >
+//                 <TextColumnHeader
+//                   label={colLabels.code}
+//                   colKey="code"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.code}
+//                   isOpen={openFilterCol?.key === "code"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                   align="center"
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2"
+//               >
+//                 <TextColumnHeader
+//                   label={colLabels.name}
+//                   colKey="name"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.name}
+//                   isOpen={openFilterCol?.key === "name"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-24"
+//               >
+//                 <TextColumnHeader
+//                   label={colLabels.pos}
+//                   colKey="pos"
+//                   sortConfig={sortConfig}
+//                   filter={columnFilters.pos}
+//                   isOpen={openFilterCol?.key === "pos"}
+//                   onToggleSort={toggleSort}
+//                   onOpenPopover={openPopover}
+//                   align="center"
+//                 />
+//               </th>
+//               <th
+//                 colSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center"
+//               >
+//                 {t("accounts.colBalanceGroup")}
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 w-40"
+//               >
+//                 <NumericColumnHeader
+//                   label={colLabels.sisa}
+//                   colKey="sisa"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//               <th
+//                 rowSpan={2}
+//                 className="border border-slate-400 dark:border-slate-600 p-2 text-center w-40"
+//               >
+//                 {t("accounts.colAction")}
+//               </th>
+//             </tr>
+//             <tr>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 w-36 bg-slate-100 dark:bg-slate-700">
+//                 <NumericColumnHeader
+//                   label="D"
+//                   colKey="debit"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//               <th className="border border-slate-400 dark:border-slate-600 p-2 w-36 bg-slate-100 dark:bg-slate-700">
+//                 <NumericColumnHeader
+//                   label="K"
+//                   colKey="kredit"
+//                   sortConfig={sortConfig}
+//                   onToggleSort={toggleSort}
+//                   align="right"
+//                 />
+//               </th>
+//             </tr>
+//           </thead>
+//           <tbody>
+//             {loading ? (
+//               Array.from({ length: 8 }).map((_, i) => (
+//                 <tr key={i} className="animate-pulse">
+//                   {Array.from({ length: 7 }).map((__, c) => (
+//                     <td
+//                       key={c}
+//                       className="border border-slate-300 dark:border-slate-600 p-2.5"
+//                     >
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                     </td>
+//                   ))}
+//                 </tr>
+//               ))
+//             ) : accounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
+//                 >
+//                   {t("accounts.empty")}
+//                 </td>
+//               </tr>
+//             ) : displayedAccounts.length === 0 ? (
+//               <tr>
+//                 <td
+//                   colSpan={7}
+//                   className="text-center p-8 text-slate-500 dark:text-slate-400 font-medium"
+//                 >
+//                   {t("accounts.emptyFiltered")}
+//                 </td>
+//               </tr>
+//             ) : (
+//               displayedAccounts.map((acc) => (
+//                 <tr
+//                   key={acc.code}
+//                   // className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   className={`transition-colors ${acc.excludeFromReport
+//                     ? "bg-amber-50/50 dark:bg-amber-900/15 hover:bg-amber-50 dark:hover:bg-amber-900/25"
+//                     : "hover:bg-slate-50 dark:hover:bg-slate-700/50"
+//                     }`}
+//                 >
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader ? "font-bold" : ""
+//                       }`}
+//                   >
+//                     {acc.code}
+//                   </td>
+//                   {/* <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
+//                       ? "font-bold text-slate-900 dark:text-white"
+//                       : ""
+//                       }`}
+//                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+//                   >
+//                     {acc.name}
+//                   </td> */}
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
+//                       ? "font-bold text-slate-900 dark:text-white"
+//                       : ""
+//                       }`}
+//                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
+//                   >
+//                     <div className="flex flex-wrap items-center gap-2">
+//                       <span className={acc.excludeFromReport ? "opacity-75" : ""}>
+//                         {acc.name}
+//                       </span>
+//                       {acc.excludeFromReport && (
+//                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60">
+//                           <Ban className="w-2.5 h-2.5" />
+//                           {isEn ? "Excluded from Reports" : "Diabaikan di Laporan"}
+//                         </span>
+//                       )}
+//                     </div>
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center font-medium">
+//                     {acc.pos}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.debit && acc.debit > 0 ? formatRp(acc.debit) : ""}
+//                   </td>
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-right font-medium">
+//                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
+//                   </td>
+//                   <td
+//                     className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${acc.sisa > 0
+//                       ? "font-black text-blue-700 dark:text-blue-400"
+//                       : acc.sisa < 0
+//                         ? "font-black text-red-600 dark:text-red-400"
+//                         : "font-bold"
+//                       }`}
+//                   >
+//                     {acc.sisa > 0
+//                       ? formatRp(acc.sisa)
+//                       : acc.sisa < 0
+//                         ? `(${formatRp(Math.abs(acc.sisa))})`
+//                         : "-"}
+//                   </td>
+//                   {/* <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                     <div className="flex items-center justify-center gap-1.5">
+//                       {permissions.can_update && (
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(acc)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("accounts.editTitle")}
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                       {permissions.can_delete && (
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDelete(acc)}
+//                           className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("accounts.deleteTitle")}
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                     </div>
+//                   </td> */}
+//                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
+//                     <div className="flex items-center justify-center gap-1">
+//                       <button
+//                         type="button"
+//                         onClick={() => openDetailModal(acc)}
+//                         className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+//                         title={
+//                           isEn
+//                             ? "View Account Activity History"
+//                             : "Lihat Riwayat Aktivitas Akun"
+//                         }
+//                       >
+//                         <Eye className="w-4 h-4" />
+//                       </button>
+//                       {permissions.can_update && (
+//                         <button
+//                           type="button"
+//                           disabled={togglingReportCode === acc.code}
+//                           onClick={() => handleToggleExcludeReport(acc)}
+//                           className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${acc.excludeFromReport
+//                               ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60"
+//                               : "text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+//                             }`}
+//                           title={
+//                             acc.excludeFromReport
+//                               ? isEn
+//                                 ? "Include back in Financial Reports"
+//                                 : "Sertakan kembali di Laporan Keuangan"
+//                               : isEn
+//                                 ? "Ignore / Exclude from Financial Reports"
+//                                 : "Abaikan akun ini dari Laporan Keuangan"
+//                           }
+//                         >
+//                           <Ban className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                       {permissions.can_update && (
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(acc)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("accounts.editTitle")}
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                       {permissions.can_delete && (
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDelete(acc)}
+//                           className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("accounts.deleteTitle")}
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                       )}
+//                     </div>
+//                   </td>
+//                 </tr>
+//               ))
+//             )}
+//           </tbody>
+
+//           {/* FOOTER TOTAL NERACA SALDO */}
+//           {!loading && accounts.length > 0 && (
+//             <tfoot className="bg-slate-800 dark:bg-slate-900 text-white font-bold border-t-4 border-slate-600">
+//               <tr>
+//                 <td
+//                   colSpan={3}
+//                   className="border border-slate-600 p-4 text-right uppercase tracking-wider"
+//                 >
+//                   {t("accounts.footerTotal")}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalDebit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-right text-emerald-400 text-lg">
+//                   {formatRp(grandTotalKredit)}
+//                 </td>
+//                 <td className="border border-slate-600 p-4 text-center">
+//                   {isBalanced ? (
+//                     <span className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-sm font-extrabold">
+//                       {t("accounts.balanced")}
+//                     </span>
+//                   ) : (
+//                     <span
+//                       className="px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm font-extrabold"
+//                       title={t("accounts.diffTooltip", {
+//                         amount: formatRp(selisih),
+//                       })}
+//                     >
+//                       {t("accounts.unbalanced")}
+//                     </span>
+//                   )}
+//                 </td>
+//                 <td className="border border-slate-600 p-3" />
+//               </tr>
+//             </tfoot>
+//           )}
+//         </table>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={colLabels}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL TAMBAH / EDIT AKUN */}
+//       {showModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-blue-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
+//                 {editingCode
+//                   ? t("accounts.modalEditTitle")
+//                   : t("accounts.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleSave} className="p-6 space-y-5">
+//               {/* <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("accounts.labelCode")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   readOnly={Boolean(editingCode)}
+//                   value={formCode}
+//                   onChange={(e) => setFormCode(e.target.value)}
+//                   placeholder={t("accounts.codePlaceholder")}
+//                   className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono outline-none focus:ring-2 focus:ring-blue-500 ${
+//                     editingCode
+//                       ? "bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed"
+//                       : "bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white"
+//                   }`}
+//                 />
+//               </div> */}
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("accounts.labelCode")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={formCode}
+//                   onChange={(e) => setFormCode(e.target.value)}
+//                   placeholder={t("accounts.codePlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-mono font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//                 {editingCode && formCode.trim() !== editingCode && (
+//                   <p className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded-lg px-2.5 py-1.5">
+//                     Kode akan diubah dari{" "}
+//                     <span className="font-mono font-bold">{editingCode}</span>{" "}
+//                     menjadi{" "}
+//                     <span className="font-mono font-bold">
+//                       {formCode.trim() || "-"}
+//                     </span>
+//                     . Seluruh saldo, jurnal, dan transaksi terkait akan otomatis
+//                     mengikuti kode baru.
+//                   </p>
+//                 )}
+//               </div>
+
+//               <div>
+//                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("accounts.labelName")}
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   value={formName}
+//                   onChange={(e) => setFormName(e.target.value)}
+//                   placeholder={t("accounts.namePlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                 />
+//               </div>
+
+//               <label className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={formIsHeader}
+//                   onChange={(e) => setFormIsHeader(e.target.checked)}
+//                   className="w-5 h-5 text-blue-600 rounded cursor-pointer"
+//                 />
+//                 <span className="text-sm font-bold text-slate-700 dark:text-slate-200">
+//                   {t("accounts.labelIsHeader")}
+//                 </span>
+//               </label>
+
+//               <label className="flex items-start gap-2.5 p-3 bg-amber-50/60 dark:bg-amber-900/15 rounded-lg border border-amber-200 dark:border-amber-800/40 cursor-pointer">
+//                 <input
+//                   type="checkbox"
+//                   checked={formExcludeFromReport}
+//                   onChange={(e) => setFormExcludeFromReport(e.target.checked)}
+//                   className="w-4 h-4 mt-0.5 text-amber-600 rounded cursor-pointer"
+//                 />
+//                 <div className="text-xs">
+//                   <span className="font-bold text-amber-900 dark:text-amber-300 block">
+//                     {isEn
+//                       ? "Exclude from Financial Reports"
+//                       : "Abaikan dari Laporan Keuangan"}
+//                   </span>
+//                   <span className="text-amber-700/90 dark:text-amber-400/80">
+//                     {isEn
+//                       ? "Excluded from Profit & Loss, Balance Sheet, and Cash Flow, but remains active in Journals & other modules."
+//                       : "Tidak dihitung di Laba Rugi, Neraca, & Arus Kas, namun tetap aktif di Jurnal dan modul lainnya."}
+//                   </span>
+//                 </div>
+//               </label>
+
+//               <div className="grid grid-cols-2 gap-4">
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("accounts.labelPos")}
+//                   </label>
+//                   <select
+//                     value={formPos}
+//                     onChange={(e) =>
+//                       setFormPos(e.target.value as "-" | "D" | "K")
+//                     }
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-blue-500"
+//                   >
+//                     <option value="-">{t("accounts.posNeutral")}</option>
+//                     <option value="D">{t("accounts.posDebit")}</option>
+//                     <option value="K">{t("accounts.posCredit")}</option>
+//                   </select>
+//                 </div>
+//                 <div>
+//                   <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("accounts.labelLevel")}
+//                   </label>
+//                   <input
+//                     type="number"
+//                     min={0}
+//                     max={10}
+//                     value={formLevel}
+//                     onChange={(e) => setFormLevel(Number(e.target.value) || 0)}
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 font-bold text-center outline-none focus:ring-2 focus:ring-blue-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div className="flex justify-end gap-3 border-t border-slate-100 dark:border-slate-700 pt-5">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors"
+//                 >
+//                   {t("accounts.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={submitting}
+//                   className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold shadow-md flex items-center gap-2 transition-colors"
+//                 >
+//                   <Save className="w-4 h-4" />{" "}
+//                   {submitting ? t("accounts.saving") : t("accounts.saveBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//       {/* MODAL DETAIL RIWAYAT AKTIVITAS AKUN COA */}
+//       {detailAccount && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-3 sm:p-4 backdrop-blur-sm"
+//           onClick={closeDetailModal}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden border-t-4 border-indigo-600 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             {/* Header Modal */}
+//             <div className="flex justify-between items-start gap-4 p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 shrink-0">
+//               <div className="min-w-0">
+//                 <div className="flex flex-wrap items-center gap-2">
+//                   <span className="px-2.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-extrabold border border-indigo-200 dark:border-indigo-800">
+//                     {detailAccount.code}
+//                   </span>
+//                   <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-white truncate">
+//                     {detailAccount.name}
+//                   </h3>
+//                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+//                     {detailAccount.isHeader
+//                       ? isEn
+//                         ? `Header (${detailData?.account.childCodeCount ?? 0} sub-accounts)`
+//                         : `Header (${detailData?.account.childCodeCount ?? 0} sub-akun)`
+//                       : isEn
+//                         ? "Detail Account"
+//                         : "Akun Detail"}
+//                   </span>
+//                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
+//                     Normal:{" "}
+//                     {(detailData?.account.effectivePos ?? detailAccount.pos) === "K"
+//                       ? isEn
+//                         ? "Credit (K)"
+//                         : "Kredit (K)"
+//                       : isEn
+//                         ? "Debit (D)"
+//                         : "Debit (D)"}
+//                   </span>
+//                 </div>
+//                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+//                   {isEn
+//                     ? "Complete chronological history of all transactions and events associated with this account."
+//                     : "Seluruh riwayat aktivitas, mutasi, dan kejadian transaksi yang terkait dengan akun ini."}
+//                 </p>
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={closeDetailModal}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1.5 shadow-sm shrink-0"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+
+//             {/* Filter Rentang Tanggal + Preset + Search */}
+//             <div className="p-4 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 space-y-3 shrink-0">
+//               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+//                 {/* Rentang Tanggal */}
+//                 <div className="flex flex-wrap items-center gap-2">
+//                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+//                     <Calendar className="w-4 h-4 text-indigo-500" />
+//                     {isEn ? "Period:" : "Periode:"}
+//                   </span>
+//                   <input
+//                     type="date"
+//                     value={detailStartDate}
+//                     max={detailEndDate || undefined}
+//                     onChange={(e) => setDetailStartDate(e.target.value)}
+//                     className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+//                   />
+//                   <span className="text-slate-400 font-bold">-</span>
+//                   <input
+//                     type="date"
+//                     value={detailEndDate}
+//                     min={detailStartDate || undefined}
+//                     onChange={(e) => setDetailEndDate(e.target.value)}
+//                     className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500 dark:[color-scheme:dark]"
+//                   />
+
+//                   <div className="inline-flex items-center gap-1 ml-1">
+//                     <button
+//                       type="button"
+//                       onClick={() => applyQuickRange("all")}
+//                       className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${!detailStartDate && !detailEndDate
+//                         ? "bg-indigo-600 text-white border-indigo-600"
+//                         : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
+//                         }`}
+//                     >
+//                       {isEn ? "All" : "Semua"}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       onClick={() => applyQuickRange("this-month")}
+//                       className="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200 transition-colors"
+//                     >
+//                       {isEn ? "This Month" : "Bulan Ini"}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       onClick={() => applyQuickRange("this-year")}
+//                       className="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200 transition-colors"
+//                     >
+//                       {isEn ? "This Year" : "Tahun Ini"}
+//                     </button>
+//                   </div>
+//                 </div>
+
+//                 {/* Search + Filter Sumber Kejadian + Urutan */}
+//                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+//                   <select
+//                     value={detailSourceFilter}
+//                     onChange={(e) => setDetailSourceFilter(e.target.value)}
+//                     className="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500"
+//                   >
+//                     <option value="">
+//                       {isEn ? "All Event Types" : "Semua Sumber Kejadian"}
+//                     </option>
+//                     {detailSourceOptions.map((src) => (
+//                       <option key={src} value={src}>
+//                         {src}
+//                       </option>
+//                     ))}
+//                   </select>
+
+//                   <div className="relative flex-1 sm:w-56">
+//                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+//                     <input
+//                       type="text"
+//                       value={detailSearch}
+//                       onChange={(e) => setDetailSearch(e.target.value)}
+//                       placeholder={
+//                         isEn
+//                           ? "Search ref, desc, contra..."
+//                           : "Cari ref, uraian, akun lawan..."
+//                       }
+//                       className="w-full pl-8 pr-7 py-1.5 border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+//                     />
+//                     {detailSearch && (
+//                       <button
+//                         type="button"
+//                         onClick={() => setDetailSearch("")}
+//                         className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//                       >
+//                         <X className="w-3.5 h-3.5" />
+//                       </button>
+//                     )}
+//                   </div>
+
+//                   <button
+//                     type="button"
+//                     onClick={() =>
+//                       setDetailOrder((prev) => (prev === "desc" ? "asc" : "desc"))
+//                     }
+//                     className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 shrink-0 transition-colors"
+//                     title={isEn ? "Toggle sort order" : "Ubah urutan tanggal"}
+//                   >
+//                     <ArrowUpDown className="w-3.5 h-3.5" />
+//                     {detailOrder === "desc"
+//                       ? isEn
+//                         ? "Newest"
+//                         : "Terbaru"
+//                       : isEn
+//                         ? "Oldest"
+//                         : "Terlama"}
+//                   </button>
+//                 </div>
+//               </div>
+
+//               {isDetailDateInvalid && (
+//                 <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+//                   {isEn
+//                     ? "Start date cannot be later than end date."
+//                     : "Tanggal awal tidak boleh lebih besar dari tanggal akhir."}
+//                 </p>
+//               )}
+
+//               {detailError && (
+//                 <div className="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300">
+//                   {detailError}
+//                 </div>
+//               )}
+
+//               {/* Ringkasan Saldo 4 Kartu */}
+//               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+//                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+//                   <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+//                     {isEn ? "Opening Balance" : "Saldo Awal"}
+//                   </div>
+//                   <div className="text-sm sm:text-base font-black text-slate-800 dark:text-white mt-0.5">
+//                     {detailLoading
+//                       ? "..."
+//                       : formatSignedRp(detailData?.summary.opening_balance ?? 0)}
+//                   </div>
+//                 </div>
+//                 <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/50">
+//                   <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+//                     {isEn ? "Period Debit" : "Mutasi Debit"}
+//                   </div>
+//                   <div className="text-sm sm:text-base font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+//                     {detailLoading
+//                       ? "..."
+//                       : formatRp(detailData?.summary.total_debit ?? 0)}
+//                   </div>
+//                 </div>
+//                 <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/50">
+//                   <div className="text-[11px] font-bold uppercase text-blue-700 dark:text-blue-400">
+//                     {isEn ? "Period Credit" : "Mutasi Kredit"}
+//                   </div>
+//                   <div className="text-sm sm:text-base font-black text-blue-700 dark:text-blue-300 mt-0.5">
+//                     {detailLoading
+//                       ? "..."
+//                       : formatRp(detailData?.summary.total_credit ?? 0)}
+//                   </div>
+//                 </div>
+//                 <div className="p-3 rounded-lg bg-indigo-50/80 dark:bg-indigo-900/25 border border-indigo-200 dark:border-indigo-800/60">
+//                   <div className="text-[11px] font-bold uppercase text-indigo-700 dark:text-indigo-300">
+//                     {isEn ? "Ending Balance" : "Saldo Akhir"}
+//                   </div>
+//                   <div
+//                     className={`text-sm sm:text-base font-black mt-0.5 ${(detailData?.summary.ending_balance ?? 0) < 0
+//                       ? "text-red-600 dark:text-red-400"
+//                       : "text-indigo-700 dark:text-indigo-300"
+//                       }`}
+//                   >
+//                     {detailLoading
+//                       ? "..."
+//                       : formatSignedRp(detailData?.summary.ending_balance ?? 0)}
+//                   </div>
+//                 </div>
+//               </div>
+//             </div>
+
+//             {/* Body Scrollable: Tabel Riwayat Aktivitas */}
+//             <div className="overflow-y-auto flex-1 p-4 space-y-4">
+//               <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-xl">
+//                 <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[820px]">
+//                   <thead className="bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 sticky top-0 z-10">
+//                     <tr>
+//                       <th className="p-3 w-28 text-center">
+//                         {isEn ? "Date" : "Tanggal"}
+//                       </th>
+//                       <th className="p-3 w-44">
+//                         {isEn ? "Reference & Event" : "No. Ref & Kejadian"}
+//                       </th>
+//                       <th className="p-3">
+//                         {isEn
+//                           ? "Description & Counter Account"
+//                           : "Uraian Aktivitas & Akun Lawan"}
+//                       </th>
+//                       <th className="p-3 w-32 text-right">Debit</th>
+//                       <th className="p-3 w-32 text-right">
+//                         {isEn ? "Credit" : "Kredit"}
+//                       </th>
+//                       <th className="p-3 w-36 text-right bg-indigo-50/80 dark:bg-indigo-900/30">
+//                         {isEn ? "Balance" : "Saldo"}
+//                       </th>
+//                     </tr>
+//                   </thead>
+//                   <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+//                     {detailLoading ? (
+//                       Array.from({ length: 5 }).map((_, i) => (
+//                         <tr key={i} className="animate-pulse">
+//                           {Array.from({ length: 6 }).map((__, c) => (
+//                             <td key={c} className="p-3">
+//                               <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-full" />
+//                             </td>
+//                           ))}
+//                         </tr>
+//                       ))
+//                     ) : filteredDetailActivities.length === 0 ? (
+//                       <tr>
+//                         <td
+//                           colSpan={6}
+//                           className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                         >
+//                           {detailSearch || detailSourceFilter
+//                             ? isEn
+//                               ? "No activities match your current search/filter."
+//                               : "Tidak ada aktivitas yang cocok dengan pencarian/filter."
+//                             : isEn
+//                               ? "No recorded journal activity for this account in the selected period."
+//                               : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
+//                         </td>
+//                       </tr>
+//                     ) : (
+//                       <>
+//                         {detailStartDate &&
+//                           detailOrder === "asc" &&
+//                           !detailSearch &&
+//                           !detailSourceFilter && (
+//                             <tr className="bg-amber-50/60 dark:bg-amber-900/15 font-semibold">
+//                               <td className="p-3 text-center text-slate-500">
+//                                 {formatActivityDate(detailStartDate)}
+//                               </td>
+//                               <td className="p-3 text-slate-400">-</td>
+//                               <td className="p-3 font-bold uppercase text-amber-800 dark:text-amber-300">
+//                                 {isEn
+//                                   ? "Opening Balance (Before Period)"
+//                                   : "Saldo Awal (Sebelum Periode)"}
+//                               </td>
+//                               <td className="p-3 text-right text-slate-400">-</td>
+//                               <td className="p-3 text-right text-slate-400">-</td>
+//                               <td className="p-3 text-right font-black bg-indigo-50/40 dark:bg-indigo-900/20">
+//                                 {formatSignedRp(
+//                                   detailData?.summary.opening_balance ?? 0
+//                                 )}
+//                               </td>
+//                             </tr>
+//                           )}
+
+//                         {filteredDetailActivities.map((act) => (
+//                           <tr
+//                             key={act.entry_id}
+//                             className="hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors"
+//                           >
+//                             <td className="p-3 text-center whitespace-nowrap font-medium text-slate-600 dark:text-slate-300">
+//                               {formatActivityDate(act.date)}
+//                             </td>
+//                             <td className="p-3">
+//                               <div className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 break-all">
+//                                 {act.reference_no}
+//                               </div>
+//                               <div className="flex flex-wrap items-center gap-1 mt-1">
+//                                 <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
+//                                   {act.source}
+//                                 </span>
+//                                 {act.is_reconciled && (
+//                                   <span
+//                                     title={
+//                                       isEn ? "Reconciled" : "Sudah Terekonsiliasi"
+//                                     }
+//                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400"
+//                                   >
+//                                     <CheckCircle2 className="w-2.5 h-2.5" /> Rekonsil
+//                                   </span>
+//                                 )}
+//                               </div>
+//                             </td>
+//                             <td className="p-3">
+//                               <div className="font-medium text-slate-800 dark:text-slate-100 whitespace-pre-line">
+//                                 {act.description}
+//                               </div>
+//                               {detailAccount.isHeader && (
+//                                 <div className="mt-1 text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">
+//                                   {isEn ? "Sub-account:" : "Akun:"} [{act.account_code}]{" "}
+//                                   {act.account_name}
+//                                 </div>
+//                               )}
+//                               {act.contra_accounts.length > 0 && (
+//                                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
+//                                   <span className="text-[10px] font-semibold text-slate-400">
+//                                     {isEn ? "Counter:" : "Lawan:"}
+//                                   </span>
+//                                   {act.contra_accounts.map((c) => (
+//                                     <span
+//                                       key={c.id}
+//                                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700/80 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+//                                     >
+//                                       <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+//                                         [{c.account_code}]
+//                                       </span>
+//                                       <span>{c.account_name}</span>
+//                                     </span>
+//                                   ))}
+//                                 </div>
+//                               )}
+//                             </td>
+//                             <td className="p-3 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+//                               {act.debit > 0 ? formatRp(act.debit) : "-"}
+//                             </td>
+//                             <td className="p-3 text-right font-semibold text-blue-700 dark:text-blue-400 whitespace-nowrap">
+//                               {act.credit > 0 ? formatRp(act.credit) : "-"}
+//                             </td>
+//                             <td
+//                               className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${act.running_balance < 0
+//                                 ? "text-red-600 dark:text-red-400"
+//                                 : "text-slate-800 dark:text-white"
+//                                 }`}
+//                             >
+//                               {formatSignedRp(act.running_balance)}
+//                             </td>
+//                           </tr>
+//                         ))}
+//                       </>
+//                     )}
+//                   </tbody>
+//                 </table>
+//               </div>
+
+//               {/* Pengajuan Biaya Belum Dibayar (Belum Masuk Jurnal) jika ada */}
+//               {!detailLoading &&
+//                 detailData &&
+//                 detailData.pendingExpenses.length > 0 && (
+//                   <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-900/15 p-4 space-y-2.5">
+//                     <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300 uppercase">
+//                       <Clock className="w-4 h-4 shrink-0" />
+//                       <span>
+//                         {isEn
+//                           ? `Unpaid Expenses Linked to This Account (${detailData.pendingExpenses.length} items — Not Yet Posted to Journal)`
+//                           : `Pengajuan Biaya Belum Dibayar Terkait Akun Ini (${detailData.pendingExpenses.length} item — Belum Terjurnal)`}
+//                       </span>
+//                     </div>
+//                     <div className="space-y-1.5">
+//                       {detailData.pendingExpenses.map((pe) => (
+//                         <div
+//                           key={pe.id}
+//                           className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-slate-800 border border-amber-200/70 dark:border-amber-800/40 rounded-lg px-3 py-2 text-xs"
+//                         >
+//                           <div className="min-w-0">
+//                             <div className="font-bold text-slate-800 dark:text-white">
+//                               {pe.description}
+//                             </div>
+//                             <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+//                               {formatActivityDate(pe.date)}
+//                               {pe.kbd_no ? ` • KBD: ${pe.kbd_no}` : ""}
+//                               {pe.reimbursement_title
+//                                 ? ` • ${pe.reimbursement_title}`
+//                                 : ""}
+//                             </div>
+//                           </div>
+//                           <div className="font-extrabold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+//                             {formatRp(pe.net_amount)}
+//                           </div>
+//                         </div>
+//                       ))}
+//                     </div>
+//                   </div>
+//                 )}
+//             </div>
+
+//             {/* Footer Modal */}
+//             <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+//               <span className="text-slate-500 dark:text-slate-400 font-semibold">
+//                 {isEn
+//                   ? `Showing ${filteredDetailActivities.length} of ${detailData?.summary.activity_count ?? 0
+//                   } recorded journal activities`
+//                   : `Menampilkan ${filteredDetailActivities.length} dari ${detailData?.summary.activity_count ?? 0
+//                   } aktivitas jurnal tercatat`}
+//               </span>
+//               <button
+//                 type="button"
+//                 onClick={closeDetailModal}
+//                 className="px-5 py-2 rounded-lg bg-slate-800 dark:bg-slate-600 hover:bg-slate-900 dark:hover:bg-slate-500 text-white font-bold transition-colors"
+//               >
+//                 {isEn ? "Close" : "Tutup"}
+//               </button>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/AccountPage.tsx
 import {
   useEffect,
@@ -5816,7 +7943,7 @@ import {
   ArrowUpDown,
   Clock,
   CheckCircle2,
-  Ban
+  Ban,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -5945,7 +8072,6 @@ type AccSortCol = AccTextCol | "debit" | "kredit" | "sisa";
 
 const ACC_TEXT_COLS: readonly AccTextCol[] = ["code", "name", "pos"];
 
-// const CACHE_KEY = "bmp_accounts_coa_v1";
 const CACHE_KEY = "bmp_accounts_coa_v2";
 
 const formatRp = (val: number) =>
@@ -5978,43 +8104,47 @@ const buildCoaReportHtml = (
   const rowsHtml =
     data.accounts.length === 0
       ? `<tr><td colspan="6" class="center" style="padding: 16px;">${escapeHtml(
-        labels.printEmpty
-      )}</td></tr>`
+          labels.printEmpty
+        )}</td></tr>`
       : data.accounts
-        .map((acc) => {
-          const debitVal = Number(acc.debit ?? 0);
-          const kreditVal = Number(acc.kredit ?? 0);
-          const sisaVal = Number(acc.sisa ?? 0);
-          const indentPx = Number(acc.level ?? 0) * 14 + 6;
+          .map((acc) => {
+            const debitVal = Number(acc.debit ?? 0);
+            const kreditVal = Number(acc.kredit ?? 0);
+            const sisaVal = Number(acc.sisa ?? 0);
+            const indentPx = Number(acc.level ?? 0) * 14 + 6;
 
-          let sisaHtml = "";
-          if (sisaVal > 0) {
-            sisaHtml = `<span class="text-blue">${escapeHtml(
-              formatRp(sisaVal)
-            )}</span>`;
-          } else if (sisaVal < 0) {
-            sisaHtml = `<span class="text-red">(${escapeHtml(
-              formatRp(Math.abs(sisaVal))
-            )})</span>`;
-          }
+            let sisaHtml = "";
+            if (sisaVal > 0) {
+              sisaHtml = `<span class="text-blue">${escapeHtml(
+                formatRp(sisaVal)
+              )}</span>`;
+            } else if (sisaVal < 0) {
+              sisaHtml = `<span class="text-red">(${escapeHtml(
+                formatRp(Math.abs(sisaVal))
+              )})</span>`;
+            }
 
-          return `
+            return `
               <tr>
-                <td class="center font-mono ${acc.isHeader ? "bold" : ""
-            }">${escapeHtml(acc.code)}</td>
-                <td class="${acc.isHeader ? "bold" : ""
-            }" style="padding-left: ${indentPx}px;">${escapeHtml(
+                <td class="center font-mono ${
+                  acc.isHeader ? "bold" : ""
+                }">${escapeHtml(acc.code)}</td>
+                <td class="${
+                  acc.isHeader ? "bold" : ""
+                }" style="padding-left: ${indentPx}px;">${escapeHtml(
               acc.name
             )}</td>
                 <td class="center">${escapeHtml(acc.pos)}</td>
-                <td class="right">${debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
-            }</td>
-                <td class="right">${kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
-            }</td>
+                <td class="right">${
+                  debitVal > 0 ? escapeHtml(formatRp(debitVal)) : ""
+                }</td>
+                <td class="right">${
+                  kreditVal > 0 ? escapeHtml(formatRp(kreditVal)) : ""
+                }</td>
                 <td class="right bold">${sisaHtml}</td>
               </tr>`;
-        })
-        .join("");
+          })
+          .join("");
 
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(labels.lang)}">
@@ -6063,11 +8193,11 @@ const buildCoaReportHtml = (
         <th rowspan="2" style="width: 35%;">${escapeHtml(labels.colName)}</th>
         <th rowspan="2" style="width: 6%;">${escapeHtml(labels.colPos)}</th>
         <th colspan="2" style="width: 32%;">${escapeHtml(
-    labels.colBalanceGroup
-  )}</th>
+          labels.colBalanceGroup
+        )}</th>
         <th rowspan="2" style="width: 16%;">${escapeHtml(
-    labels.colNetBalance
-  )}</th>
+          labels.colNetBalance
+        )}</th>
       </tr>
       <tr>
         <th style="width: 16%;">D</th>
@@ -6081,11 +8211,11 @@ const buildCoaReportHtml = (
       <tr>
         <td colspan="3" class="right">${escapeHtml(labels.footerTotal)}</td>
         <td class="right">${escapeHtml(
-    formatRp(Number(data.grandTotalDebit ?? 0))
-  )}</td>
+          formatRp(Number(data.grandTotalDebit ?? 0))
+        )}</td>
         <td class="right">${escapeHtml(
-    formatRp(Number(data.grandTotalKredit ?? 0))
-  )}</td>
+          formatRp(Number(data.grandTotalKredit ?? 0))
+        )}</td>
         <td class="center ${isBal ? "bal-ok" : "bal-err"}">${escapeHtml(
     isBal ? labels.balanced : labels.unbalanced
   )}</td>
@@ -6146,9 +8276,8 @@ const printCoaReportDirect = (
 
 export default function AccountPage() {
   const { t, locale } = useLanguage();
-  const dateLocale = locale === "en" ? "en-US" : "id-ID";
-
   const isEn = locale === "en";
+  const dateLocale = isEn ? "en-US" : "id-ID";
 
   const colLabels = useMemo<Record<AccSortCol, string>>(
     () => ({
@@ -6458,6 +8587,13 @@ export default function AccountPage() {
     [accounts]
   );
 
+  // Auto-matikan filter "Diabaikan" bila sudah tidak ada akun yang diabaikan
+  useEffect(() => {
+    if (!loading && showExcludedOnly && excludedCount === 0) {
+      setShowExcludedOnly(false);
+    }
+  }, [loading, showExcludedOnly, excludedCount]);
+
   const displayedAccounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -6487,10 +8623,20 @@ export default function AccountPage() {
       }
       return direction === "asc" ? cmp : -cmp;
     });
-  }, [accounts, searchQuery, columnFilters, sortConfig, extractTextCol, showExcludedOnly]);
+  }, [
+    accounts,
+    searchQuery,
+    columnFilters,
+    sortConfig,
+    extractTextCol,
+    showExcludedOnly,
+  ]);
 
   const hasAnyFilterOrSort =
-    searchQuery.trim() !== "" || hasActiveColumnFilters || sortConfig || showExcludedOnly !== null;
+    searchQuery.trim() !== "" ||
+    hasActiveColumnFilters ||
+    sortConfig !== null ||
+    showExcludedOnly;
 
   const openCreateModal = () => {
     setEditingCode(null);
@@ -6499,8 +8645,8 @@ export default function AccountPage() {
     setFormIsHeader(false);
     setFormPos("-");
     setFormLevel(0);
-    setShowModal(true);
     setFormExcludeFromReport(false);
+    setShowModal(true);
   };
 
   const openEditModal = (acc: AccountRow) => {
@@ -6510,48 +8656,9 @@ export default function AccountPage() {
     setFormIsHeader(Boolean(acc.isHeader));
     setFormPos(acc.pos);
     setFormLevel(acc.level);
-    setShowModal(true);
     setFormExcludeFromReport(Boolean(acc.excludeFromReport));
+    setShowModal(true);
   };
-
-  // const handleSave = async (e: FormEvent) => {
-  //   e.preventDefault();
-  //   setSubmitting(true);
-  //   setFeedback(null);
-
-  //   try {
-  //     const res = editingCode
-  //       ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
-  //           name: formName.trim(),
-  //           is_header: formIsHeader,
-  //           normal_balance: formPos,
-  //           level: formLevel,
-  //         })
-  //       : await api.post("/accounts", {
-  //           code: formCode.trim(),
-  //           name: formName.trim(),
-  //           is_header: formIsHeader,
-  //           normal_balance: formPos,
-  //           level: formLevel,
-  //         });
-
-  //     setFeedback({
-  //       type: "success",
-  //       msg: res.data?.message || t("accounts.saveSuccess"),
-  //     });
-  //     setShowModal(false);
-  //     invalidateDependentSwr();
-  //     await fetchAccounts(true);
-  //     window.dispatchEvent(new CustomEvent("finance-updated"));
-  //   } catch (err) {
-  //     setFeedback({
-  //       type: "error",
-  //       msg: extractApiError(err, t("accounts.errSave")),
-  //     });
-  //   } finally {
-  //     setSubmitting(false);
-  //   }
-  // };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -6562,21 +8669,21 @@ export default function AccountPage() {
       const trimmedCode = formCode.trim();
       const res = editingCode
         ? await api.put(`/accounts/${encodeURIComponent(editingCode)}`, {
-          code: trimmedCode,
-          name: formName.trim(),
-          is_header: formIsHeader,
-          normal_balance: formPos,
-          level: formLevel,
-          exclude_from_report: formExcludeFromReport
-        })
+            code: trimmedCode,
+            name: formName.trim(),
+            is_header: formIsHeader,
+            normal_balance: formPos,
+            level: formLevel,
+            exclude_from_report: formExcludeFromReport,
+          })
         : await api.post("/accounts", {
-          code: trimmedCode,
-          name: formName.trim(),
-          is_header: formIsHeader,
-          normal_balance: formPos,
-          level: formLevel,
-          exclude_from_report: formExcludeFromReport
-        });
+            code: trimmedCode,
+            name: formName.trim(),
+            is_header: formIsHeader,
+            normal_balance: formPos,
+            level: formLevel,
+            exclude_from_report: formExcludeFromReport,
+          });
 
       setFeedback({
         type: "success",
@@ -6665,8 +8772,8 @@ export default function AccountPage() {
               ? `Account [${acc.code}] excluded from financial reports.`
               : `Akun [${acc.code}] berhasil diabaikan dari Laporan Keuangan.`
             : isEn
-              ? `Account [${acc.code}] re-included in financial reports.`
-              : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
+            ? `Account [${acc.code}] re-included in financial reports.`
+            : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
       });
       invalidateDependentSwr();
       await fetchAccounts(true);
@@ -6746,10 +8853,11 @@ export default function AccountPage() {
       {/* FEEDBACK */}
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
-            ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
-            : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
-            }`}
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+            feedback.type === "success"
+              ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+              : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+          }`}
         >
           <span>{feedback.msg}</span>
           <button
@@ -6856,7 +8964,7 @@ export default function AccountPage() {
             </div>
 
             {/* PENCARIAN REAL-TIME 0ms */}
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-80">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -6877,13 +8985,30 @@ export default function AccountPage() {
                 )}
               </div>
 
+              {excludedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowExcludedOnly((prev) => !prev)}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                    showExcludedOnly
+                      ? "bg-amber-600 text-white border-amber-600"
+                      : "bg-amber-50 dark:bg-amber-900/25 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100"
+                  }`}
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  {isEn
+                    ? `Ignored (${excludedCount})`
+                    : `Diabaikan (${excludedCount})`}
+                </button>
+              )}
+
               {hasAnyFilterOrSort && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery("");
                     resetAllColumnControls();
-                    setShowExcludedOnly(false)
+                    setShowExcludedOnly(false);
                   }}
                   className="px-3 py-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
                 >
@@ -6891,22 +9016,6 @@ export default function AccountPage() {
                 </button>
               )}
             </div>
-
-            {excludedCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowExcludedOnly((prev) => !prev)}
-                className={`px-3 py-2 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 shrink-0 transition-colors ${showExcludedOnly
-                  ? "bg-amber-600 text-white border-amber-600"
-                  : "bg-amber-50 dark:bg-amber-900/25 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100"
-                  }`}
-              >
-                <Ban className="w-3.5 h-3.5" />
-                {isEn
-                  ? `Ignored (${excludedCount})`
-                  : `Diabaikan (${excludedCount})`}
-              </button>
-            )}
           </div>
 
           {!loading && (
@@ -6920,6 +9029,19 @@ export default function AccountPage() {
 
               {hasAnyFilterOrSort && (
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {showExcludedOnly && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">
+                      <Ban className="w-3 h-3" />
+                      {isEn ? "Excluded Only" : "Hanya Diabaikan"}
+                      <button
+                        type="button"
+                        onClick={() => setShowExcludedOnly(false)}
+                        className="hover:text-red-500"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
                   {ACC_TEXT_COLS.map((col) => {
                     const f = columnFilters[col];
                     if (!f.text.trim() && !f.firstLetter) return null;
@@ -7091,32 +9213,25 @@ export default function AccountPage() {
               displayedAccounts.map((acc) => (
                 <tr
                   key={acc.code}
-                  // className="hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
-                  className={`transition-colors ${acc.excludeFromReport
-                    ? "bg-amber-50/50 dark:bg-amber-900/15 hover:bg-amber-50 dark:hover:bg-amber-900/25"
-                    : "hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                    }`}
+                  className={`transition-colors ${
+                    acc.excludeFromReport
+                      ? "bg-amber-50/50 dark:bg-amber-900/15 hover:bg-amber-50 dark:hover:bg-amber-900/25"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                  }`}
                 >
                   <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader ? "font-bold" : ""
-                      }`}
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
+                      acc.isHeader ? "font-bold" : ""
+                    }`}
                   >
                     {acc.code}
                   </td>
-                  {/* <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
-                      ? "font-bold text-slate-900 dark:text-white"
-                      : ""
-                      }`}
-                    style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
-                  >
-                    {acc.name}
-                  </td> */}
                   <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 ${acc.isHeader
-                      ? "font-bold text-slate-900 dark:text-white"
-                      : ""
-                      }`}
+                    className={`border border-slate-400 dark:border-slate-600 p-2 ${
+                      acc.isHeader
+                        ? "font-bold text-slate-900 dark:text-white"
+                        : ""
+                    }`}
                     style={{ paddingLeft: `${acc.level * 1.5 + 0.5}rem` }}
                   >
                     <div className="flex flex-wrap items-center gap-2">
@@ -7141,43 +9256,20 @@ export default function AccountPage() {
                     {acc.kredit && acc.kredit > 0 ? formatRp(acc.kredit) : ""}
                   </td>
                   <td
-                    className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${acc.sisa > 0
-                      ? "font-black text-blue-700 dark:text-blue-400"
-                      : acc.sisa < 0
+                    className={`border border-slate-400 dark:border-slate-600 p-2 text-right ${
+                      acc.sisa > 0
+                        ? "font-black text-blue-700 dark:text-blue-400"
+                        : acc.sisa < 0
                         ? "font-black text-red-600 dark:text-red-400"
                         : "font-bold"
-                      }`}
+                    }`}
                   >
                     {acc.sisa > 0
                       ? formatRp(acc.sisa)
                       : acc.sisa < 0
-                        ? `(${formatRp(Math.abs(acc.sisa))})`
-                        : "-"}
+                      ? `(${formatRp(Math.abs(acc.sisa))})`
+                      : "-"}
                   </td>
-                  {/* <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
-                    <div className="flex items-center justify-center gap-1.5">
-                      {permissions.can_update && (
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(acc)}
-                          className="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
-                          title={t("accounts.editTitle")}
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                      )}
-                      {permissions.can_delete && (
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(acc)}
-                          className="text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
-                          title={t("accounts.deleteTitle")}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </td> */}
                   <td className="border border-slate-400 dark:border-slate-600 p-2 text-center">
                     <div className="flex items-center justify-center gap-1">
                       <button
@@ -7197,18 +9289,19 @@ export default function AccountPage() {
                           type="button"
                           disabled={togglingReportCode === acc.code}
                           onClick={() => handleToggleExcludeReport(acc)}
-                          className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${acc.excludeFromReport
+                          className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${
+                            acc.excludeFromReport
                               ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60"
                               : "text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
-                            }`}
+                          }`}
                           title={
                             acc.excludeFromReport
                               ? isEn
                                 ? "Include back in Financial Reports"
                                 : "Sertakan kembali di Laporan Keuangan"
                               : isEn
-                                ? "Ignore / Exclude from Financial Reports"
-                                : "Abaikan akun ini dari Laporan Keuangan"
+                              ? "Ignore / Exclude from Financial Reports"
+                              : "Abaikan akun ini dari Laporan Keuangan"
                           }
                         >
                           <Ban className="w-4 h-4" />
@@ -7319,25 +9412,6 @@ export default function AccountPage() {
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-5">
-              {/* <div>
-                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {t("accounts.labelCode")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  readOnly={Boolean(editingCode)}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value)}
-                  placeholder={t("accounts.codePlaceholder")}
-                  className={`w-full border border-slate-300 dark:border-slate-600 rounded-lg p-3 font-mono outline-none focus:ring-2 focus:ring-blue-500 ${
-                    editingCode
-                      ? "bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed"
-                      : "bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white"
-                  }`}
-                />
-              </div> */}
-
               <div>
                 <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {t("accounts.labelCode")}
@@ -7464,6 +9538,7 @@ export default function AccountPage() {
           </div>
         </div>
       )}
+
       {/* MODAL DETAIL RIWAYAT AKTIVITAS AKUN COA */}
       {detailAccount && (
         <div
@@ -7490,8 +9565,8 @@ export default function AccountPage() {
                         ? `Header (${detailData?.account.childCodeCount ?? 0} sub-accounts)`
                         : `Header (${detailData?.account.childCodeCount ?? 0} sub-akun)`
                       : isEn
-                        ? "Detail Account"
-                        : "Akun Detail"}
+                      ? "Detail Account"
+                      : "Akun Detail"}
                   </span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
                     Normal:{" "}
@@ -7500,8 +9575,8 @@ export default function AccountPage() {
                         ? "Credit (K)"
                         : "Kredit (K)"
                       : isEn
-                        ? "Debit (D)"
-                        : "Debit (D)"}
+                      ? "Debit (D)"
+                      : "Debit (D)"}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -7548,10 +9623,11 @@ export default function AccountPage() {
                     <button
                       type="button"
                       onClick={() => applyQuickRange("all")}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${!detailStartDate && !detailEndDate
-                        ? "bg-indigo-600 text-white border-indigo-600"
-                        : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
-                        }`}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                        !detailStartDate && !detailEndDate
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-200"
+                      }`}
                     >
                       {isEn ? "All" : "Semua"}
                     </button>
@@ -7627,8 +9703,8 @@ export default function AccountPage() {
                         ? "Newest"
                         : "Terbaru"
                       : isEn
-                        ? "Oldest"
-                        : "Terlama"}
+                      ? "Oldest"
+                      : "Terlama"}
                   </button>
                 </div>
               </div>
@@ -7684,10 +9760,11 @@ export default function AccountPage() {
                     {isEn ? "Ending Balance" : "Saldo Akhir"}
                   </div>
                   <div
-                    className={`text-sm sm:text-base font-black mt-0.5 ${(detailData?.summary.ending_balance ?? 0) < 0
-                      ? "text-red-600 dark:text-red-400"
-                      : "text-indigo-700 dark:text-indigo-300"
-                      }`}
+                    className={`text-sm sm:text-base font-black mt-0.5 ${
+                      (detailData?.summary.ending_balance ?? 0) < 0
+                        ? "text-red-600 dark:text-red-400"
+                        : "text-indigo-700 dark:text-indigo-300"
+                    }`}
                   >
                     {detailLoading
                       ? "..."
@@ -7745,8 +9822,8 @@ export default function AccountPage() {
                               ? "No activities match your current search/filter."
                               : "Tidak ada aktivitas yang cocok dengan pencarian/filter."
                             : isEn
-                              ? "No recorded journal activity for this account in the selected period."
-                              : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
+                            ? "No recorded journal activity for this account in the selected period."
+                            : "Belum ada riwayat aktivitas jurnal untuk akun ini pada periode yang dipilih."}
                         </td>
                       </tr>
                     ) : (
@@ -7839,10 +9916,11 @@ export default function AccountPage() {
                               {act.credit > 0 ? formatRp(act.credit) : "-"}
                             </td>
                             <td
-                              className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${act.running_balance < 0
-                                ? "text-red-600 dark:text-red-400"
-                                : "text-slate-800 dark:text-white"
-                                }`}
+                              className={`p-3 text-right font-bold whitespace-nowrap bg-indigo-50/30 dark:bg-indigo-900/15 ${
+                                act.running_balance < 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : "text-slate-800 dark:text-white"
+                              }`}
                             >
                               {formatSignedRp(act.running_balance)}
                             </td>
@@ -7899,10 +9977,12 @@ export default function AccountPage() {
             <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
               <span className="text-slate-500 dark:text-slate-400 font-semibold">
                 {isEn
-                  ? `Showing ${filteredDetailActivities.length} of ${detailData?.summary.activity_count ?? 0
-                  } recorded journal activities`
-                  : `Menampilkan ${filteredDetailActivities.length} dari ${detailData?.summary.activity_count ?? 0
-                  } aktivitas jurnal tercatat`}
+                  ? `Showing ${filteredDetailActivities.length} of ${
+                      detailData?.summary.activity_count ?? 0
+                    } recorded journal activities`
+                  : `Menampilkan ${filteredDetailActivities.length} dari ${
+                      detailData?.summary.activity_count ?? 0
+                    } aktivitas jurnal tercatat`}
               </span>
               <button
                 type="button"
