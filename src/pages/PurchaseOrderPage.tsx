@@ -7960,6 +7960,1732 @@
 //   );
 // }
 
+// // src/pages/PurchaseOrderPage.tsx
+// import {
+//   useEffect,
+//   useState,
+//   useCallback,
+//   useMemo,
+//   useRef,
+//   type FormEvent,
+//   type SyntheticEvent,
+// } from "react";
+// import {
+//   ShoppingCart,
+//   Plus,
+//   UserPlus,
+//   Eye,
+//   ArrowRightCircle,
+//   CheckCircle,
+//   XCircle,
+//   Trash2,
+//   X,
+//   Check,
+//   Clock,
+//   FileText,
+//   CornerUpRight,
+//   Search,
+//   RotateCcw,
+//   Edit,
+//   Calendar,
+// } from "lucide-react";
+// import api, { extractApiError } from "../lib/api";
+// import { useLanguage } from "../../contexts/LanguageContext";
+// import {
+//   readSwrCache,
+//   writeSwrCache,
+//   clearSwrCacheByPrefix,
+// } from "../lib/swrCache";
+// import {
+//   useTableColumnControls,
+//   TextColumnHeader,
+//   NumericColumnHeader,
+//   ColumnFilterPopover,
+//   matchesTextColumnFilter,
+//   collectFirstLetters,
+//   compareStringsId,
+//   compareDateStrings,
+// } from "../components/TableColumnTools";
+// import SearchableProductSelect from "../components/SearchableProductSelect";
+// import SearchableContactSelect from "../components/SearchableContactSelect";
+
+// type ProductOption = {
+//   sku: string;
+//   name: string;
+//   unit?: string;
+//   buy_price: number;
+//   total_stock?: number;
+// };
+
+// type SupplierOption = { id: number; name: string };
+
+// type PurchaseItemRow = {
+//   product_sku: string;
+//   quantity: number;
+//   price: number;
+//   discount: number;
+//   tax_rate: number;
+//   sub_total?: number;
+//   product?: { name: string; unit?: string };
+// };
+
+// type PurchaseDoc = {
+//   id: number;
+//   date: string;
+//   due_date?: string | null;
+//   reference_no?: string | null;
+//   contact_id?: number;
+//   total: number;
+//   paid_amount?: number;
+//   status: string;
+//   notes?: string | null;
+//   contact?: { name: string };
+//   items: PurchaseItemRow[];
+// };
+
+// type PurchaseOrderCache = {
+//   purchases: PurchaseDoc[];
+//   suppliers: SupplierOption[];
+//   products: ProductOption[];
+//   nextDocNumber: string;
+// };
+
+// type PoTextCol = "reference_no" | "supplier" | "product" | "status";
+// type PoSortCol = PoTextCol | "date" | "due_date" | "total";
+
+// const PO_TEXT_COLS: readonly PoTextCol[] = [
+//   "reference_no",
+//   "supplier",
+//   "product",
+//   "status",
+// ];
+
+// const CACHE_KEY = "bmp_purchase_orders_v1";
+
+// const formatRp = (val: number) =>
+//   `Rp ${Math.round(val).toLocaleString("id-ID")}`;
+// const todayStr = () => new Date().toISOString().split("T")[0];
+
+// const getItemsSummary = (items: PurchaseItemRow[]) =>
+//   items
+//     .map((it) => `${it.product?.name || it.product_sku} (${it.product_sku})`)
+//     .join(", ");
+
+// const getFirstProductName = (items: PurchaseItemRow[]) =>
+//   items[0]?.product?.name || items[0]?.product_sku || "";
+
+// export default function PurchaseOrderPage() {
+//   const { t, locale } = useLanguage();
+//   const isEn = locale === "en";
+//   const dateLocale = isEn ? "en-US" : "id-ID";
+
+//   const formatDate = useCallback(
+//     (s?: string | null) =>
+//       s ? new Date(s).toLocaleDateString(dateLocale) : "-",
+//     [dateLocale]
+//   );
+
+//   const getPoStatusLabel = useCallback(
+//     (status: string) => {
+//       if (status === "Penawaran") return t("purchaseOrder.statusRfq");
+//       if (status === "Menunggu Persetujuan")
+//         return t("purchaseOrder.statusPending");
+//       if (status === "Pesanan") return t("purchaseOrder.statusApproved");
+//       if (status === "Ditolak") return t("purchaseOrder.statusRejected");
+//       if (status === "Diretur") return t("purchaseOrder.statusReturned");
+//       return status || "-";
+//     },
+//     [t]
+//   );
+
+//   const colLabels = useMemo<Record<PoSortCol, string>>(
+//     () => ({
+//       date: t("purchaseOrder.colDate"),
+//       reference_no: t("purchaseOrder.colRefNo"),
+//       supplier: t("purchaseOrder.colSupplier"),
+//       product: t("purchaseOrder.colProduct"),
+//       due_date: t("purchaseOrder.colDueDate"),
+//       total: t("purchaseOrder.colTotal"),
+//       status: t("purchaseOrder.colStatus"),
+//     }),
+//     [t]
+//   );
+
+//   const initialCacheRef = useRef<PurchaseOrderCache | null>(
+//     readSwrCache<PurchaseOrderCache>(CACHE_KEY)
+//   );
+
+//   const [purchases, setPurchases] = useState<PurchaseDoc[]>(
+//     () => initialCacheRef.current?.purchases ?? []
+//   );
+//   const [suppliers, setSuppliers] = useState<SupplierOption[]>(
+//     () => initialCacheRef.current?.suppliers ?? []
+//   );
+//   const [products, setProducts] = useState<ProductOption[]>(
+//     () => initialCacheRef.current?.products ?? []
+//   );
+//   const [nextDocNumber, setNextDocNumber] = useState(
+//     () => initialCacheRef.current?.nextDocNumber ?? ""
+//   );
+//   const [loading, setLoading] = useState<boolean>(
+//     () => initialCacheRef.current === null
+//   );
+//   const [submitting, setSubmitting] = useState(false);
+//   const [feedback, setFeedback] = useState<{
+//     type: "success" | "error";
+//     msg: string;
+//   } | null>(null);
+
+//   // Real-time 0ms Search & Per-Column Filter/Sort
+//   const [search, setSearch] = useState("");
+//   const [startDate, setStartDate] = useState("");
+//   const [endDate, setEndDate] = useState("");
+//   const {
+//     columnFilters,
+//     sortConfig,
+//     setSortConfig,
+//     openFilterCol,
+//     setOpenFilterCol,
+//     toggleSort,
+//     setExplicitSort,
+//     openPopover,
+//     updateColumnFilter,
+//     resetColumnFilter,
+//     resetAllColumnControls,
+//     hasActiveColumnFilters,
+//   } = useTableColumnControls<PoTextCol, PoSortCol>(PO_TEXT_COLS);
+
+//   const [showCreateModal, setShowCreateModal] = useState(false);
+//   const [editingPoId, setEditingPoId] = useState<number | null>(null);
+//   const [editingRefNo, setEditingRefNo] = useState("");
+//   const [detailPo, setDetailPo] = useState<PurchaseDoc | null>(null);
+
+//   // Quick-Add Supplier Pop-up State
+//   const [showQuickSupplierModal, setShowQuickSupplierModal] = useState(false);
+//   const [quickSupName, setQuickSupName] = useState("");
+//   const [quickSupPhone, setQuickSupPhone] = useState("");
+//   const [quickSupEmail, setQuickSupEmail] = useState("");
+//   const [quickSupAddress, setQuickSupAddress] = useState("");
+//   const [savingQuickSup, setSavingQuickSup] = useState(false);
+//   const [quickSupError, setQuickSupError] = useState("");
+
+//   // Form State
+//   const [contactId, setContactId] = useState("");
+//   const [poDate, setPoDate] = useState(todayStr());
+//   const [dueDays, setDueDays] = useState(0);
+//   const [dueDate, setDueDate] = useState(todayStr());
+//   const [items, setItems] = useState<PurchaseItemRow[]>([
+//     { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
+//   ]);
+
+//   const fetchData = useCallback(
+//     async (forceRefresh = false): Promise<PurchaseOrderCache | null> => {
+//       try {
+//         const res = await api.get("/purchases", {
+//           params: forceRefresh ? { refresh: 1 } : undefined,
+//         });
+//         const d = res.data?.data;
+//         const fresh: PurchaseOrderCache = {
+//           purchases: d?.purchases ?? [],
+//           suppliers: d?.suppliers ?? [],
+//           products: d?.products ?? [],
+//           nextDocNumber: d?.nextDocNumber ?? "",
+//         };
+//         setPurchases(fresh.purchases);
+//         setSuppliers(fresh.suppliers);
+//         setProducts(fresh.products);
+//         setNextDocNumber(fresh.nextDocNumber);
+//         writeSwrCache(CACHE_KEY, fresh);
+//         return fresh;
+//       } catch (err) {
+//         setFeedback({
+//           type: "error",
+//           msg: extractApiError(err, t("purchaseOrder.errLoad")),
+//         });
+//         return null;
+//       } finally {
+//         setLoading(false);
+//       }
+//     },
+//     [t]
+//   );
+
+//   useEffect(() => {
+//     fetchData(false);
+//     const handleUpdated = () => fetchData(true);
+//     window.addEventListener("finance-updated", handleUpdated);
+//     return () => window.removeEventListener("finance-updated", handleUpdated);
+//   }, [fetchData]);
+
+//   const openQuickSupplierModal = () => {
+//     setQuickSupName("");
+//     setQuickSupPhone("");
+//     setQuickSupEmail("");
+//     setQuickSupAddress("");
+//     setQuickSupError("");
+//     setShowQuickSupplierModal(true);
+//   };
+
+//   const handleQuickSupplierSubmit = async (e: FormEvent) => {
+//     e.preventDefault();
+//     e.stopPropagation();
+//     const trimmedName = quickSupName.trim();
+//     if (!trimmedName) return;
+
+//     setSavingQuickSup(true);
+//     setQuickSupError("");
+//     try {
+//       const res = await api.post("/contacts", {
+//         name: trimmedName,
+//         type: "Supplier",
+//         phone: quickSupPhone.trim() || null,
+//         email: quickSupEmail.trim() || null,
+//         address: quickSupAddress.trim() || null,
+//       });
+
+//       const created = res.data?.data as
+//         | { id?: number; name?: string }
+//         | undefined;
+
+//       clearSwrCacheByPrefix("bmp_contacts_");
+//       clearSwrCacheByPrefix("bmp_purchase_");
+
+//       if (created?.id) {
+//         const newOption: SupplierOption = {
+//           id: Number(created.id),
+//           name: created.name || trimmedName,
+//         };
+//         setSuppliers((prev) => {
+//           const withoutDup = prev.filter((s) => s.id !== newOption.id);
+//           return [...withoutDup, newOption].sort((a, b) =>
+//             compareStringsId(a.name, b.name)
+//           );
+//         });
+//         setContactId(String(newOption.id));
+//       }
+
+//       const fresh = await fetchData(true);
+//       if (!created?.id && fresh) {
+//         const matched = fresh.suppliers.find(
+//           (s) => s.name.toLowerCase() === trimmedName.toLowerCase()
+//         );
+//         if (matched) setContactId(String(matched.id));
+//       }
+
+//       setShowQuickSupplierModal(false);
+//       setFeedback({
+//         type: "success",
+//         msg: t("purchaseOrder.quickSupplierSuccess", { name: trimmedName }),
+//       });
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setQuickSupError(extractApiError(err, t("contacts.errSave")));
+//     } finally {
+//       setSavingQuickSup(false);
+//     }
+//   };
+
+//   const extractTextCol = useCallback(
+//     (po: PurchaseDoc, col: PoTextCol): string => {
+//       switch (col) {
+//         case "reference_no":
+//           return po.reference_no || "";
+//         case "supplier":
+//           return po.contact?.name || "";
+//         case "product":
+//           return getFirstProductName(po.items);
+//         case "status":
+//           return getPoStatusLabel(po.status);
+//       }
+//     },
+//     [getPoStatusLabel]
+//   );
+
+//   const availableLetters = useMemo(
+//     () => collectFirstLetters(purchases, PO_TEXT_COLS, extractTextCol),
+//     [purchases, extractTextCol]
+//   );
+
+//   const displayedPurchases = useMemo(() => {
+//     const q = search.trim().toLowerCase();
+
+//     const filtered = purchases.filter((po) => {
+//       const docDate = (po.date || "").slice(0, 10);
+//       if (startDate && (!docDate || docDate < startDate)) return false;
+//       if (endDate && (!docDate || docDate > endDate)) return false;
+
+//       const statusLabel = getPoStatusLabel(po.status);
+
+//       if (q !== "") {
+//         const haystack = [
+//           po.reference_no || "",
+//           po.contact?.name || "",
+//           po.status || "",
+//           statusLabel,
+//           formatDate(po.date),
+//           formatDate(po.due_date),
+//           getItemsSummary(po.items),
+//         ]
+//           .join(" ")
+//           .toLowerCase();
+//         if (!haystack.includes(q)) return false;
+//       }
+
+//       if (!matchesTextColumnFilter(po.reference_no, columnFilters.reference_no))
+//         return false;
+//       if (!matchesTextColumnFilter(po.contact?.name, columnFilters.supplier))
+//         return false;
+//       if (!matchesTextColumnFilter(statusLabel, columnFilters.status))
+//         return false;
+
+//       const prodFilter = columnFilters.product;
+//       if (prodFilter.text.trim() || prodFilter.firstLetter) {
+//         const allNames = getItemsSummary(po.items).toLowerCase();
+//         if (
+//           prodFilter.text.trim() &&
+//           !allNames.includes(prodFilter.text.trim().toLowerCase())
+//         ) {
+//           return false;
+//         }
+//         if (
+//           prodFilter.firstLetter &&
+//           !matchesTextColumnFilter(getFirstProductName(po.items), {
+//             text: "",
+//             firstLetter: prodFilter.firstLetter,
+//           })
+//         ) {
+//           return false;
+//         }
+//       }
+
+//       return true;
+//     });
+
+//     if (!sortConfig) return filtered;
+//     const { key, direction } = sortConfig;
+
+//     return [...filtered].sort((a, b) => {
+//       let cmp = 0;
+//       if (key === "total") {
+//         cmp = Number(a.total ?? 0) - Number(b.total ?? 0);
+//       } else if (key === "date") {
+//         cmp = compareDateStrings(a.date, b.date);
+//       } else if (key === "due_date") {
+//         cmp = compareDateStrings(a.due_date, b.due_date);
+//       } else {
+//         cmp = compareStringsId(extractTextCol(a, key), extractTextCol(b, key));
+//       }
+//       return direction === "asc" ? cmp : -cmp;
+//     });
+//   }, [
+//     purchases,
+//     search,
+//     startDate,
+//     endDate,
+//     columnFilters,
+//     sortConfig,
+//     extractTextCol,
+//     formatDate,
+//     getPoStatusLabel,
+//   ]);
+
+//   // const hasAnyFilterOrSort =
+//   //   search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+//   // const resetAllFilters = () => {
+//   //   setSearch("");
+//   //   resetAllColumnControls();
+//   // };
+
+//   const hasAnyFilterOrSort =
+//     search.trim() !== "" ||
+//     startDate !== "" ||
+//     endDate !== "" ||
+//     hasActiveColumnFilters ||
+//     sortConfig !== null;
+
+//   const resetAllFilters = () => {
+//     setSearch("");
+//     setStartDate("");
+//     setEndDate("");
+//     resetAllColumnControls();
+//   };
+
+//   // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
+//   const handleDateChange = (newDate: string) => {
+//     setPoDate(newDate);
+//     if (newDate) {
+//       const d = new Date(newDate);
+//       d.setDate(d.getDate() + dueDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDaysChange = (days: number) => {
+//     const safeDays = Math.max(0, Number.isNaN(days) ? 0 : days);
+//     setDueDays(safeDays);
+//     if (poDate) {
+//       const d = new Date(poDate);
+//       d.setDate(d.getDate() + safeDays);
+//       setDueDate(d.toISOString().split("T")[0]);
+//     }
+//   };
+
+//   const handleDueDateChange = (newDue: string) => {
+//     setDueDate(newDue);
+//     if (poDate && newDue) {
+//       const diff = Math.round(
+//         (new Date(newDue).getTime() - new Date(poDate).getTime()) /
+//         (1000 * 60 * 60 * 24)
+//       );
+//       setDueDays(diff >= 0 ? diff : 0);
+//     }
+//   };
+
+//   const addRow = () =>
+//     setItems((prev) => [
+//       ...prev,
+//       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
+//     ]);
+
+//   const removeRow = (idx: number) =>
+//     setItems((prev) => prev.filter((_, i) => i !== idx));
+
+//   const updateRow = (
+//     idx: number,
+//     field: keyof PurchaseItemRow,
+//     value: string | number
+//   ) => {
+//     setItems((prev) =>
+//       prev.map((row, i) => {
+//         if (i !== idx) return row;
+//         if (field === "product_sku") {
+//           const found = products.find((p) => p.sku === value);
+//           return {
+//             ...row,
+//             product_sku: String(value),
+//             price: found ? Number(found.buy_price) : 0,
+//           };
+//         }
+//         return { ...row, [field]: Number(value) || 0 };
+//       })
+//     );
+//   };
+
+//   const calcRowSubtotal = (row: PurchaseItemRow) => {
+//     const bruto = row.quantity * row.price;
+//     const disc = Math.min(bruto, row.discount);
+//     const dpp = bruto - disc;
+//     return dpp + dpp * (row.tax_rate / 100);
+//   };
+
+//   const grandTotal = items.reduce((sum, r) => sum + calcRowSubtotal(r), 0);
+
+//   const openCreateModal = () => {
+//     setEditingPoId(null);
+//     setEditingRefNo("");
+//     setContactId("");
+//     setPoDate(todayStr());
+//     setDueDays(0);
+//     setDueDate(todayStr());
+//     setItems([
+//       { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
+//     ]);
+//     setShowCreateModal(true);
+//   };
+
+//   const openEditModal = (po: PurchaseDoc) => {
+//     const startStr = po.date ? po.date.split("T")[0] : todayStr();
+//     const dueStr = po.due_date ? po.due_date.split("T")[0] : startStr;
+//     const diff = Math.round(
+//       (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
+//       (1000 * 60 * 60 * 24)
+//     );
+
+//     setEditingPoId(po.id);
+//     setEditingRefNo(po.reference_no || `PO #${po.id}`);
+//     setContactId(po.contact_id ? String(po.contact_id) : "");
+//     setPoDate(startStr);
+//     setDueDate(dueStr);
+//     setDueDays(diff >= 0 ? diff : 0);
+//     setItems(
+//       po.items.length > 0
+//         ? po.items.map((it) => ({
+//           product_sku: it.product_sku,
+//           quantity: Number(it.quantity) || 1,
+//           price: Number(it.price) || 0,
+//           discount: Number(it.discount) || 0,
+//           tax_rate: Number(it.tax_rate ?? 0),
+//         }))
+//         : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 }]
+//     );
+//     setShowCreateModal(true);
+//   };
+
+//   const handleDeletePo = async (po: PurchaseDoc) => {
+//     const refLabel = po.reference_no || `PO #${po.id}`;
+//     if (!window.confirm(t("purchaseOrder.confirmDelete", { ref: refLabel }))) {
+//       return;
+//     }
+//     setFeedback(null);
+//     try {
+//       const res = await api.delete(`/purchases/${po.id}`);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("purchaseOrder.deleteSuccess"),
+//       });
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       const errMsg = extractApiError(err, t("purchaseOrder.errAction"));
+//       setFeedback({ type: "error", msg: errMsg });
+//       window.alert(errMsg);
+//     }
+//   };
+
+//   const handleSubmit = async (
+//     e: SyntheticEvent,
+//     action: "po" | "quotation"
+//   ) => {
+//     e.preventDefault();
+//     if (!contactId || items.some((r) => !r.product_sku)) {
+//       window.alert(
+//         isEn
+//           ? "Please make sure Supplier and all Products are selected."
+//           : "Pastikan Supplier dan seluruh Produk sudah dipilih."
+//       );
+//       return;
+//     }
+
+//     setSubmitting(true);
+//     setFeedback(null);
+//     try {
+//       const res = editingPoId
+//         ? await api.put(`/purchases/${editingPoId}`, {
+//           contact_id: Number(contactId),
+//           date: poDate,
+//           due_date: dueDate,
+//           items,
+//         })
+//         : await api.post("/purchases", {
+//           contact_id: Number(contactId),
+//           date: poDate,
+//           due_date: dueDate,
+//           action,
+//           items,
+//         });
+
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("purchaseOrder.savedSuccess"),
+//       });
+//       setShowCreateModal(false);
+//       setEditingPoId(null);
+//       setContactId("");
+//       setItems([
+//         { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
+//       ]);
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       const errMsg = extractApiError(err, t("purchaseOrder.errSave"));
+//       setFeedback({ type: "error", msg: errMsg });
+//       window.alert(errMsg);
+//     } finally {
+//       setSubmitting(false);
+//     }
+//   };
+
+//   const handleQuickAction = async (endpoint: string, confirmText: string) => {
+//     if (!window.confirm(confirmText)) return;
+//     try {
+//       const res = await api.post(endpoint);
+//       setFeedback({
+//         type: "success",
+//         msg: res.data?.message || t("purchaseOrder.actionSuccess"),
+//       });
+//       clearSwrCacheByPrefix("bmp_purchase_");
+//       await fetchData(true);
+//       window.dispatchEvent(new CustomEvent("finance-updated"));
+//     } catch (err) {
+//       setFeedback({
+//         type: "error",
+//         msg: extractApiError(err, t("purchaseOrder.errAction")),
+//       });
+//     }
+//   };
+
+//   return (
+//     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
+//       {feedback && (
+//         <div
+//           className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
+//               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
+//               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
+//             }`}
+//         >
+//           <span>{feedback.msg}</span>
+//           <button
+//             type="button"
+//             onClick={() => setFeedback(null)}
+//             className="p-1 hover:opacity-70"
+//           >
+//             <X className="w-4 h-4" />
+//           </button>
+//         </div>
+//       )}
+
+//       {/* HEADER */}
+//       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+//         <div>
+//           <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+//             <ShoppingCart className="text-orange-500 dark:text-orange-400 w-7 h-7" />{" "}
+//             {t("purchaseOrder.title")}
+//           </h1>
+//           <p className="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+//             {t("purchaseOrder.subtitle")}
+//           </p>
+//         </div>
+//         <button
+//           type="button"
+//           onClick={openCreateModal}
+//           className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors"
+//         >
+//           <Plus className="w-4 h-4" /> {t("purchaseOrder.createNew")}
+//         </button>
+//       </div>
+
+//       {/* LIVE SEARCH 0ms + CHIP FILTER */}
+//       {/* <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+//         <div className="flex flex-col sm:flex-row items-center gap-3">
+//           <div className="relative flex-1 w-full">
+//             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={search}
+//               onChange={(e) => setSearch(e.target.value)}
+//               placeholder={t("purchaseOrder.searchPlaceholder")}
+//               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 font-medium text-sm"
+//             />
+//             {search && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearch("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           {hasAnyFilterOrSort && (
+//             <button
+//               type="button"
+//               onClick={resetAllFilters}
+//               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+//             >
+//               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+//             </button>
+//           )}
+//         </div>
+
+//         {!loading && (
+//           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+//             <span>
+//               {t("table.showingOf", {
+//                 shown: displayedPurchases.length,
+//                 total: purchases.length,
+//               })}{" "}
+//               {t("purchaseOrder.docUnit")}
+//             </span>
+
+//             {hasAnyFilterOrSort && (
+//               <div className="flex flex-wrap items-center gap-1.5">
+//                 {PO_TEXT_COLS.map((col) => {
+//                   const f = columnFilters[col];
+//                   if (!f.text.trim() && !f.firstLetter) return null;
+//                   return (
+//                     <span
+//                       key={col}
+//                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 font-semibold"
+//                     >
+//                       {colLabels[col]}:
+//                       {f.firstLetter &&
+//                         ` ${t("table.startsWith")} "${f.firstLetter}"`}
+//                       {f.firstLetter && f.text.trim() && " +"}
+//                       {f.text.trim() && ` "${f.text.trim()}"`}
+//                       <button
+//                         type="button"
+//                         onClick={() => resetColumnFilter(col)}
+//                         className="hover:text-red-500"
+//                       >
+//                         <X className="w-3 h-3" />
+//                       </button>
+//                     </span>
+//                   );
+//                 })}
+//                 {sortConfig && (
+//                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
+//                     {t("table.sortPrefix")} {colLabels[sortConfig.key]} (
+//                     {sortConfig.direction === "asc" ? "Asc" : "Desc"})
+//                     <button
+//                       type="button"
+//                       onClick={() => setSortConfig(null)}
+//                       className="hover:text-red-500"
+//                     >
+//                       <X className="w-3 h-3" />
+//                     </button>
+//                   </span>
+//                 )}
+//               </div>
+//             )}
+//           </div>
+//         )}
+//       </div> */}
+
+//       {/* LIVE SEARCH 0ms + FILTER RENTANG TANGGAL + CHIP FILTER */}
+//       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+//         <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+//           {/* Filter Rentang Tanggal */}
+//           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+//             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
+//               <Calendar className="w-4 h-4 text-orange-500" />
+//               {isEn ? "Period:" : "Periode:"}
+//             </span>
+//             <input
+//               type="date"
+//               value={startDate}
+//               max={endDate || undefined}
+//               onChange={(e) => setStartDate(e.target.value)}
+//               className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+//             />
+//             <span className="text-slate-400 font-bold">-</span>
+//             <input
+//               type="date"
+//               value={endDate}
+//               min={startDate || undefined}
+//               onChange={(e) => setEndDate(e.target.value)}
+//               className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+//             />
+//             {(startDate || endDate) && (
+//               <button
+//                 type="button"
+//                 onClick={() => {
+//                   setStartDate("");
+//                   setEndDate("");
+//                 }}
+//                 className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
+//                 title={isEn ? "Clear date range" : "Hapus filter tanggal"}
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//             {(startDate || endDate) && (
+//               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+//                 {isEn ? "Date:" : "Tanggal:"}{" "}
+//                 {startDate ? formatDate(startDate) : "..."} -{" "}
+//                 {endDate ? formatDate(endDate) : "..."}
+//                 <button
+//                   type="button"
+//                   onClick={() => {
+//                     setStartDate("");
+//                     setEndDate("");
+//                   }}
+//                   className="hover:text-red-500"
+//                 >
+//                   <X className="w-3 h-3" />
+//                 </button>
+//               </span>
+//             )}
+//           </div>
+
+//           {/* Live Search */}
+//           <div className="relative flex-1 w-full">
+//             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+//             <input
+//               type="text"
+//               value={search}
+//               onChange={(e) => setSearch(e.target.value)}
+//               placeholder={t("purchaseOrder.searchPlaceholder")}
+//               className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 font-medium text-sm"
+//             />
+//             {search && (
+//               <button
+//                 type="button"
+//                 onClick={() => setSearch("")}
+//                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             )}
+//           </div>
+
+//           {hasAnyFilterOrSort && (
+//             <button
+//               type="button"
+//               onClick={resetAllFilters}
+//               className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
+//             >
+//               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+//             </button>
+//           )}
+//         </div>
+//       </div>
+
+//       {/* TABEL PO */}
+//       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+//         <div className="overflow-x-auto">
+//           <table className="w-full text-left border-collapse min-w-[950px]">
+//             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
+//               <tr>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label={colLabels.date}
+//                     colKey="date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.reference_no}
+//                     colKey="reference_no"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.reference_no}
+//                     isOpen={openFilterCol?.key === "reference_no"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.supplier}
+//                     colKey="supplier"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.supplier}
+//                     isOpen={openFilterCol?.key === "supplier"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <TextColumnHeader
+//                     label={colLabels.product}
+//                     colKey="product"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.product}
+//                     isOpen={openFilterCol?.key === "product"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                   />
+//                 </th>
+//                 <th className="p-4">
+//                   <NumericColumnHeader
+//                     label={colLabels.due_date}
+//                     colKey="due_date"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="left"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-right">
+//                   <NumericColumnHeader
+//                     label={colLabels.total}
+//                     colKey="total"
+//                     sortConfig={sortConfig}
+//                     onToggleSort={toggleSort}
+//                     align="right"
+//                   />
+//                 </th>
+//                 <th className="p-4 text-center">
+//                   <TextColumnHeader
+//                     label={colLabels.status}
+//                     colKey="status"
+//                     sortConfig={sortConfig}
+//                     filter={columnFilters.status}
+//                     isOpen={openFilterCol?.key === "status"}
+//                     onToggleSort={toggleSort}
+//                     onOpenPopover={openPopover}
+//                     align="center"
+//                   />
+//                 </th>
+//                 <th className="p-4 font-semibold text-center">
+//                   {t("purchaseOrder.colAction")}
+//                 </th>
+//               </tr>
+//             </thead>
+//             <tbody>
+//               {loading ? (
+//                 Array.from({ length: 5 }).map((_, i) => (
+//                   <tr
+//                     key={i}
+//                     className="border-b border-slate-100 dark:border-slate-700 animate-pulse"
+//                   >
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-20" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-32" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-28" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-40 mb-1" />
+//                       <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-16" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded w-24" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-24 ml-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-6 bg-slate-200 dark:bg-slate-700 rounded-full w-20 mx-auto" />
+//                     </td>
+//                     <td className="p-4">
+//                       <div className="h-7 bg-slate-200 dark:bg-slate-700 rounded w-16 mx-auto" />
+//                     </td>
+//                   </tr>
+//                 ))
+//               ) : displayedPurchases.length === 0 ? (
+//                 <tr>
+//                   <td
+//                     colSpan={8}
+//                     className="p-10 text-center text-slate-500 dark:text-slate-400"
+//                   >
+//                     {hasAnyFilterOrSort
+//                       ? t("purchaseOrder.emptyFiltered")
+//                       : t("purchaseOrder.empty")}
+//                   </td>
+//                 </tr>
+//               ) : (
+//                 displayedPurchases.map((po) => (
+//                   <tr
+//                     key={po.id}
+//                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+//                   >
+//                     <td className="p-4 text-sm text-slate-700 dark:text-slate-300">
+//                       {formatDate(po.date)}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white">
+//                       {po.reference_no || "-"}
+//                     </td>
+//                     <td className="p-4 text-sm font-medium text-blue-700 dark:text-blue-400">
+//                       {po.contact?.name || "-"}
+//                     </td>
+//                     <td className="p-4 text-xs max-w-[240px]">
+//                       {po.items.length === 1 ? (
+//                         <div>
+//                           <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+//                             {po.items[0].product?.name ||
+//                               po.items[0].product_sku}
+//                           </div>
+//                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
+//                             {po.items[0].quantity.toLocaleString("id-ID")}{" "}
+//                             {po.items[0].product?.unit || "Unit"}
+//                           </span>
+//                         </div>
+//                       ) : po.items.length > 1 ? (
+//                         <ul className="space-y-1">
+//                           {po.items.map((item, i) => (
+//                             <li
+//                               key={i}
+//                               className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-100 dark:border-slate-600/50"
+//                             >
+//                               <span className="truncate text-slate-700 dark:text-slate-200">
+//                                 &bull; {item.product?.name || item.product_sku}
+//                               </span>
+//                               <span className="text-[10px] font-bold text-orange-600 dark:text-orange-400 shrink-0">
+//                                 {item.quantity.toLocaleString("id-ID")}{" "}
+//                                 {item.product?.unit || ""}
+//                               </span>
+//                             </li>
+//                           ))}
+//                         </ul>
+//                       ) : (
+//                         <span className="text-slate-400">-</span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm">
+//                       {po.due_date ? (
+//                         <span className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
+//                           {formatDate(po.due_date)}
+//                         </span>
+//                       ) : (
+//                         <span className="text-slate-400 dark:text-slate-500">
+//                           -
+//                         </span>
+//                       )}
+//                     </td>
+//                     <td className="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">
+//                       {formatRp(po.total)}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       {po.status === "Penawaran" && (
+//                         <span className="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <FileText className="w-3 h-3" />{" "}
+//                           {t("purchaseOrder.statusRfq")}
+//                         </span>
+//                       )}
+//                       {po.status === "Menunggu Persetujuan" && (
+//                         <span className="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Clock className="w-3 h-3" />{" "}
+//                           {t("purchaseOrder.statusPending")}
+//                         </span>
+//                       )}
+//                       {po.status === "Pesanan" && (
+//                         <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <Check className="w-3 h-3" />{" "}
+//                           {t("purchaseOrder.statusApproved")}
+//                         </span>
+//                       )}
+//                       {po.status === "Ditolak" && (
+//                         <span className="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-full text-xs font-bold line-through whitespace-nowrap">
+//                           {t("purchaseOrder.statusRejected")}
+//                         </span>
+//                       )}
+//                       {po.status === "Diretur" && (
+//                         <span className="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
+//                           <CornerUpRight className="w-3 h-3" />{" "}
+//                           {t("purchaseOrder.statusReturned")}
+//                         </span>
+//                       )}
+//                       {![
+//                         "Penawaran",
+//                         "Menunggu Persetujuan",
+//                         "Pesanan",
+//                         "Ditolak",
+//                         "Diretur",
+//                       ].includes(po.status) && (
+//                           <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
+//                             {po.status}
+//                           </span>
+//                         )}
+//                     </td>
+//                     <td className="p-4 text-center">
+//                       <div className="flex justify-center items-center gap-1.5">
+//                         <button
+//                           type="button"
+//                           onClick={() => setDetailPo(po)}
+//                           className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("purchaseOrder.viewDetail")}
+//                         >
+//                           <Eye className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => openEditModal(po)}
+//                           className="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("purchaseOrder.editTitle")}
+//                         >
+//                           <Edit className="w-4 h-4" />
+//                         </button>
+//                         <button
+//                           type="button"
+//                           onClick={() => handleDeletePo(po)}
+//                           className="text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 p-2 rounded-lg transition-colors"
+//                           title={t("purchaseOrder.deleteTitle")}
+//                         >
+//                           <Trash2 className="w-4 h-4" />
+//                         </button>
+//                         {po.status === "Penawaran" && (
+//                           <button
+//                             type="button"
+//                             onClick={() =>
+//                               handleQuickAction(
+//                                 `/purchases/${po.id}/convert`,
+//                                 t("purchaseOrder.confirmConvert")
+//                               )
+//                             }
+//                             className="text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/30 p-2 rounded-lg transition-colors"
+//                             title={t("purchaseOrder.convertToPo")}
+//                           >
+//                             <ArrowRightCircle className="w-4 h-4" />
+//                           </button>
+//                         )}
+//                         {po.status === "Menunggu Persetujuan" && (
+//                           <>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/purchases/${po.id}/approve`,
+//                                   t("purchaseOrder.confirmApprove")
+//                                 )
+//                               }
+//                               className="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 p-2 rounded-lg transition-colors"
+//                               title={t("purchaseOrder.approvePo")}
+//                             >
+//                               <CheckCircle className="w-4 h-4" />
+//                             </button>
+//                             <button
+//                               type="button"
+//                               onClick={() =>
+//                                 handleQuickAction(
+//                                   `/purchases/${po.id}/reject`,
+//                                   t("purchaseOrder.confirmReject")
+//                                 )
+//                               }
+//                               className="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 p-2 rounded-lg transition-colors"
+//                               title={t("purchaseOrder.rejectPo")}
+//                             >
+//                               <XCircle className="w-4 h-4" />
+//                             </button>
+//                           </>
+//                         )}
+//                       </div>
+//                     </td>
+//                   </tr>
+//                 ))
+//               )}
+//             </tbody>
+//           </table>
+//         </div>
+//       </div>
+
+//       {/* POPOVER FILTER KOLOM */}
+//       <ColumnFilterPopover
+//         openFilterCol={openFilterCol}
+//         columnLabels={colLabels}
+//         columnFilters={columnFilters}
+//         availableLetters={availableLetters}
+//         sortConfig={sortConfig}
+//         onClose={() => setOpenFilterCol(null)}
+//         onExplicitSort={setExplicitSort}
+//         onUpdateFilter={updateColumnFilter}
+//         onResetColumn={resetColumnFilter}
+//       />
+
+//       {/* MODAL DETAIL */}
+//       {detailPo && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setDetailPo(null)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {t("purchaseOrder.detailTitle")}{" "}
+//                 {detailPo.reference_no || `#${detailPo.id}`}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setDetailPo(null)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <div className="p-6 max-h-[75vh] overflow-y-auto">
+//               <div className="grid grid-cols-2 gap-4 mb-6">
+//                 <div>
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     {t("purchaseOrder.supplierLabel")}
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {detailPo.contact?.name}
+//                   </p>
+//                 </div>
+//                 <div className="text-right">
+//                   <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+//                     {t("purchaseOrder.issueDateLabel")}
+//                   </p>
+//                   <p className="font-bold text-lg text-slate-800 dark:text-white">
+//                     {formatDate(detailPo.date)}
+//                   </p>
+//                 </div>
+//               </div>
+//               <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-lg">
+//                 <table className="w-full text-left border-collapse">
+//                   <thead className="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 text-sm">
+//                     <tr>
+//                       <th className="p-3">{t("purchaseOrder.colProduct")}</th>
+//                       <th className="p-3 text-center">
+//                         {t("purchaseOrder.colQty")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("purchaseOrder.colBuyPrice")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("purchaseOrder.discountShort")}
+//                       </th>
+//                       <th className="p-3 text-right">
+//                         {t("purchaseOrder.colSubtotal")}
+//                       </th>
+//                     </tr>
+//                   </thead>
+//                   <tbody>
+//                     {detailPo.items.map((item, idx) => (
+//                       <tr
+//                         key={idx}
+//                         className="border-t border-slate-100 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                       >
+//                         <td className="p-3 font-medium text-slate-800 dark:text-slate-200">
+//                           {item.product?.name || item.product_sku}
+//                         </td>
+//                         <td className="p-3 text-center font-bold text-slate-700 dark:text-slate-300">
+//                           {item.quantity.toLocaleString("id-ID")}
+//                         </td>
+//                         <td className="p-3 text-right text-slate-600 dark:text-slate-400">
+//                           {formatRp(item.price)}
+//                         </td>
+//                         <td className="p-3 text-right text-rose-600 dark:text-rose-400">
+//                           {item.discount > 0
+//                             ? `-${formatRp(item.discount)}`
+//                             : "-"}
+//                         </td>
+//                         <td className="p-3 text-right font-bold text-slate-800 dark:text-white">
+//                           {formatRp(item.sub_total ?? calcRowSubtotal(item))}
+//                         </td>
+//                       </tr>
+//                     ))}
+//                   </tbody>
+//                   <tfoot className="bg-slate-50 dark:bg-slate-700/50 border-t border-slate-200 dark:border-slate-700">
+//                     <tr>
+//                       <th
+//                         colSpan={4}
+//                         className="p-3 text-right uppercase text-slate-600 dark:text-slate-300"
+//                       >
+//                         {t("purchaseOrder.grandTotalAll")}
+//                       </th>
+//                       <th className="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">
+//                         {formatRp(detailPo.total)}
+//                       </th>
+//                     </tr>
+//                   </tfoot>
+//                 </table>
+//               </div>
+//             </div>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* MODAL BUAT / EDIT PO */}
+//       {showCreateModal && (
+//         <div
+//           className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+//           onClick={() => setShowCreateModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-5xl max-h-[95vh] flex flex-col overflow-hidden border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+//               <h3 className="text-xl font-bold text-slate-800 dark:text-white">
+//                 {editingPoId
+//                   ? `${t("purchaseOrder.modalEditTitle")} — ${editingRefNo}`
+//                   : t("purchaseOrder.modalCreateTitle")}
+//               </h3>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowCreateModal(false)}
+//                 className="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-5 h-5" />
+//               </button>
+//             </div>
+//             <form
+//               onSubmit={(e) => e.preventDefault()}
+//               className="flex flex-col flex-1 overflow-hidden"
+//             >
+//               <div className="p-6 overflow-y-auto space-y-6 flex-1">
+//                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+//                   <div className="lg:col-span-2">
+//                     <div className="flex items-center justify-between gap-2 mb-1">
+//                       <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
+//                         {t("purchaseOrder.selectSupplier")}
+//                       </label>
+//                       <button
+//                         type="button"
+//                         onClick={openQuickSupplierModal}
+//                         className="inline-flex items-center gap-1 text-xs font-bold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 hover:underline transition-colors"
+//                       >
+//                         <UserPlus className="w-3.5 h-3.5" />
+//                         {t("purchaseOrder.quickAddSupplier")}
+//                       </button>
+//                     </div>
+//                     {/* <select
+//                       required
+//                       value={contactId}
+//                       onChange={(e) => setContactId(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-orange-500"
+//                     >
+//                       <option value="" disabled>
+//                         {t("purchaseOrder.selectSupplierPlaceholder")}
+//                       </option>
+//                       {suppliers.map((s) => (
+//                         <option key={s.id} value={s.id}>
+//                           {s.name}
+//                         </option>
+//                       ))}
+//                     </select> */}
+
+//                     <SearchableContactSelect
+//                       contacts={suppliers}
+//                       value={contactId}
+//                       onChange={setContactId}
+//                       placeholder={t("purchaseOrder.selectSupplierPlaceholder")}
+//                       searchPlaceholder={
+//                         isEn ? "Search supplier name..." : "Cari nama supplier..."
+//                       }
+//                       accentColor="orange"
+//                       isEn={isEn}
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("purchaseOrder.poDate")}
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={poDate}
+//                       onChange={(e) => handleDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("purchaseOrder.dueDays")}
+//                     </label>
+//                     <input
+//                       type="number"
+//                       min={0}
+//                       value={dueDays}
+//                       onChange={(e) =>
+//                         handleDueDaysChange(Number(e.target.value))
+//                       }
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm font-bold text-center bg-white dark:bg-slate-700 text-slate-800 dark:text-white"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("purchaseOrder.colDueDate")}
+//                     </label>
+//                     <input
+//                       type="date"
+//                       required
+//                       value={dueDate}
+//                       onChange={(e) => handleDueDateChange(e.target.value)}
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white dark:[color-scheme:dark]"
+//                     />
+//                   </div>
+//                   <div>
+//                     <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                       {t("purchaseOrder.colRefNo")}
+//                     </label>
+//                     <input
+//                       type="text"
+//                       value={editingPoId ? editingRefNo : nextDocNumber}
+//                       disabled
+//                       className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 font-bold text-center cursor-not-allowed"
+//                     />
+//                   </div>
+//                 </div>
+
+//                 <div>
+//                   <div className="flex justify-between items-center mb-3">
+//                     <h4 className="font-bold text-slate-800 dark:text-white">
+//                       {t("purchaseOrder.itemsTitle")}
+//                     </h4>
+//                     <button
+//                       type="button"
+//                       onClick={addRow}
+//                       className="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
+//                     >
+//                       <Plus className="w-4 h-4" /> {t("purchaseOrder.addRow")}
+//                     </button>
+//                   </div>
+//                   <div className="overflow-x-auto">
+//                     <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-600 min-w-[750px]">
+//                       <thead className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm">
+//                         <tr>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600">
+//                             {t("purchaseOrder.colProduct")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20">
+//                             {t("purchaseOrder.colQty")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32">
+//                             {t("purchaseOrder.colUnitPrice")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-28">
+//                             {t("purchaseOrder.colDiscount")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-20 text-center">
+//                             {t("purchaseOrder.colTax")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-32 text-right">
+//                             {t("purchaseOrder.colSubtotal")}
+//                           </th>
+//                           <th className="p-2 border border-slate-300 dark:border-slate-600 w-10" />
+//                         </tr>
+//                       </thead>
+//                       <tbody>
+//                         {items.map((row, idx) => (
+//                           <tr
+//                             key={idx}
+//                             className="hover:bg-slate-50 dark:hover:bg-slate-700/30"
+//                           >
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <SearchableProductSelect
+//                                 products={products}
+//                                 value={row.product_sku}
+//                                 onChange={(sku: string | number) =>
+//                                   updateRow(idx, "product_sku", sku)
+//                                 }
+//                                 placeholder={t("purchaseOrder.selectProduct")}
+//                                 stockLabel={t("purchaseOrder.stockLabel")}
+//                                 accentColor="orange"
+//                                 isEn={isEn}
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={1}
+//                                 value={row.quantity}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "quantity", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-center font-bold bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={0}
+//                                 value={row.price}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "price", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-right bg-transparent text-slate-800 dark:text-slate-200 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600">
+//                               <input
+//                                 type="number"
+//                                 min={0}
+//                                 value={row.discount}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "discount", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-sm text-right bg-transparent text-rose-600 dark:text-rose-400 outline-none"
+//                               />
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600 text-center">
+//                               <select
+//                                 value={row.tax_rate}
+//                                 onChange={(e) =>
+//                                   updateRow(idx, "tax_rate", e.target.value)
+//                                 }
+//                                 className="w-full p-1.5 text-xs font-bold text-orange-600 dark:text-orange-400 bg-transparent dark:bg-slate-800 text-center outline-none"
+//                               >
+//                                 <option value={0}>0%</option>
+//                                 <option value={11}>11%</option>
+//                                 <option value={12}>12%</option>
+//                               </select>
+//                             </td>
+//                             <td className="p-2 border border-slate-300 dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 text-slate-800 dark:text-white">
+//                               {formatRp(calcRowSubtotal(row))}
+//                             </td>
+//                             <td className="p-1 border border-slate-300 dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
+//                               <button
+//                                 type="button"
+//                                 onClick={() => removeRow(idx)}
+//                                 disabled={items.length === 1}
+//                                 className="text-red-500 dark:text-red-400 disabled:opacity-30"
+//                               >
+//                                 <Trash2 className="w-4 h-4 mx-auto" />
+//                               </button>
+//                             </td>
+//                           </tr>
+//                         ))}
+//                       </tbody>
+//                     </table>
+//                   </div>
+//                   <div className="mt-4 text-right text-lg font-bold text-blue-700 dark:text-blue-400 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-900/30">
+//                     {t("purchaseOrder.grandTotal")} {formatRp(grandTotal)}
+//                   </div>
+//                 </div>
+//               </div>
+//               <div className="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap justify-end gap-3">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowCreateModal(false)}
+//                   className="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   {t("purchaseOrder.cancel")}
+//                 </button>
+//                 {editingPoId ? (
+//                   <button
+//                     type="button"
+//                     disabled={submitting}
+//                     onClick={(e) => handleSubmit(e, "po")}
+//                     className="bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                   >
+//                     <Check className="w-4 h-4" />{" "}
+//                     {submitting
+//                       ? t("purchaseOrder.saving")
+//                       : t("purchaseOrder.saveEditBtn")}
+//                   </button>
+//                 ) : (
+//                   <>
+//                     <button
+//                       type="button"
+//                       disabled={submitting}
+//                       onClick={(e) => handleSubmit(e, "quotation")}
+//                       className="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-60 px-5 py-2.5 rounded-lg font-bold transition-colors"
+//                     >
+//                       {t("purchaseOrder.saveRfq")}
+//                     </button>
+//                     <button
+//                       type="button"
+//                       disabled={submitting}
+//                       onClick={(e) => handleSubmit(e, "po")}
+//                       className="bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-500 disabled:opacity-60 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors"
+//                     >
+//                       <Check className="w-4 h-4" />{" "}
+//                       {submitting
+//                         ? t("purchaseOrder.saving")
+//                         : t("purchaseOrder.savePo")}
+//                     </button>
+//                   </>
+//                 )}
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+
+//       {/* POP-UP SHORTCUT TAMBAH SUPPLIER BARU */}
+//       {showQuickSupplierModal && (
+//         <div
+//           className="fixed inset-0 bg-black/75 flex items-center justify-center z-[60] p-4 backdrop-blur-sm"
+//           onClick={() => setShowQuickSupplierModal(false)}
+//         >
+//           <div
+//             className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 border-orange-500 transition-colors"
+//             onClick={(e) => e.stopPropagation()}
+//           >
+//             <div className="flex justify-between items-center p-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+//               <div className="flex items-center gap-2">
+//                 <UserPlus className="w-5 h-5 text-orange-500 dark:text-orange-400" />
+//                 <h4 className="text-base font-bold text-slate-800 dark:text-white">
+//                   {t("purchaseOrder.quickSupplierTitle")}
+//                 </h4>
+//                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300">
+//                   Supplier
+//                 </span>
+//               </div>
+//               <button
+//                 type="button"
+//                 onClick={() => setShowQuickSupplierModal(false)}
+//                 className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1"
+//               >
+//                 <X className="w-4 h-4" />
+//               </button>
+//             </div>
+
+//             <form onSubmit={handleQuickSupplierSubmit} className="p-5 space-y-4">
+//               {quickSupError && (
+//                 <div className="px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-xs font-semibold text-red-700 dark:text-red-300">
+//                   {quickSupError}
+//                 </div>
+//               )}
+
+//               <div>
+//                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("purchaseOrder.quickSupplierName")} *
+//                 </label>
+//                 <input
+//                   type="text"
+//                   required
+//                   autoFocus
+//                   maxLength={150}
+//                   value={quickSupName}
+//                   onChange={(e) => setQuickSupName(e.target.value)}
+//                   placeholder={t("purchaseOrder.quickSupplierNamePh")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-orange-500"
+//                 />
+//               </div>
+
+//               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+//                 <div>
+//                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("contacts.quickPhone")}
+//                   </label>
+//                   <input
+//                     type="text"
+//                     maxLength={20}
+//                     value={quickSupPhone}
+//                     onChange={(e) => setQuickSupPhone(e.target.value)}
+//                     placeholder="08..."
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+//                   />
+//                 </div>
+//                 <div>
+//                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                     {t("contacts.quickEmail")}
+//                   </label>
+//                   <input
+//                     type="email"
+//                     maxLength={100}
+//                     value={quickSupEmail}
+//                     onChange={(e) => setQuickSupEmail(e.target.value)}
+//                     placeholder="supplier@email.com"
+//                     className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-500"
+//                   />
+//                 </div>
+//               </div>
+
+//               <div>
+//                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+//                   {t("contacts.quickAddress")}
+//                 </label>
+//                 <textarea
+//                   rows={2}
+//                   value={quickSupAddress}
+//                   onChange={(e) => setQuickSupAddress(e.target.value)}
+//                   placeholder={t("contacts.addressPlaceholder")}
+//                   className="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm resize-none outline-none focus:ring-2 focus:ring-orange-500"
+//                 />
+//               </div>
+
+//               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700">
+//                 <button
+//                   type="button"
+//                   onClick={() => setShowQuickSupplierModal(false)}
+//                   className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+//                 >
+//                   {t("purchaseOrder.cancel")}
+//                 </button>
+//                 <button
+//                   type="submit"
+//                   disabled={savingQuickSup}
+//                   className="bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white px-5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+//                 >
+//                   <Check className="w-4 h-4" />
+//                   {savingQuickSup
+//                     ? t("purchaseOrder.saving")
+//                     : t("contacts.quickSaveBtn")}
+//                 </button>
+//               </div>
+//             </form>
+//           </div>
+//         </div>
+//       )}
+//     </div>
+//   );
+// }
+
 // src/pages/PurchaseOrderPage.tsx
 import {
   useEffect,
@@ -8008,6 +9734,7 @@ import {
 } from "../components/TableColumnTools";
 import SearchableProductSelect from "../components/SearchableProductSelect";
 import SearchableContactSelect from "../components/SearchableContactSelect";
+import PaginationBar from "../components/PaginationBar";
 
 type ProductOption = {
   sku: string;
@@ -8136,10 +9863,14 @@ export default function PurchaseOrderPage() {
     msg: string;
   } | null>(null);
 
-  // Real-time 0ms Search & Per-Column Filter/Sort
+  // Real-time 0ms Search, Date Filter, Pagination & Per-Column Filter/Sort
   const [search, setSearch] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(20);
+  const tableTopRef = useRef<HTMLDivElement | null>(null);
+
   const {
     columnFilters,
     sortConfig,
@@ -8389,14 +10120,6 @@ export default function PurchaseOrderPage() {
     getPoStatusLabel,
   ]);
 
-  // const hasAnyFilterOrSort =
-  //   search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
-
-  // const resetAllFilters = () => {
-  //   setSearch("");
-  //   resetAllColumnControls();
-  // };
-
   const hasAnyFilterOrSort =
     search.trim() !== "" ||
     startDate !== "" ||
@@ -8409,6 +10132,35 @@ export default function PurchaseOrderPage() {
     setStartDate("");
     setEndDate("");
     resetAllColumnControls();
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, startDate, endDate, columnFilters, sortConfig, pageSize]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(displayedPurchases.length / pageSize)
+  );
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedPurchases = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return displayedPurchases.slice(start, start + pageSize);
+  }, [displayedPurchases, safePage, pageSize]);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    tableTopRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
   };
 
   // Sinkronisasi 2 Arah Tempo (Hari) <-> Tanggal Jatuh Tempo
@@ -8436,7 +10188,7 @@ export default function PurchaseOrderPage() {
     if (poDate && newDue) {
       const diff = Math.round(
         (new Date(newDue).getTime() - new Date(poDate).getTime()) /
-        (1000 * 60 * 60 * 24)
+          (1000 * 60 * 60 * 24)
       );
       setDueDays(diff >= 0 ? diff : 0);
     }
@@ -8499,7 +10251,7 @@ export default function PurchaseOrderPage() {
     const dueStr = po.due_date ? po.due_date.split("T")[0] : startStr;
     const diff = Math.round(
       (new Date(dueStr).getTime() - new Date(startStr).getTime()) /
-      (1000 * 60 * 60 * 24)
+        (1000 * 60 * 60 * 24)
     );
 
     setEditingPoId(po.id);
@@ -8511,12 +10263,12 @@ export default function PurchaseOrderPage() {
     setItems(
       po.items.length > 0
         ? po.items.map((it) => ({
-          product_sku: it.product_sku,
-          quantity: Number(it.quantity) || 1,
-          price: Number(it.price) || 0,
-          discount: Number(it.discount) || 0,
-          tax_rate: Number(it.tax_rate ?? 0),
-        }))
+            product_sku: it.product_sku,
+            quantity: Number(it.quantity) || 1,
+            price: Number(it.price) || 0,
+            discount: Number(it.discount) || 0,
+            tax_rate: Number(it.tax_rate ?? 0),
+          }))
         : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 }]
     );
     setShowCreateModal(true);
@@ -8563,18 +10315,18 @@ export default function PurchaseOrderPage() {
     try {
       const res = editingPoId
         ? await api.put(`/purchases/${editingPoId}`, {
-          contact_id: Number(contactId),
-          date: poDate,
-          due_date: dueDate,
-          items,
-        })
+            contact_id: Number(contactId),
+            date: poDate,
+            due_date: dueDate,
+            items,
+          })
         : await api.post("/purchases", {
-          contact_id: Number(contactId),
-          date: poDate,
-          due_date: dueDate,
-          action,
-          items,
-        });
+            contact_id: Number(contactId),
+            date: poDate,
+            due_date: dueDate,
+            action,
+            items,
+          });
 
       setFeedback({
         type: "success",
@@ -8621,10 +10373,11 @@ export default function PurchaseOrderPage() {
     <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${feedback.type === "success"
+          className={`px-4 py-3 rounded-lg border text-sm font-medium flex justify-between items-center transition-colors ${
+            feedback.type === "success"
               ? "bg-green-100 dark:bg-green-900/30 border-green-400 dark:border-green-800 text-green-800 dark:text-green-300"
               : "bg-red-100 dark:bg-red-900/30 border-red-400 dark:border-red-800 text-red-800 dark:text-red-300"
-            }`}
+          }`}
         >
           <span>{feedback.msg}</span>
           <button
@@ -8657,9 +10410,46 @@ export default function PurchaseOrderPage() {
         </button>
       </div>
 
-      {/* LIVE SEARCH 0ms + CHIP FILTER */}
-      {/* <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
-        <div className="flex flex-col sm:flex-row items-center gap-3">
+      {/* LIVE SEARCH 0ms + FILTER RENTANG TANGGAL + CHIP FILTER */}
+      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+          {/* Filter Rentang Tanggal */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
+              <Calendar className="w-4 h-4 text-orange-500" />
+              {isEn ? "Period:" : "Periode:"}
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+            />
+            <span className="text-slate-400 font-bold">-</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
+            />
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
+                title={isEn ? "Clear date range" : "Hapus filter tanggal"}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Live Search */}
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
             <input
@@ -8684,7 +10474,7 @@ export default function PurchaseOrderPage() {
             <button
               type="button"
               onClick={resetAllFilters}
-              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 transition-colors"
+              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
             </button>
@@ -8703,6 +10493,23 @@ export default function PurchaseOrderPage() {
 
             {hasAnyFilterOrSort && (
               <div className="flex flex-wrap items-center gap-1.5">
+                {(startDate || endDate) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+                    {isEn ? "Date:" : "Tanggal:"}{" "}
+                    {startDate ? formatDate(startDate) : "..."} -{" "}
+                    {endDate ? formatDate(endDate) : "..."}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStartDate("");
+                        setEndDate("");
+                      }}
+                      className="hover:text-red-500"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
                 {PO_TEXT_COLS.map((col) => {
                   const f = columnFilters[col];
                   if (!f.text.trim() && !f.firstLetter) return null;
@@ -8743,99 +10550,13 @@ export default function PurchaseOrderPage() {
             )}
           </div>
         )}
-      </div> */}
-
-      {/* LIVE SEARCH 0ms + FILTER RENTANG TANGGAL + CHIP FILTER */}
-      <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
-          {/* Filter Rentang Tanggal */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
-              <Calendar className="w-4 h-4 text-orange-500" />
-              {isEn ? "Period:" : "Periode:"}
-            </span>
-            <input
-              type="date"
-              value={startDate}
-              max={endDate || undefined}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
-            />
-            <span className="text-slate-400 font-bold">-</span>
-            <input
-              type="date"
-              value={endDate}
-              min={startDate || undefined}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-orange-500 dark:[color-scheme:dark]"
-            />
-            {(startDate || endDate) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStartDate("");
-                  setEndDate("");
-                }}
-                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
-                title={isEn ? "Clear date range" : "Hapus filter tanggal"}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-            {(startDate || endDate) && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
-                {isEn ? "Date:" : "Tanggal:"}{" "}
-                {startDate ? formatDate(startDate) : "..."} -{" "}
-                {endDate ? formatDate(endDate) : "..."}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartDate("");
-                    setEndDate("");
-                  }}
-                  className="hover:text-red-500"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            )}
-          </div>
-
-          {/* Live Search */}
-          <div className="relative flex-1 w-full">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("purchaseOrder.searchPlaceholder")}
-              className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-orange-500 font-medium text-sm"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {hasAnyFilterOrSort && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
-            </button>
-          )}
-        </div>
       </div>
 
       {/* TABEL PO */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+      <div
+        ref={tableTopRef}
+        className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[950px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
@@ -8963,7 +10684,7 @@ export default function PurchaseOrderPage() {
                   </td>
                 </tr>
               ) : (
-                displayedPurchases.map((po) => (
+                paginatedPurchases.map((po) => (
                   <tr
                     key={po.id}
                     className="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
@@ -9061,10 +10782,10 @@ export default function PurchaseOrderPage() {
                         "Ditolak",
                         "Diretur",
                       ].includes(po.status) && (
-                          <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
-                            {po.status}
-                          </span>
-                        )}
+                        <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">
+                          {po.status}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 text-center">
                       <div className="flex justify-center items-center gap-1.5">
@@ -9145,6 +10866,22 @@ export default function PurchaseOrderPage() {
             </tbody>
           </table>
         </div>
+
+        {!loading && (
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={displayedPurchases.length}
+            pageSize={pageSize}
+            itemUnit={t("purchaseOrder.docUnit")}
+            accent="orange"
+            isEn={isEn}
+            onPageChange={handlePageChange}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+          />
+        )}
       </div>
 
       {/* POPOVER FILTER KOLOM */}
@@ -9311,29 +11048,15 @@ export default function PurchaseOrderPage() {
                         {t("purchaseOrder.quickAddSupplier")}
                       </button>
                     </div>
-                    {/* <select
-                      required
-                      value={contactId}
-                      onChange={(e) => setContactId(e.target.value)}
-                      className="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm bg-white dark:bg-slate-700 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-orange-500"
-                    >
-                      <option value="" disabled>
-                        {t("purchaseOrder.selectSupplierPlaceholder")}
-                      </option>
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select> */}
-
                     <SearchableContactSelect
                       contacts={suppliers}
                       value={contactId}
                       onChange={setContactId}
                       placeholder={t("purchaseOrder.selectSupplierPlaceholder")}
                       searchPlaceholder={
-                        isEn ? "Search supplier name..." : "Cari nama supplier..."
+                        isEn
+                          ? "Search supplier name..."
+                          : "Cari nama supplier..."
                       }
                       accentColor="orange"
                       isEn={isEn}

@@ -10,7 +10,7 @@ export type PaginationBarProps = {
   pageSize: number;
   pageSizeOptions?: readonly number[];
   itemUnit: string;
-  accent?: "blue" | "rose" | "indigo" | "orange" | "purple";
+  accent?: "blue" | "rose" | "indigo" | "orange" | "purple" | "emerald";
   isEn: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
@@ -73,7 +73,11 @@ const ACCENT_CLASSES: Record<
   purple: {
     activeBtn: "bg-purple-500 text-white border-orange-500 shadow-sm",
     focusRing: "focus:ring-purple-500"
-  }
+  },
+  emerald: {
+    activeBtn: "bg-emerald-600 text-white border-emerald-600 shadow-sm",
+    focusRing: "focus:ring-emerald-500",
+  },
 };
 
 export default function PaginationBar({
