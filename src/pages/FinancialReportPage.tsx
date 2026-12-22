@@ -11658,7 +11658,8 @@ const DETAIL_TEXT_COLS: readonly DetailTextCol[] = [
     "account_code",
 ];
 
-const CACHE_PREFIX = "bmp_reports_v2_";
+// const CACHE_PREFIX = "bmp_reports_v2_";
+const CACHE_PREFIX = "bmp_reports_v3_";
 const EMPTY_CASH_FLOW: CashFlowData = {
     operating_in: 0,
     operating_out: 0,
