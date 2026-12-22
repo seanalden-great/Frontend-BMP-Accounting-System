@@ -12104,11 +12104,11 @@ export default function FinancialReportPage() {
 
     const isEn = locale === "en";
 
-    const [excludedAccounts, setExcludedAccounts] = useState<
-        ExcludedAccountInfo[]
-    >(() => initialCache?.excludedAccounts ?? []);
-    const [canManageExcluded, setCanManageExcluded] = useState(false);
-    const [togglingAccCode, setTogglingAccCode] = useState<string | null>(null);
+    // const [excludedAccounts, setExcludedAccounts] = useState<
+    //     ExcludedAccountInfo[]
+    // >(() => initialCache?.excludedAccounts ?? []);
+    // const [canManageExcluded, setCanManageExcluded] = useState(false);
+    // const [togglingAccCode, setTogglingAccCode] = useState<string | null>(null);
 
     const formatDate = useCallback(
         (s?: string) => (s ? new Date(s).toLocaleDateString(dateLocale) : "-"),
@@ -12192,9 +12192,15 @@ export default function FinancialReportPage() {
     const [detailPendapatan, setDetailPendapatan] = useState<DetailTrxRow[]>(
         () => initialCache?.detailPendapatan ?? []
     );
+
     const [detailHPP, setDetailHPP] = useState<DetailTrxRow[]>(
         () => initialCache?.detailHPP ?? []
     );
+    const [excludedAccounts, setExcludedAccounts] = useState<
+        ExcludedAccountInfo[]
+    >(() => initialCache?.excludedAccounts ?? []);
+    const [canManageExcluded, setCanManageExcluded] = useState(false);
+    const [togglingAccCode, setTogglingAccCode] = useState<string | null>(null);
 
     const [loading, setLoading] = useState<boolean>(() => initialCache === null);
     const [exporting, setExporting] = useState(false);
@@ -12230,6 +12236,158 @@ export default function FinancialReportPage() {
         return params;
     }, [reportType, period, date, month, year, startDate, endDate]);
 
+    // const handleToggleExcludeFromReport = async (
+    //     code: string,
+    //     exclude: boolean
+    // ) => {
+    //     if (togglingAccCode) return;
+    //     setTogglingAccCode(code);
+    //     setErrorMsg("");
+    //     try {
+    //         await api.post(
+    //             `/accounts/${encodeURIComponent(code)}/toggle-report-exclude`,
+    //             { exclude_from_report: exclude }
+    //         );
+    //         clearSwrCacheByPrefix(CACHE_PREFIX);
+    //         clearSwrCacheByPrefix("bmp_accounts_");
+    //         if (activeQueryParams) {
+    //             await fetchReport(activeQueryParams, true);
+    //         }
+    //         window.dispatchEvent(new CustomEvent("finance-updated"));
+    //     } catch (err) {
+    //         setErrorMsg(
+    //             extractApiError(
+    //                 err,
+    //                 isEn
+    //                     ? "Failed to update account report exclusion."
+    //                     : "Gagal memperbarui status pengabaian akun."
+    //             )
+    //         );
+    //     } finally {
+    //         setTogglingAccCode(null);
+    //     }
+    // };
+
+    // const fetchReport = useCallback(
+    //     async (params: Record<string, string>, forceRefresh = false) => {
+    //         const seq = ++requestSeqRef.current;
+    //         const key = buildReportCacheKey(params);
+    //         const cached = !forceRefresh
+    //             ? readSwrCache<ReportCacheEntry>(key)
+    //             : null;
+
+    //         if (cached) {
+    //             setReportData(cached.reportData);
+    //             setNetProfit(cached.netProfit);
+    //             setCashFlowData(cached.cashFlowData);
+    //             setDetailPendapatan(cached.detailPendapatan);
+    //             setDetailHPP(cached.detailHPP);
+    //             setDisplayLabel(cached.displayLabel);
+    //             setLoading(false);
+    //         } else if (!forceRefresh) {
+    //             setLoading(true);
+    //         }
+
+    //         setErrorMsg("");
+    //         try {
+    //             const res = await api.get("/reports", {
+    //                 params: forceRefresh ? { ...params, refresh: 1 } : params,
+    //             });
+    //             if (seq !== requestSeqRef.current) return;
+
+    //             const d = res.data?.data;
+    //             const fresh: ReportCacheEntry = {
+    //                 reportData: d?.reportData ?? [],
+    //                 netProfit: Number(d?.netProfit ?? 0),
+    //                 cashFlowData: d?.cashFlowData ?? EMPTY_CASH_FLOW,
+    //                 detailPendapatan: d?.detailPendapatan ?? [],
+    //                 detailHPP: d?.detailHPP ?? [],
+    //                 displayLabel:
+    //                     d?.filter?.displayLabel || d?.filter?.periodLabel || "",
+    //                 excludedAccounts: d?.excludedAccounts ?? [],
+    //             };
+
+    //             setReportData(fresh.reportData);
+    //             setNetProfit(fresh.netProfit);
+    //             setCashFlowData(fresh.cashFlowData);
+    //             setDetailPendapatan(fresh.detailPendapatan);
+    //             setDetailHPP(fresh.detailHPP);
+    //             setDisplayLabel(fresh.displayLabel);
+    //             writeSwrCache(key, fresh);
+    //             setCanManageExcluded(Boolean(d?.canManageExcluded));
+    //         } catch (err) {
+    //             if (seq !== requestSeqRef.current) return;
+    //             setErrorMsg(extractApiError(err, t("reports.errLoad")));
+    //         } finally {
+    //             if (seq === requestSeqRef.current) {
+    //                 setLoading(false);
+    //             }
+    //         }
+    //     },
+    //     [t]
+    // );
+
+    const fetchReport = useCallback(
+        async (params: Record<string, string>, forceRefresh = false) => {
+            const seq = ++requestSeqRef.current;
+            const key = buildReportCacheKey(params);
+            const cached = !forceRefresh
+                ? readSwrCache<ReportCacheEntry>(key)
+                : null;
+
+            if (cached) {
+                setReportData(cached.reportData);
+                setNetProfit(cached.netProfit);
+                setCashFlowData(cached.cashFlowData);
+                setDetailPendapatan(cached.detailPendapatan);
+                setDetailHPP(cached.detailHPP);
+                setDisplayLabel(cached.displayLabel);
+                setExcludedAccounts(cached.excludedAccounts ?? []);
+                setLoading(false);
+            } else if (!forceRefresh) {
+                setLoading(true);
+            }
+
+            setErrorMsg("");
+            try {
+                const res = await api.get("/reports", {
+                    params: forceRefresh ? { ...params, refresh: 1 } : params,
+                });
+                if (seq !== requestSeqRef.current) return;
+
+                const d = res.data?.data;
+                const fresh: ReportCacheEntry = {
+                    reportData: d?.reportData ?? [],
+                    netProfit: Number(d?.netProfit ?? 0),
+                    cashFlowData: d?.cashFlowData ?? EMPTY_CASH_FLOW,
+                    detailPendapatan: d?.detailPendapatan ?? [],
+                    detailHPP: d?.detailHPP ?? [],
+                    displayLabel:
+                        d?.filter?.displayLabel || d?.filter?.periodLabel || "",
+                    excludedAccounts: d?.excludedAccounts ?? [],
+                };
+
+                setReportData(fresh.reportData);
+                setNetProfit(fresh.netProfit);
+                setCashFlowData(fresh.cashFlowData);
+                setDetailPendapatan(fresh.detailPendapatan);
+                setDetailHPP(fresh.detailHPP);
+                setDisplayLabel(fresh.displayLabel);
+                setExcludedAccounts(fresh.excludedAccounts);
+                setCanManageExcluded(Boolean(d?.canManageExcluded));
+                writeSwrCache(key, fresh);
+            } catch (err) {
+                if (seq !== requestSeqRef.current) return;
+                setErrorMsg(extractApiError(err, t("reports.errLoad")));
+            } finally {
+                if (seq === requestSeqRef.current) {
+                    setLoading(false);
+                }
+            }
+        },
+        [t]
+    );
+
     const handleToggleExcludeFromReport = async (
         code: string,
         exclude: boolean
@@ -12261,65 +12419,6 @@ export default function FinancialReportPage() {
             setTogglingAccCode(null);
         }
     };
-
-    const fetchReport = useCallback(
-        async (params: Record<string, string>, forceRefresh = false) => {
-            const seq = ++requestSeqRef.current;
-            const key = buildReportCacheKey(params);
-            const cached = !forceRefresh
-                ? readSwrCache<ReportCacheEntry>(key)
-                : null;
-
-            if (cached) {
-                setReportData(cached.reportData);
-                setNetProfit(cached.netProfit);
-                setCashFlowData(cached.cashFlowData);
-                setDetailPendapatan(cached.detailPendapatan);
-                setDetailHPP(cached.detailHPP);
-                setDisplayLabel(cached.displayLabel);
-                setLoading(false);
-            } else if (!forceRefresh) {
-                setLoading(true);
-            }
-
-            setErrorMsg("");
-            try {
-                const res = await api.get("/reports", {
-                    params: forceRefresh ? { ...params, refresh: 1 } : params,
-                });
-                if (seq !== requestSeqRef.current) return;
-
-                const d = res.data?.data;
-                const fresh: ReportCacheEntry = {
-                    reportData: d?.reportData ?? [],
-                    netProfit: Number(d?.netProfit ?? 0),
-                    cashFlowData: d?.cashFlowData ?? EMPTY_CASH_FLOW,
-                    detailPendapatan: d?.detailPendapatan ?? [],
-                    detailHPP: d?.detailHPP ?? [],
-                    displayLabel:
-                        d?.filter?.displayLabel || d?.filter?.periodLabel || "",
-                    excludedAccounts: d?.excludedAccounts ?? [],
-                };
-
-                setReportData(fresh.reportData);
-                setNetProfit(fresh.netProfit);
-                setCashFlowData(fresh.cashFlowData);
-                setDetailPendapatan(fresh.detailPendapatan);
-                setDetailHPP(fresh.detailHPP);
-                setDisplayLabel(fresh.displayLabel);
-                writeSwrCache(key, fresh);
-                setCanManageExcluded(Boolean(d?.canManageExcluded));
-            } catch (err) {
-                if (seq !== requestSeqRef.current) return;
-                setErrorMsg(extractApiError(err, t("reports.errLoad")));
-            } finally {
-                if (seq === requestSeqRef.current) {
-                    setLoading(false);
-                }
-            }
-        },
-        [t]
-    );
 
     // Reset pencarian akun ketika berpindah jenis laporan (Laba Rugi / Neraca / Arus Kas)
     useEffect(() => {
@@ -13141,7 +13240,7 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleRevenues.map((a) => renderReportAccountLine(a, false))
+                                        visibleCogs.map((a) => renderReportAccountLine(a, false))
                                     )}
                                     <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                                         <div className="flex items-center gap-2">
@@ -13188,7 +13287,7 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleRevenues.map((a) => renderReportAccountLine(a, false))
+                                        visibleExpenses.map((a) => renderReportAccountLine(a, false))
                                     )}
                                     <div className="flex justify-between py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                                         <span>{t("reports.totalExpenses")}</span>
@@ -13277,7 +13376,7 @@ export default function FinancialReportPage() {
                                             //         </span>
                                             //     </div>
                                             // ))
-                                            visibleAssets.map((a) => renderReportAccountLine(a, true))
+                                            visibleLiabilities.map((a) => renderReportAccountLine(a, true))
                                         )}
                                     </div>
                                     <div>
@@ -13302,7 +13401,7 @@ export default function FinancialReportPage() {
                                             //         </span>
                                             //     </div>
                                             // ))
-                                            visibleAssets.map((a) => renderReportAccountLine(a, true))
+                                            visibleEquities.map((a) => renderReportAccountLine(a, true))
                                         )}
                                         <div className="flex justify-between py-1.5 text-sm mt-2 font-bold text-blue-700 dark:text-blue-400">
                                             <span>{t("reports.currentYearProfit")}</span>
