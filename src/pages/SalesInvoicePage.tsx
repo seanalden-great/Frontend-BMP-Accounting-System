@@ -6512,7 +6512,8 @@ import {
   RotateCcw,
   Edit, 
   Trash2, 
-  Save
+  Save,
+  Calendar,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -6531,6 +6532,8 @@ import {
   compareStringsId,
   compareDateStrings,
 } from "../components/TableColumnTools";
+
+import PaginationBar from "../components/PaginationBar";
 
 type BankAccount = { code: string; name: string };
 type CompanyInfo = {
@@ -10348,7 +10351,9 @@ const getFirstProductName = (items: SaleItem[]) =>
 
 export default function SalesInvoicePage() {
   const { t, locale } = useLanguage();
-  const dateLocale = locale === "en" ? "en-US" : "id-ID";
+  const isEn = locale === "en";
+  const dateLocale = isEn ? "en-US" : "id-ID";
+  // const dateLocale = locale === "en" ? "en-US" : "id-ID";
 
   const formatDate = useCallback(
     (s?: string | null) =>
@@ -10409,6 +10414,11 @@ export default function SalesInvoicePage() {
 
   // Real-time 0ms Search & Per-Column Filter/Sort
   const [search, setSearch] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(20);
+  const tableTopRef = useRef<HTMLDivElement | null>(null);
   const {
     columnFilters,
     sortConfig,
@@ -10685,6 +10695,10 @@ export default function SalesInvoicePage() {
     //     return false;
 
     const filtered = unifiedRows.filter((row) => {
+      const targetDate = (row.due_date || row.date || "").slice(0, 10);
+      if (startDate && (!targetDate || targetDate < startDate)) return false;
+      if (endDate && (!targetDate || targetDate > endDate)) return false;
+
       const invLabel = toInvoiceNo(row);
 
       if (q !== "") {
@@ -10760,18 +10774,61 @@ export default function SalesInvoicePage() {
   }, [
     unifiedRows,
     search,
+    startDate,
+    endDate,
     columnFilters,
     sortConfig,
     extractTextCol,
     formatDate,
   ]);
 
+  // const hasAnyFilterOrSort =
+  //   search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+
+  // const resetAllFilters = () => {
+  //   setSearch("");
+  //   resetAllColumnControls();
+  // };
+
   const hasAnyFilterOrSort =
-    search.trim() !== "" || hasActiveColumnFilters || sortConfig !== null;
+    search.trim() !== "" ||
+    startDate !== "" ||
+    endDate !== "" ||
+    hasActiveColumnFilters ||
+    sortConfig !== null;
 
   const resetAllFilters = () => {
     setSearch("");
+    setStartDate("");
+    setEndDate("");
     resetAllColumnControls();
+  };
+
+  // Pagination: reset ke halaman 1 saat filter/tab/pencarian berubah & clamp saat data berkurang
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filter, search, startDate, endDate, columnFilters, sortConfig, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(displayedRows.length / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return displayedRows.slice(start, start + pageSize);
+  }, [displayedRows, safePage, pageSize]);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    tableTopRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
   };
 
   const handleSelectSo = (idStr: string) => {
@@ -11138,7 +11195,7 @@ export default function SalesInvoicePage() {
 
       {/* LIVE SEARCH 0ms + CHIP FILTER */}
       <div className="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3 transition-colors">
-        <div className="flex flex-col sm:flex-row items-center gap-3">
+        {/* <div className="flex flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
             <input
@@ -11168,6 +11225,75 @@ export default function SalesInvoicePage() {
               <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
             </button>
           )}
+        </div> */}
+
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+          {/* Filter Rentang Tanggal */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-300 whitespace-nowrap">
+              <Calendar className="w-4 h-4 text-rose-500" />
+              {isEn ? "Period:" : "Periode:"}
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-rose-500 dark:[color-scheme:dark]"
+            />
+            <span className="text-slate-400 font-bold">-</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="flex-1 sm:flex-none border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg px-2.5 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-rose-500 dark:[color-scheme:dark]"
+            />
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-500 dark:text-slate-300 transition-colors"
+                title={isEn ? "Clear date range" : "Hapus filter tanggal"}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Live Search */}
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("salesInvoice.searchPlaceholder")}
+              className="w-full pl-10 pr-10 py-2.5 border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-white rounded-lg outline-none focus:ring-2 focus:ring-rose-500 font-medium text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {hasAnyFilterOrSort && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 px-4 py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 w-full lg:w-auto shrink-0 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> {t("table.resetFilter")}
+            </button>
+          )}
         </div>
 
         {!loading && (
@@ -11182,6 +11308,23 @@ export default function SalesInvoicePage() {
 
             {hasAnyFilterOrSort && (
               <div className="flex flex-wrap items-center gap-1.5">
+                {(startDate || endDate) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+                    {isEn ? "Date:" : "Tanggal:"}{" "}
+                    {startDate ? formatDate(startDate) : "..."} -{" "}
+                    {endDate ? formatDate(endDate) : "..."}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStartDate("");
+                        setEndDate("");
+                      }}
+                      className="hover:text-red-500"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
                 {INV_TEXT_COLS.map((col) => {
                   const f = columnFilters[col];
                   if (!f.text.trim() && !f.firstLetter) return null;
@@ -11225,7 +11368,9 @@ export default function SalesInvoicePage() {
       </div>
 
       {/* TABEL */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+      <div
+      ref={tableTopRef} 
+      className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[1080px]">
             <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300">
@@ -11379,7 +11524,8 @@ export default function SalesInvoicePage() {
                   </td>
                 </tr>
               ) : (
-                displayedRows.map((row) =>
+                // displayedRows.map((row) =>
+                paginatedRows.map((row) =>
                   !row.isPaid ? (
                     <tr
                       key={`u-${row.id}`}
@@ -11545,6 +11691,21 @@ export default function SalesInvoicePage() {
             </tbody>
           </table>
         </div>
+        {!loading && (
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={displayedRows.length}
+            pageSize={pageSize}
+            itemUnit={t("salesInvoice.docUnit")}
+            accent="rose"
+            isEn={isEn}
+            onPageChange={handlePageChange}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+          />
+        )}
       </div>
 
       {/* POPOVER FILTER KOLOM */}
