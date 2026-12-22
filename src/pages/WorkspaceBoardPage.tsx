@@ -3340,6 +3340,7 @@ import {
   type DragEvent,
   type ChangeEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -3381,6 +3382,13 @@ import {
   FileSpreadsheet,
   Presentation,
   HardDrive,
+  Pin,
+  Eye,
+  Zap,
+  Archive,
+  ArrowUpDown,
+  Copy,
+  RotateCcw,
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useAuth } from "../../contexts/AuthContext";
@@ -3484,17 +3492,66 @@ type WorkspaceCard = {
   comments: WorkspaceComment[];
 };
 
+// type WorkspaceList = {
+//   id: number;
+//   board_id: number;
+//   title: string;
+//   position: number;
+//   cards: WorkspaceCard[];
+// };
+
+// type WorkspaceBoardDetail = BoardSummary & {
+//   lists: WorkspaceList[];
+// };
+
+type ListAutomationRule = {
+  id: string;
+  trigger: "when_card_added" | "daily_sort" | "monday_sort";
+  action_type: "add_label" | "assign_member" | "mark_complete" | "sort_by";
+  action_value?: string | null;
+  label: string;
+  enabled?: boolean;
+  last_run_date?: string | null;
+};
+
 type WorkspaceList = {
   id: number;
   board_id: number;
   title: string;
   position: number;
+  is_pinned?: boolean;
+  is_archived?: boolean;
+  watcher_ids?: number[];
+  is_watching?: boolean;
+  automation_rules?: ListAutomationRule[];
   cards: WorkspaceCard[];
+};
+
+type ArchivedListItem = { id: number; title: string };
+type ArchivedCardItem = {
+  id: number;
+  list_id: number;
+  list_title: string;
+  title: string;
+  reference_code?: string;
 };
 
 type WorkspaceBoardDetail = BoardSummary & {
   lists: WorkspaceList[];
+  archivedLists?: ArchivedListItem[];
+  archivedCards?: ArchivedCardItem[];
 };
+
+type ListMenuSubView =
+  | "main"
+  | "copy"
+  | "move"
+  | "move-cards"
+  | "sort"
+  | "auto-added"
+  | "auto-daily"
+  | "auto-monday"
+  | "auto-rule";
 
 type ViewMode = "board" | "planner" | "vault";
 
@@ -3739,7 +3796,99 @@ export default function WorkspaceBoardPage() {
   const [newListTitle, setNewListTitle] = useState("");
   const [editingListId, setEditingListId] = useState<number | null>(null);
   const [editingListTitle, setEditingListTitle] = useState("");
+  // const [openListMenuId, setOpenListMenuId] = useState<number | null>(null);
+
   const [openListMenuId, setOpenListMenuId] = useState<number | null>(null);
+  const [listMenuPos, setListMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [listMenuView, setListMenuView] = useState<ListMenuSubView>("main");
+  const [listActionBusy, setListActionBusy] = useState(false);
+
+  // Form sub-view List Actions
+  const [copyListTitle, setCopyListTitle] = useState("");
+  const [moveTargetBoardId, setMoveTargetBoardId] = useState<number>(0);
+  const [moveTargetPos, setMoveTargetPos] = useState<number>(0);
+
+  // Form Automation
+  const [autoTrigger, setAutoTrigger] = useState<"when_card_added" | "daily_sort" | "monday_sort">("when_card_added");
+  const [autoActionType, setAutoActionType] = useState<"add_label" | "assign_member" | "mark_complete" | "sort_by">("add_label");
+  const [autoActionValue, setAutoActionValue] = useState<string>("urgent");
+  const [autoSortKey, setAutoSortKey] = useState<string>("newest");
+
+  // Modal Arsip (untuk memulihkan list/kartu yang diarsipkan)
+  const [showArchiveModal, setShowArchiveModal] = useState(false);
+
+  const listMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const closeListMenu = useCallback(() => {
+    setOpenListMenuId(null);
+    setListMenuPos(null);
+    setListMenuView("main");
+  }, []);
+
+  const openListActionMenu = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    list: WorkspaceList
+  ) => {
+    e.stopPropagation();
+    if (openListMenuId === list.id) {
+      closeListMenu();
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 304;
+    const left = Math.max(10, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 10));
+    const top = Math.min(rect.bottom + 6, window.innerHeight - 460);
+
+    setOpenListMenuId(list.id);
+    setListMenuPos({ top: Math.max(56, top), left });
+    setListMenuView("main");
+    setCopyListTitle(list.title);
+    setMoveTargetBoardId(list.board_id);
+    setMoveTargetPos(list.position);
+  };
+
+  useEffect(() => {
+    if (openListMenuId === null) return;
+    const handleClickOutside = (ev: MouseEvent) => {
+      if (listMenuRef.current && listMenuRef.current.contains(ev.target as Node)) {
+        return;
+      }
+      closeListMenu();
+    };
+    const handleEsc = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") closeListMenu();
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openListMenuId, closeListMenu]);
+
+  const runListEndpoint = async (
+    endpoint: string,
+    payload: Record<string, unknown> = {},
+    closeAfter = true
+  ) => {
+    if (listActionBusy) return;
+    setListActionBusy(true);
+    try {
+      const res = await api.post(endpoint, payload);
+      if (res.data?.data) {
+        setActiveBoard(res.data.data);
+      }
+      if (res.data?.message) {
+        showToast("success", res.data.message);
+      }
+      if (activeBoard?.id) void fetchActivities(activeBoard.id);
+      if (closeAfter) closeListMenu();
+    } catch (err) {
+      showToast("error", extractApiError(err, "Gagal menjalankan aksi kolom."));
+    } finally {
+      setListActionBusy(false);
+    }
+  };
 
   // Inline Add Card State (Universal: Teks + Link/URL + Semua File *.*)
   const [addingCardListId, setAddingCardListId] = useState<number | null>(null);
@@ -5089,6 +5238,23 @@ export default function WorkspaceBoardPage() {
             )}
           </button>
 
+          {((activeBoard?.archivedLists?.length ?? 0) > 0 ||
+            (activeBoard?.archivedCards?.length ?? 0) > 0) && (
+            <button
+              type="button"
+              onClick={() => setShowArchiveModal(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400/90 hover:bg-amber-400 text-slate-900 transition-colors"
+              title="Lihat & Pulihkan Kolom/Kartu Terarsip"
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Arsip</span>
+              <span className="px-1.5 rounded-full bg-black/15 text-[10px] font-extrabold">
+                {(activeBoard?.archivedLists?.length ?? 0) +
+                  (activeBoard?.archivedCards?.length ?? 0)}
+              </span>
+            </button>
+          )}
+
           {/* Popover Filter */}
           <div className="relative">
             <button
@@ -5307,7 +5473,7 @@ export default function WorkspaceBoardPage() {
                       </span>
                     )}
 
-                    {editingListId === list.id ? (
+                    {/* {editingListId === list.id ? (
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -5331,7 +5497,7 @@ export default function WorkspaceBoardPage() {
                           setEditingListId(list.id);
                           setEditingListTitle(list.title);
                         }}
-                        className="flex-1 text-left text-[13px] font-bold text-slate-800 dark:text-slate-100 leading-snug hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-0.5 rounded"
+                        className="flex-1 text-base font-extrabold tracking-tight text-slate-800 dark:text-slate-100 leading-snug hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-0.5 rounded"
                       >
                         {list.title}
                       </button>
@@ -5350,9 +5516,72 @@ export default function WorkspaceBoardPage() {
                       >
                         <MoreHorizontal className="w-4 h-4" />
                       </button>
+                    </div> */}
+
+                    {editingListId === list.id ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleRenameList(list.id);
+                        }}
+                        className="flex-1"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingListTitle}
+                          onChange={(e) => setEditingListTitle(e.target.value)}
+                          onBlur={() => handleRenameList(list.id)}
+                          className="w-full px-2 py-1 text-[15px] font-extrabold rounded bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-blue-500 outline-none"
+                        />
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingListId(list.id);
+                          setEditingListTitle(list.title);
+                        }}
+                        className="flex-1 text-left text-[15px] sm:text-base font-extrabold tracking-tight text-slate-800 dark:text-slate-100 leading-snug hover:bg-black/5 dark:hover:bg-white/5 px-1.5 py-0.5 rounded break-words"
+                      >
+                        <span className="inline-flex items-center gap-1.5 flex-wrap">
+                          {list.is_pinned && (
+                            <Pin className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+                          )}
+                          <span>{list.title}</span>
+                          {list.is_watching && (
+                            <span title="Anda memantau kolom ini">
+                              <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            </span>
+                          )}
+                          {(list.automation_rules?.length ?? 0) > 0 && (
+                            <span title={`${list.automation_rules?.length} aturan Automation aktif`}>
+                              <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    )}
+
+                    <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">
+                        {visibleCards.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => openListActionMenu(e, list)}
+                        className={`p-1 rounded transition-colors ${
+                          openListMenuId === list.id
+                            ? "bg-slate-300 dark:bg-slate-700 text-slate-900 dark:text-white"
+                            : "hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                        }`}
+                        title="List actions"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
                     </div>
 
-                    {openListMenuId === list.id && (
+                    {/* {openListMenuId === list.id && (
                       <div className="absolute right-2 top-10 w-44 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-1 z-40 text-xs">
                         <button
                           type="button"
@@ -5392,7 +5621,7 @@ export default function WorkspaceBoardPage() {
                           <Trash2 className="w-3.5 h-3.5" /> Hapus Kolom
                         </button>
                       </div>
-                    )}
+                    )} */}
                   </div>
 
                   {/* Daftar Kartu */}
