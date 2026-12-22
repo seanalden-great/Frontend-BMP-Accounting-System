@@ -8274,7 +8274,7 @@ const printCoaReportDirect = (
   }, 150);
 };
 
-export default function AccountPage() {
+export default function AccountPage() { 
   const { t, locale } = useLanguage();
   const isEn = locale === "en";
   const dateLocale = isEn ? "en-US" : "id-ID";

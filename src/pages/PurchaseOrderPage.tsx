@@ -8175,7 +8175,7 @@ export default function PurchaseOrderPage() {
   const [dueDays, setDueDays] = useState(0);
   const [dueDate, setDueDate] = useState(todayStr());
   const [items, setItems] = useState<PurchaseItemRow[]>([
-    { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+    { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
   ]);
 
   const fetchData = useCallback(
@@ -8445,7 +8445,7 @@ export default function PurchaseOrderPage() {
   const addRow = () =>
     setItems((prev) => [
       ...prev,
-      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
     ]);
 
   const removeRow = (idx: number) =>
@@ -8489,7 +8489,7 @@ export default function PurchaseOrderPage() {
     setDueDays(0);
     setDueDate(todayStr());
     setItems([
-      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
     ]);
     setShowCreateModal(true);
   };
@@ -8517,7 +8517,7 @@ export default function PurchaseOrderPage() {
           discount: Number(it.discount) || 0,
           tax_rate: Number(it.tax_rate ?? 0),
         }))
-        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
+        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 }]
     );
     setShowCreateModal(true);
   };
@@ -8584,7 +8584,7 @@ export default function PurchaseOrderPage() {
       setEditingPoId(null);
       setContactId("");
       setItems([
-        { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+        { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
       ]);
       clearSwrCacheByPrefix("bmp_purchase_");
       await fetchData(true);

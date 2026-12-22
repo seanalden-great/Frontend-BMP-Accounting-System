@@ -10168,7 +10168,7 @@ export default function SalesOrderPage() {
   const [dueDays, setDueDays] = useState(0);
   const [dueDate, setDueDate] = useState(todayStr());
   const [items, setItems] = useState<SaleItemRow[]>([
-    { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+    { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
   ]);
 
   const fetchData = useCallback(
@@ -10440,7 +10440,7 @@ export default function SalesOrderPage() {
     setModalError("");
     setItems((prev) => [
       ...prev,
-      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
     ]);
   };
 
@@ -10489,7 +10489,7 @@ export default function SalesOrderPage() {
     setDueDays(0);
     setDueDate(todayStr());
     setItems([
-      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+      { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
     ]);
     setModalError("");
     setShowCreateModal(true);
@@ -10519,7 +10519,7 @@ export default function SalesOrderPage() {
             discount: Number(it.discount) || 0,
             tax_rate: Number(it.tax_rate ?? 0),
           }))
-        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 }]
+        : [{ product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 }]
     );
     setModalError("");
     setShowCreateModal(true);
@@ -10636,7 +10636,7 @@ export default function SalesOrderPage() {
       setModalError("");
       setContactId("");
       setItems([
-        { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 12 },
+        { product_sku: "", quantity: 1, price: 0, discount: 0, tax_rate: 0 },
       ]);
       clearSwrCacheByPrefix("bmp_sales_");
       await fetchData(true);
