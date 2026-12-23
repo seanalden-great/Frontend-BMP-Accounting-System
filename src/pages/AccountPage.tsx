@@ -8351,6 +8351,8 @@ export default function AccountPage() {
   const [togglingReportCode, setTogglingReportCode] = useState<string | null>(
     null
   );
+  const [confirmExcludeTarget, setConfirmExcludeTarget] =
+    useState<AccountRow | null>(null);
   const [showExcludedOnly, setShowExcludedOnly] = useState(false);
 
   // ================= MODAL DETAIL RIWAYAT AKTIVITAS AKUN =================
@@ -8752,6 +8754,47 @@ export default function AccountPage() {
     }
   };
 
+  // const handleToggleExcludeReport = async (acc: AccountRow) => {
+  //   if (togglingReportCode) return;
+  //   const nextExclude = !Boolean(acc.excludeFromReport);
+
+  //   setTogglingReportCode(acc.code);
+  //   setFeedback(null);
+  //   try {
+  //     const res = await api.post(
+  //       `/accounts/${encodeURIComponent(acc.code)}/toggle-report-exclude`,
+  //       { exclude_from_report: nextExclude }
+  //     );
+  //     setFeedback({
+  //       type: "success",
+  //       msg:
+  //         res.data?.message ||
+  //         (nextExclude
+  //           ? isEn
+  //             ? `Account [${acc.code}] excluded from financial reports.`
+  //             : `Akun [${acc.code}] berhasil diabaikan dari Laporan Keuangan.`
+  //           : isEn
+  //           ? `Account [${acc.code}] re-included in financial reports.`
+  //           : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
+  //     });
+  //     invalidateDependentSwr();
+  //     await fetchAccounts(true);
+  //     window.dispatchEvent(new CustomEvent("finance-updated"));
+  //   } catch (err) {
+  //     setFeedback({
+  //       type: "error",
+  //       msg: extractApiError(
+  //         err,
+  //         isEn
+  //           ? "Failed to update report exclusion status."
+  //           : "Gagal memperbarui status pengabaian laporan."
+  //       ),
+  //     });
+  //   } finally {
+  //     setTogglingReportCode(null);
+  //   }
+  // };
+
   const handleToggleExcludeReport = async (acc: AccountRow) => {
     if (togglingReportCode) return;
     const nextExclude = !Boolean(acc.excludeFromReport);
@@ -8775,6 +8818,7 @@ export default function AccountPage() {
             ? `Account [${acc.code}] re-included in financial reports.`
             : `Akun [${acc.code}] diikutsertakan kembali di Laporan Keuangan.`),
       });
+      setConfirmExcludeTarget(null);
       invalidateDependentSwr();
       await fetchAccounts(true);
       window.dispatchEvent(new CustomEvent("finance-updated"));
@@ -9284,11 +9328,34 @@ export default function AccountPage() {
                       >
                         <Eye className="w-4 h-4" />
                       </button>
-                      {permissions.can_update && (
+                      {/* {permissions.can_update && (
                         <button
                           type="button"
                           disabled={togglingReportCode === acc.code}
                           onClick={() => handleToggleExcludeReport(acc)}
+                          className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${
+                            acc.excludeFromReport
+                              ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60"
+                              : "text-slate-400 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+                          }`}
+                          title={
+                            acc.excludeFromReport
+                              ? isEn
+                                ? "Include back in Financial Reports"
+                                : "Sertakan kembali di Laporan Keuangan"
+                              : isEn
+                              ? "Ignore / Exclude from Financial Reports"
+                              : "Abaikan akun ini dari Laporan Keuangan"
+                          }
+                        >
+                          <Ban className="w-4 h-4" />
+                        </button>
+                      )} */}
+                      {permissions.can_update && (
+                        <button
+                          type="button"
+                          disabled={togglingReportCode === acc.code}
+                          onClick={() => setConfirmExcludeTarget(acc)}
                           className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${
                             acc.excludeFromReport
                               ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60"
@@ -9990,6 +10057,114 @@ export default function AccountPage() {
                 className="px-5 py-2 rounded-lg bg-slate-800 dark:bg-slate-600 hover:bg-slate-900 dark:hover:bg-slate-500 text-white font-bold transition-colors"
               >
                 {isEn ? "Close" : "Tutup"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL KONFIRMASI ABAIKAN / SERTAKAN KEMBALI AKUN DI LAPORAN */}
+      {confirmExcludeTarget && (
+        <div
+          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (!togglingReportCode) setConfirmExcludeTarget(null);
+          }}
+        >
+          <div
+            className={`bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 transition-colors ${
+              confirmExcludeTarget.excludeFromReport
+                ? "border-emerald-600"
+                : "border-amber-500"
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+              <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                {confirmExcludeTarget.excludeFromReport ? (
+                  <>
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    {isEn
+                      ? "Include Account in Reports?"
+                      : "Sertakan Akun di Laporan?"}
+                  </>
+                ) : (
+                  <>
+                    <Ban className="w-5 h-5 text-amber-500 shrink-0" />
+                    {isEn
+                      ? "Exclude Account from Reports?"
+                      : "Abaikan Akun dari Laporan?"}
+                  </>
+                )}
+              </h3>
+              <button
+                type="button"
+                disabled={Boolean(togglingReportCode)}
+                onClick={() => setConfirmExcludeTarget(null)}
+                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1 disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+                <div className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400">
+                  {confirmExcludeTarget.code}
+                </div>
+                <div className="font-bold text-slate-800 dark:text-white mt-0.5">
+                  {confirmExcludeTarget.name}
+                </div>
+              </div>
+
+              {confirmExcludeTarget.excludeFromReport ? (
+                <p>
+                  {isEn
+                    ? "Do you want to include this account back into Financial Report calculations (Profit & Loss, Balance Sheet, and Cash Flow)?"
+                    : "Apakah Anda yakin ingin menyertakan kembali akun ini ke dalam perhitungan Laporan Keuangan (Laba Rugi, Neraca, dan Arus Kas)?"}
+                </p>
+              ) : (
+                <p>
+                  {isEn
+                    ? "Do you want to exclude this account from Financial Report calculations? This account will remain active in Journals and other modules."
+                    : "Apakah Anda yakin ingin mengabaikan akun ini dari perhitungan Laporan Keuangan? Akun ini tetap aktif di Jurnal dan modul lainnya."}
+                </p>
+              )}
+
+              {confirmExcludeTarget.isHeader && (
+                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-lg px-3 py-2">
+                  {isEn
+                    ? "Note: This is a Header account. All sub-accounts under it will also be updated."
+                    : "Catatan: Ini adalah akun Header. Seluruh sub-akun di bawahnya juga akan ikut diperbarui."}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2.5 px-5 py-4 border-t border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50">
+              <button
+                type="button"
+                disabled={Boolean(togglingReportCode)}
+                onClick={() => setConfirmExcludeTarget(null)}
+                className="px-5 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+              >
+                {isEn ? "No" : "Tidak"}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(togglingReportCode)}
+                onClick={() => handleToggleExcludeReport(confirmExcludeTarget)}
+                className={`px-5 py-2 rounded-lg text-sm font-bold text-white shadow-sm disabled:opacity-50 transition-colors ${
+                  confirmExcludeTarget.excludeFromReport
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-amber-600 hover:bg-amber-700"
+                }`}
+              >
+                {togglingReportCode === confirmExcludeTarget.code
+                  ? isEn
+                    ? "Processing..."
+                    : "Memproses..."
+                  : isEn
+                  ? "Yes"
+                  : "Ya"}
               </button>
             </div>
           </div>
