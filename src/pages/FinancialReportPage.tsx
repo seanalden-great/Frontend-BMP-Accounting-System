@@ -11507,7 +11507,8 @@ import {
     TrendingUp,
     Package,
     X,
-    Ban
+    Ban,
+    CheckCircle2
 } from "lucide-react";
 import api, { extractApiError } from "../lib/api";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -12203,6 +12204,12 @@ export default function FinancialReportPage() {
     const [canManageExcluded, setCanManageExcluded] = useState(false);
     const [togglingAccCode, setTogglingAccCode] = useState<string | null>(null);
 
+    const [confirmExcludeTarget, setConfirmExcludeTarget] = useState<{
+        code: string;
+        name: string;
+        exclude: boolean;
+    } | null>(null);
+
     const [loading, setLoading] = useState<boolean>(() => initialCache === null);
     const [exporting, setExporting] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
@@ -12389,6 +12396,38 @@ export default function FinancialReportPage() {
         [t]
     );
 
+    // const handleToggleExcludeFromReport = async (
+    //     code: string,
+    //     exclude: boolean
+    // ) => {
+    //     if (togglingAccCode) return;
+    //     setTogglingAccCode(code);
+    //     setErrorMsg("");
+    //     try {
+    //         await api.post(
+    //             `/accounts/${encodeURIComponent(code)}/toggle-report-exclude`,
+    //             { exclude_from_report: exclude }
+    //         );
+    //         clearSwrCacheByPrefix(CACHE_PREFIX);
+    //         clearSwrCacheByPrefix("bmp_accounts_");
+    //         if (activeQueryParams) {
+    //             await fetchReport(activeQueryParams, true);
+    //         }
+    //         window.dispatchEvent(new CustomEvent("finance-updated"));
+    //     } catch (err) {
+    //         setErrorMsg(
+    //             extractApiError(
+    //                 err,
+    //                 isEn
+    //                     ? "Failed to update account report exclusion."
+    //                     : "Gagal memperbarui status pengabaian akun."
+    //             )
+    //         );
+    //     } finally {
+    //         setTogglingAccCode(null);
+    //     }
+    // };
+
     const handleToggleExcludeFromReport = async (
         code: string,
         exclude: boolean
@@ -12401,6 +12440,7 @@ export default function FinancialReportPage() {
                 `/accounts/${encodeURIComponent(code)}/toggle-report-exclude`,
                 { exclude_from_report: exclude }
             );
+            setConfirmExcludeTarget(null);
             clearSwrCacheByPrefix(CACHE_PREFIX);
             clearSwrCacheByPrefix("bmp_accounts_");
             if (activeQueryParams) {
@@ -12878,11 +12918,32 @@ export default function FinancialReportPage() {
                 <span className="font-medium text-slate-800 dark:text-white">
                     {signed ? formatSignedRp(a.balance) : formatRp(a.balance)}
                 </span>
-                {canManageExcluded && (
+                {/* {canManageExcluded && (
                     <button
                         type="button"
                         disabled={togglingAccCode === a.code}
                         onClick={() => handleToggleExcludeFromReport(a.code, true)}
+                        title={
+                            isEn
+                                ? "Exclude this account from Financial Reports"
+                                : "Abaikan akun ini dari Laporan Keuangan"
+                        }
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
+                    >
+                        <Ban className="w-3.5 h-3.5" />
+                    </button>
+                )} */}
+                {canManageExcluded && (
+                    <button
+                        type="button"
+                        disabled={togglingAccCode === a.code}
+                        onClick={() =>
+                            setConfirmExcludeTarget({
+                                code: a.code,
+                                name: a.name,
+                                exclude: true,
+                            })
+                        }
                         title={
                             isEn
                                 ? "Exclude this account from Financial Reports"
@@ -13132,12 +13193,33 @@ export default function FinancialReportPage() {
                                     [{acc.code}]
                                 </span>
                                 <span>{acc.name}</span>
-                                {canManageExcluded && (
+                                {/* {canManageExcluded && (
                                     <button
                                         type="button"
                                         disabled={togglingAccCode === acc.code}
                                         onClick={() =>
                                             handleToggleExcludeFromReport(acc.code, false)
+                                        }
+                                        title={
+                                            isEn
+                                                ? "Include this account back in reports"
+                                                : "Sertakan kembali akun ini ke laporan"
+                                        }
+                                        className="ml-0.5 p-0.5 rounded-full hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 hover:text-emerald-600 transition-colors disabled:opacity-40"
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                )} */}
+                                {canManageExcluded && (
+                                    <button
+                                        type="button"
+                                        disabled={togglingAccCode === acc.code}
+                                        onClick={() =>
+                                            setConfirmExcludeTarget({
+                                                code: acc.code,
+                                                name: acc.name,
+                                                exclude: false,
+                                            })
                                         }
                                         title={
                                             isEn
@@ -14020,6 +14102,112 @@ export default function FinancialReportPage() {
                 onUpdateFilter={hppControls.updateColumnFilter}
                 onResetColumn={hppControls.resetColumnFilter}
             />
+
+            {/* MODAL KONFIRMASI ABAIKAN / SERTAKAN KEMBALI AKUN DI LAPORAN */}
+            {confirmExcludeTarget && (
+                <div
+                    className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+                    onClick={() => {
+                        if (!togglingAccCode) setConfirmExcludeTarget(null);
+                    }}
+                >
+                    <div
+                        className={`bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden border-t-4 transition-colors ${
+                            confirmExcludeTarget.exclude
+                                ? "border-amber-500"
+                                : "border-emerald-600"
+                        }`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                            <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                {confirmExcludeTarget.exclude ? (
+                                    <>
+                                        <Ban className="w-5 h-5 text-amber-500 shrink-0" />
+                                        {isEn
+                                            ? "Exclude Account from Reports?"
+                                            : "Abaikan Akun dari Laporan?"}
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                        {isEn
+                                            ? "Include Account in Reports?"
+                                            : "Sertakan Akun di Laporan?"}
+                                    </>
+                                )}
+                            </h3>
+                            <button
+                                type="button"
+                                disabled={Boolean(togglingAccCode)}
+                                onClick={() => setConfirmExcludeTarget(null)}
+                                className="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1 disabled:opacity-40"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+                                <div className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400">
+                                    {confirmExcludeTarget.code}
+                                </div>
+                                <div className="font-bold text-slate-800 dark:text-white mt-0.5">
+                                    {confirmExcludeTarget.name}
+                                </div>
+                            </div>
+
+                            {confirmExcludeTarget.exclude ? (
+                                <p>
+                                    {isEn
+                                        ? "Do you want to exclude this account from Financial Report calculations? This account will remain active in Journals and other modules."
+                                        : "Apakah Anda yakin ingin mengabaikan akun ini dari perhitungan Laporan Keuangan? Akun ini tetap aktif di Jurnal dan modul lainnya."}
+                                </p>
+                            ) : (
+                                <p>
+                                    {isEn
+                                        ? "Do you want to include this account back into Financial Report calculations (Profit & Loss, Balance Sheet, and Cash Flow)?"
+                                        : "Apakah Anda yakin ingin menyertakan kembali akun ini ke dalam perhitungan Laporan Keuangan (Laba Rugi, Neraca, dan Arus Kas)?"}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="flex justify-end gap-2.5 px-5 py-4 border-t border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50">
+                            <button
+                                type="button"
+                                disabled={Boolean(togglingAccCode)}
+                                onClick={() => setConfirmExcludeTarget(null)}
+                                className="px-5 py-2 rounded-lg text-sm font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors"
+                            >
+                                {isEn ? "No" : "Tidak"}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={Boolean(togglingAccCode)}
+                                onClick={() =>
+                                    handleToggleExcludeFromReport(
+                                        confirmExcludeTarget.code,
+                                        confirmExcludeTarget.exclude
+                                    )
+                                }
+                                className={`px-5 py-2 rounded-lg text-sm font-bold text-white shadow-sm disabled:opacity-50 transition-colors ${
+                                    confirmExcludeTarget.exclude
+                                        ? "bg-amber-600 hover:bg-amber-700"
+                                        : "bg-emerald-600 hover:bg-emerald-700"
+                                }`}
+                            >
+                                {togglingAccCode === confirmExcludeTarget.code
+                                    ? isEn
+                                        ? "Processing..."
+                                        : "Memproses..."
+                                    : isEn
+                                    ? "Yes"
+                                    : "Ya"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
