@@ -11533,11 +11533,21 @@ type ExcludedAccountInfo = { code: string; name: string };
 type ReportType = "profit-loss" | "balance-sheet" | "cash-flow";
 type PeriodMode = "all" | "daily" | "monthly" | "yearly" | "custom";
 
+// type AccountBalanceRow = {
+//     code: string;
+//     name: string;
+//     type: string;
+//     balance: number;
+// };
+
 type AccountBalanceRow = {
     code: string;
     name: string;
     type: string;
     balance: number;
+    isHeader?: boolean;
+    level?: number;
+    parentCodes?: string[];
 };
 
 type CashFlowData = {
@@ -11660,7 +11670,8 @@ const DETAIL_TEXT_COLS: readonly DetailTextCol[] = [
 ];
 
 // const CACHE_PREFIX = "bmp_reports_v2_";
-const CACHE_PREFIX = "bmp_reports_v3_";
+// const CACHE_PREFIX = "bmp_reports_v3_";
+const CACHE_PREFIX = "bmp_reports_v4_";
 const EMPTY_CASH_FLOW: CashFlowData = {
     operating_in: 0,
     operating_out: 0,
@@ -11699,6 +11710,27 @@ const escapeHtml = (str?: string | null): string =>
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
 
+// const renderAccountRowsHtml = (
+//     rows: AccountBalanceRow[],
+//     emptyLabel: string
+// ): string => {
+//     if (rows.length === 0) {
+//         return `<tr><td colspan="3" class="center text-muted">${escapeHtml(
+//             emptyLabel
+//         )}</td></tr>`;
+//     }
+//     return rows
+//         .map(
+//             (a) => `
+//         <tr>
+//           <td class="center font-mono">${escapeHtml(a.code)}</td>
+//           <td>${escapeHtml(a.name)}</td>
+//           <td class="right">${escapeHtml(formatSignedRp(a.balance))}</td>
+//         </tr>`
+//         )
+//         .join("");
+// };
+
 const renderAccountRowsHtml = (
     rows: AccountBalanceRow[],
     emptyLabel: string
@@ -11708,15 +11740,29 @@ const renderAccountRowsHtml = (
             emptyLabel
         )}</td></tr>`;
     }
+    const minLevel = Math.min(...rows.map((r) => r.level ?? 0));
     return rows
-        .map(
-            (a) => `
-        <tr>
-          <td class="center font-mono">${escapeHtml(a.code)}</td>
-          <td>${escapeHtml(a.name)}</td>
-          <td class="right">${escapeHtml(formatSignedRp(a.balance))}</td>
-        </tr>`
-        )
+        .map((a) => {
+            const isHeader = Boolean(a.isHeader);
+            const relLevel = Math.max(0, (a.level ?? minLevel) - minLevel);
+            const indentStep = isHeader
+                ? relLevel
+                : Math.max(relLevel, a.parentCodes?.length ?? 0);
+            const padLeft = 8 + indentStep * 14;
+
+            return `
+        <tr class="${isHeader ? "group-row" : ""}">
+          <td class="center font-mono ${isHeader ? "bold" : ""}">${escapeHtml(
+                a.code
+            )}</td>
+          <td style="padding-left: ${padLeft}px;" class="${
+                isHeader ? "bold" : ""
+            }">${escapeHtml(a.name)}</td>
+          <td class="right ${isHeader ? "bold" : ""}">${escapeHtml(
+                formatSignedRp(a.balance)
+            )}</td>
+        </tr>`;
+        })
         .join("");
 };
 
@@ -12005,6 +12051,7 @@ const buildFinancialReportHtml = (
     .signatures { display: flex; justify-content: space-between; margin-top: 32px; text-align: center; font-size: 10.5px; page-break-inside: avoid; }
     .sign-box { width: 30%; }
     .sign-space { height: 56px; }
+    .group-row td { background-color: #f8fafc; font-weight: bold; color: #0f172a; }
   </style>
 </head>
 <body>
@@ -12512,12 +12559,30 @@ export default function FinancialReportPage() {
         const liab = reportData.filter((r) => r.type === "Kewajiban");
         const eq = reportData.filter((r) => r.type === "Modal");
 
-        const tRev = rev.reduce((s, r) => s + r.balance, 0);
-        const tCg = cg.reduce((s, r) => s + r.balance, 0);
-        const tExp = exp.reduce((s, r) => s + r.balance, 0);
-        const tAst = ast.reduce((s, r) => s + r.balance, 0);
-        const tLiab = liab.reduce((s, r) => s + r.balance, 0);
-        const tEq = eq.reduce((s, r) => s + r.balance, 0);
+        // const tRev = rev.reduce((s, r) => s + r.balance, 0);
+        // const tCg = cg.reduce((s, r) => s + r.balance, 0);
+        // const tExp = exp.reduce((s, r) => s + r.balance, 0);
+        // const tAst = ast.reduce((s, r) => s + r.balance, 0);
+        // const tLiab = liab.reduce((s, r) => s + r.balance, 0);
+        // const tEq = eq.reduce((s, r) => s + r.balance, 0);
+        const tRev = rev
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
+        const tCg = cg
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
+        const tExp = exp
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
+        const tAst = ast
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
+        const tLiab = liab
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
+        const tEq = eq
+            .filter((r) => !r.isHeader)
+            .reduce((s, r) => s + r.balance, 0);
         const liabEq = tLiab + tEq + netProfit;
 
         return {
@@ -12539,11 +12604,46 @@ export default function FinancialReportPage() {
         };
     }, [reportData, netProfit]);
 
+    // const filterAccList = useCallback(
+    //     (list: AccountBalanceRow[]) => {
+    //         const q = accountSearch.trim().toLowerCase();
+    //         if (!q) return list;
+    //         return list.filter((a) => `${a.code} ${a.name}`.toLowerCase().includes(q));
+    //     },
+    //     [accountSearch]
+    // );
+
     const filterAccList = useCallback(
         (list: AccountBalanceRow[]) => {
             const q = accountSearch.trim().toLowerCase();
             if (!q) return list;
-            return list.filter((a) => `${a.code} ${a.name}`.toLowerCase().includes(q));
+
+            const directMatchedCodes = new Set<string>();
+            const keepHeaderCodes = new Set<string>();
+
+            for (const a of list) {
+                const textMatch = `${a.code} ${a.name}`.toLowerCase().includes(q);
+                if (textMatch) {
+                    directMatchedCodes.add(a.code);
+                    for (const pCode of a.parentCodes ?? []) {
+                        keepHeaderCodes.add(pCode);
+                    }
+                }
+            }
+
+            return list.filter((a) => {
+                if (directMatchedCodes.has(a.code)) return true;
+                if (a.isHeader && keepHeaderCodes.has(a.code)) return true;
+                if (
+                    !a.isHeader &&
+                    (a.parentCodes ?? []).some((pCode) =>
+                        directMatchedCodes.has(pCode)
+                    )
+                ) {
+                    return true;
+                }
+                return false;
+            });
         },
         [accountSearch]
     );
@@ -12826,8 +12926,10 @@ export default function FinancialReportPage() {
                     cogs: t("reports.cogs"),
                     totalCogs: t("reports.totalCogs"),
                     grossProfit: t("reports.grossProfit"),
-                    operatingExpenses: t("reports.operatingExpenses"),
-                    totalOperatingExpenses: t("reports.totalOperatingExpenses"),
+                    // operatingExpenses: t("reports.operatingExpenses"),
+                    // totalOperatingExpenses: t("reports.totalOperatingExpenses"),
+                    operatingExpenses: isEn ? "Expenses" : "Beban",
+                    totalOperatingExpenses: isEn ? "Total Expenses" : "Total Beban",
                     netProfit: t("reports.netProfit"),
                     assetsTitle: t("reports.assetsTitle"),
                     totalAssets: t("reports.totalAssets"),
@@ -12903,60 +13005,131 @@ export default function FinancialReportPage() {
         (_, i) => new Date().getFullYear() + 1 - i
     );
 
-    const renderReportAccountLine = (
-        a: AccountBalanceRow,
+    // const renderReportAccountLine = (
+    //     a: AccountBalanceRow,
+    //     signed = false
+    // ) => (
+    //     <div
+    //         key={a.code}
+    //         className="group flex items-center justify-between gap-2 py-1.5 px-1.5 -mx-1.5 rounded text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+    //     >
+    //         <span className="text-slate-600 dark:text-slate-300 truncate">
+    //             [{a.code}] {a.name}
+    //         </span>
+    //         <div className="flex items-center gap-2 shrink-0">
+    //             <span className="font-medium text-slate-800 dark:text-white">
+    //                 {signed ? formatSignedRp(a.balance) : formatRp(a.balance)}
+    //             </span>
+    //             {/* {canManageExcluded && (
+    //                 <button
+    //                     type="button"
+    //                     disabled={togglingAccCode === a.code}
+    //                     onClick={() => handleToggleExcludeFromReport(a.code, true)}
+    //                     title={
+    //                         isEn
+    //                             ? "Exclude this account from Financial Reports"
+    //                             : "Abaikan akun ini dari Laporan Keuangan"
+    //                     }
+    //                     className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
+    //                 >
+    //                     <Ban className="w-3.5 h-3.5" />
+    //                 </button>
+    //             )} */}
+    //             {canManageExcluded && (
+    //                 <button
+    //                     type="button"
+    //                     disabled={togglingAccCode === a.code}
+    //                     onClick={() =>
+    //                         setConfirmExcludeTarget({
+    //                             code: a.code,
+    //                             name: a.name,
+    //                             exclude: true,
+    //                         })
+    //                     }
+    //                     title={
+    //                         isEn
+    //                             ? "Exclude this account from Financial Reports"
+    //                             : "Abaikan akun ini dari Laporan Keuangan"
+    //                     }
+    //                     className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
+    //                 >
+    //                     <Ban className="w-3.5 h-3.5" />
+    //                 </button>
+    //             )}
+    //         </div>
+    //     </div>
+    // );
+
+    const renderReportAccountSection = (
+        list: AccountBalanceRow[],
         signed = false
-    ) => (
-        <div
-            key={a.code}
-            className="group flex items-center justify-between gap-2 py-1.5 px-1.5 -mx-1.5 rounded text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
-        >
-            <span className="text-slate-600 dark:text-slate-300 truncate">
-                [{a.code}] {a.name}
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-                <span className="font-medium text-slate-800 dark:text-white">
-                    {signed ? formatSignedRp(a.balance) : formatRp(a.balance)}
-                </span>
-                {/* {canManageExcluded && (
-                    <button
-                        type="button"
-                        disabled={togglingAccCode === a.code}
-                        onClick={() => handleToggleExcludeFromReport(a.code, true)}
-                        title={
-                            isEn
-                                ? "Exclude this account from Financial Reports"
-                                : "Abaikan akun ini dari Laporan Keuangan"
-                        }
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
+    ) => {
+        const minLevel =
+            list.length > 0 ? Math.min(...list.map((r) => r.level ?? 0)) : 0;
+
+        return list.map((a) => {
+            const isHeader = Boolean(a.isHeader);
+            const relLevel = Math.max(0, (a.level ?? minLevel) - minLevel);
+            const indentStep = isHeader
+                ? relLevel
+                : Math.max(relLevel, a.parentCodes?.length ?? 0);
+
+            if (isHeader) {
+                return (
+                    <div
+                        key={`hdr-${a.code}`}
+                        style={{ paddingLeft: `${indentStep * 16 + 8}px` }}
+                        className="flex items-center justify-between gap-2 py-1.5 pr-2 mt-2.5 first:mt-0 rounded-md text-sm font-bold bg-slate-100/80 dark:bg-slate-700/50 text-slate-800 dark:text-slate-100 border-l-2 border-slate-400 dark:border-slate-500"
                     >
-                        <Ban className="w-3.5 h-3.5" />
-                    </button>
-                )} */}
-                {canManageExcluded && (
-                    <button
-                        type="button"
-                        disabled={togglingAccCode === a.code}
-                        onClick={() =>
-                            setConfirmExcludeTarget({
-                                code: a.code,
-                                name: a.name,
-                                exclude: true,
-                            })
-                        }
-                        title={
-                            isEn
-                                ? "Exclude this account from Financial Reports"
-                                : "Abaikan akun ini dari Laporan Keuangan"
-                        }
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
-                    >
-                        <Ban className="w-3.5 h-3.5" />
-                    </button>
-                )}
-            </div>
-        </div>
-    );
+                        <span className="truncate">
+                            [{a.code}] {a.name}
+                        </span>
+                        <span className="shrink-0 text-slate-700 dark:text-slate-200">
+                            {signed ? formatSignedRp(a.balance) : formatRp(a.balance)}
+                        </span>
+                    </div>
+                );
+            }
+
+            return (
+                <div
+                    key={a.code}
+                    style={{ paddingLeft: `${indentStep * 16 + 8}px` }}
+                    className="group flex items-center justify-between gap-2 py-1.5 pr-1.5 rounded text-sm hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+                >
+                    <span className="text-slate-600 dark:text-slate-300 truncate">
+                        [{a.code}] {a.name}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-medium text-slate-800 dark:text-white">
+                            {signed ? formatSignedRp(a.balance) : formatRp(a.balance)}
+                        </span>
+                        {canManageExcluded && (
+                            <button
+                                type="button"
+                                disabled={togglingAccCode === a.code}
+                                onClick={() =>
+                                    setConfirmExcludeTarget({
+                                        code: a.code,
+                                        name: a.name,
+                                        exclude: true,
+                                    })
+                                }
+                                title={
+                                    isEn
+                                        ? "Exclude this account from Financial Reports"
+                                        : "Abaikan akun ini dari Laporan Keuangan"
+                                }
+                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-all disabled:opacity-40"
+                            >
+                                <Ban className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            );
+        });
+    };
 
     return (
         <div className="space-y-6 pb-10 text-slate-800 dark:text-slate-200 transition-colors">
@@ -13281,7 +13454,8 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleRevenues.map((a) => renderReportAccountLine(a, false))
+                                        // visibleRevenues.map((a) => renderReportAccountLine(a, false))
+                                        renderReportAccountSection(visibleRevenues, false)
                                     )}
                                     <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                                         <div className="flex items-center gap-2">
@@ -13323,7 +13497,7 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleCogs.map((a) => renderReportAccountLine(a, false))
+                                        renderReportAccountSection(visibleCogs, false)
                                     )}
                                     <div className="flex justify-between items-center py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                                         <div className="flex items-center gap-2">
@@ -13348,7 +13522,7 @@ export default function FinancialReportPage() {
                                 </div>
 
                                 {/* BEBAN OPERASIONAL */}
-                                <div>
+                                {/* <div>
                                     <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
                                         {t("reports.operatingExpenses")}
                                     </h3>
@@ -13370,10 +13544,30 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleExpenses.map((a) => renderReportAccountLine(a, false))
+                                        renderReportAccountSection(visibleExpenses, false)
                                     )}
                                     <div className="flex justify-between py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
                                         <span>{t("reports.totalExpenses")}</span>
+                                        <span className="text-red-700 dark:text-red-400">
+                                            {formatRp(totalExpenses)}
+                                        </span>
+                                    </div>
+                                </div> */}
+
+                                {/* BEBAN */}
+                                <div>
+                                    <h3 className="font-bold text-lg text-slate-800 dark:text-white border-b dark:border-slate-700 pb-2 mb-3">
+                                        {isEn ? "Expenses" : "Beban"}
+                                    </h3>
+                                    {visibleExpenses.length === 0 && accountSearch ? (
+                                        <p className="text-xs text-slate-400 italic py-1.5">
+                                            {t("reports.noMatchExpenses")}
+                                        </p>
+                                    ) : (
+                                        renderReportAccountSection(visibleExpenses, false)
+                                    )}
+                                    <div className="flex justify-between py-2 mt-2 font-bold bg-slate-50 dark:bg-slate-700/50 px-3 rounded">
+                                        <span>{isEn ? "Total Expenses" : "Total Beban"}</span>
                                         <span className="text-red-700 dark:text-red-400">
                                             {formatRp(totalExpenses)}
                                         </span>
@@ -13420,7 +13614,7 @@ export default function FinancialReportPage() {
                                         //         </span>
                                         //     </div>
                                         // ))
-                                        visibleAssets.map((a) => renderReportAccountLine(a, true))
+                                        renderReportAccountSection(visibleAssets, true)
                                     )}
                                 </div>
                                 <div className="flex justify-between py-4 border-t-2 border-slate-800 dark:border-slate-500 font-black text-lg bg-slate-50 dark:bg-slate-700/50 px-3 rounded-b mt-auto">
@@ -13459,7 +13653,8 @@ export default function FinancialReportPage() {
                                             //         </span>
                                             //     </div>
                                             // ))
-                                            visibleLiabilities.map((a) => renderReportAccountLine(a, true))
+                                            // visibleLiabilities.map((a) => renderReportAccountLine(a, true))
+                                            renderReportAccountSection(visibleLiabilities, true)
                                         )}
                                     </div>
                                     <div>
@@ -13484,7 +13679,8 @@ export default function FinancialReportPage() {
                                             //         </span>
                                             //     </div>
                                             // ))
-                                            visibleEquities.map((a) => renderReportAccountLine(a, true))
+                                            // visibleEquities.map((a) => renderReportAccountLine(a, true))
+                                            renderReportAccountSection(visibleEquities, true)
                                         )}
                                         <div className="flex justify-between py-1.5 text-sm mt-2 font-bold text-blue-700 dark:text-blue-400">
                                             <span>{t("reports.currentYearProfit")}</span>
