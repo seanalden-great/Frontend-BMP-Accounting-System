@@ -8615,6 +8615,9 @@ export default function ContactPage() {
     readSwrCache<ContactPageCache>(ALL_CONTACTS_CACHE_KEY)
   );
 
+  const inFlightFetchRef = useRef<Promise<void> | null>(null);
+  const skipNextFinanceEventRef = useRef(false);
+
   const [contacts, setContacts] = useState<ContactRow[]>(
     () => initialCacheRef.current?.contacts ?? []
   );
@@ -8663,74 +8666,164 @@ export default function ContactPage() {
   const [formEmail, setFormEmail] = useState("");
   const [formAddress, setFormAddress] = useState("");
 
+  // const fetchContacts = useCallback(
+  //   async (forceRefresh = false) => {
+  //     try {
+  //       const firstParams: Record<string, string | number> = { page: 1 };
+  //       if (forceRefresh) firstParams.refresh = 1;
+
+  //       const firstRes = await api.get("/contacts", { params: firstParams });
+  //       const d = firstRes.data?.data;
+
+  //       let allContacts: ContactRow[] = d?.contacts ?? [];
+  //       const nextPermissions = d?.permissions ?? {
+  //         can_create: true,
+  //         can_update: true,
+  //         can_delete: true,
+  //       };
+  //       const lastPage = Number(d?.pagination?.last_page ?? 1);
+
+  //       setContacts(allContacts);
+  //       setPermissions(nextPermissions);
+  //       setLoading(false);
+
+  //       if (lastPage > 1) {
+  //         const cappedLast = Math.min(lastPage, 25);
+  //         const pageNumbers = Array.from(
+  //           { length: cappedLast - 1 },
+  //           (_, i) => i + 2
+  //         );
+  //         const restResponses = await Promise.all(
+  //           pageNumbers.map((p) =>
+  //             api.get("/contacts", {
+  //               params: forceRefresh ? { page: p, refresh: 1 } : { page: p },
+  //             })
+  //           )
+  //         );
+
+  //         const seen = new Set(allContacts.map((c) => c.id));
+  //         const merged = [...allContacts];
+  //         for (const r of restResponses) {
+  //           const rows: ContactRow[] = r.data?.data?.contacts ?? [];
+  //           for (const row of rows) {
+  //             if (!seen.has(row.id)) {
+  //               seen.add(row.id);
+  //               merged.push(row);
+  //             }
+  //           }
+  //         }
+  //         allContacts = merged;
+  //         setContacts(allContacts);
+  //       }
+
+  //       writeSwrCache<ContactPageCache>(ALL_CONTACTS_CACHE_KEY, {
+  //         contacts: allContacts,
+  //         permissions: nextPermissions,
+  //       });
+  //     } catch (err) {
+  //       void swalError(extractApiError(err, t("contacts.errLoad")), { isEn });
+  //     } finally {
+  //       setLoading(false);
+  //     }
+  //   },
+  //   [t, isEn]
+  // );
+
+  // useEffect(() => {
+  //   fetchContacts(false);
+  //   const handleUpdated = () => {
+  //     clearSwrCacheByPrefix(CACHE_PREFIX);
+  //     fetchContacts(true);
+  //   };
+  //   window.addEventListener("finance-updated", handleUpdated);
+  //   return () => window.removeEventListener("finance-updated", handleUpdated);
+  // }, [fetchContacts]);
+
   const fetchContacts = useCallback(
     async (forceRefresh = false) => {
-      try {
-        const firstParams: Record<string, string | number> = { page: 1 };
-        if (forceRefresh) firstParams.refresh = 1;
+      if (!forceRefresh && inFlightFetchRef.current) {
+        return inFlightFetchRef.current;
+      }
 
-        const firstRes = await api.get("/contacts", { params: firstParams });
-        const d = firstRes.data?.data;
+      const task = (async () => {
+        try {
+          const baseParams: Record<string, string | number> = {
+            page: 1,
+            per_page: 1000,
+          };
+          if (forceRefresh) baseParams.refresh = 1;
 
-        let allContacts: ContactRow[] = d?.contacts ?? [];
-        const nextPermissions = d?.permissions ?? {
-          can_create: true,
-          can_update: true,
-          can_delete: true,
-        };
-        const lastPage = Number(d?.pagination?.last_page ?? 1);
+          const firstRes = await api.get("/contacts", { params: baseParams });
+          const d = firstRes.data?.data;
 
-        setContacts(allContacts);
-        setPermissions(nextPermissions);
-        setLoading(false);
+          let allContacts: ContactRow[] = d?.contacts ?? [];
+          const nextPermissions = d?.permissions ?? {
+            can_create: true,
+            can_update: true,
+            can_delete: true,
+          };
+          const lastPage = Number(d?.pagination?.last_page ?? 1);
 
-        if (lastPage > 1) {
-          const cappedLast = Math.min(lastPage, 25);
-          const pageNumbers = Array.from(
-            { length: cappedLast - 1 },
-            (_, i) => i + 2
-          );
-          const restResponses = await Promise.all(
-            pageNumbers.map((p) =>
-              api.get("/contacts", {
-                params: forceRefresh ? { page: p, refresh: 1 } : { page: p },
-              })
-            )
-          );
+          setContacts(allContacts);
+          setPermissions(nextPermissions);
+          setLoading(false);
 
-          const seen = new Set(allContacts.map((c) => c.id));
-          const merged = [...allContacts];
-          for (const r of restResponses) {
-            const rows: ContactRow[] = r.data?.data?.contacts ?? [];
-            for (const row of rows) {
-              if (!seen.has(row.id)) {
-                seen.add(row.id);
-                merged.push(row);
+          // Jika kontak > 1000, muat sisa halaman secara berurutan (maks 1 koneksi aktif)
+          if (lastPage > 1) {
+            const cappedLast = Math.min(lastPage, 10);
+            const seen = new Set(allContacts.map((c) => c.id));
+            const merged = [...allContacts];
+
+            for (let p = 2; p <= cappedLast; p++) {
+              const res = await api.get("/contacts", {
+                params: forceRefresh
+                  ? { page: p, per_page: 1000, refresh: 1 }
+                  : { page: p, per_page: 1000 },
+              });
+              const rows: ContactRow[] = res.data?.data?.contacts ?? [];
+              for (const row of rows) {
+                if (!seen.has(row.id)) {
+                  seen.add(row.id);
+                  merged.push(row);
+                }
               }
             }
-          }
-          allContacts = merged;
-          setContacts(allContacts);
-        }
 
-        writeSwrCache<ContactPageCache>(ALL_CONTACTS_CACHE_KEY, {
-          contacts: allContacts,
-          permissions: nextPermissions,
-        });
-      } catch (err) {
-        void swalError(extractApiError(err, t("contacts.errLoad")), { isEn });
-      } finally {
-        setLoading(false);
-      }
+            allContacts = merged;
+            setContacts(allContacts);
+          }
+
+          writeSwrCache<ContactPageCache>(ALL_CONTACTS_CACHE_KEY, {
+            contacts: allContacts,
+            permissions: nextPermissions,
+          });
+        } catch (err) {
+          void swalError(extractApiError(err, t("contacts.errLoad")), { isEn });
+        } finally {
+          setLoading(false);
+        }
+      })();
+
+      inFlightFetchRef.current = task;
+
+      return task.finally(() => {
+        if (inFlightFetchRef.current === task) {
+          inFlightFetchRef.current = null;
+        }
+      });
     },
     [t, isEn]
   );
 
   useEffect(() => {
-    fetchContacts(false);
+    void fetchContacts(false);
     const handleUpdated = () => {
+      if (skipNextFinanceEventRef.current) {
+        skipNextFinanceEventRef.current = false;
+        return;
+      }
       clearSwrCacheByPrefix(CACHE_PREFIX);
-      fetchContacts(true);
+      void fetchContacts(true);
     };
     window.addEventListener("finance-updated", handleUpdated);
     return () => window.removeEventListener("finance-updated", handleUpdated);
@@ -8877,6 +8970,7 @@ export default function ContactPage() {
       setShowModal(false);
       invalidateDependentSwr();
       await fetchContacts(true);
+      skipNextFinanceEventRef.current = true;
       window.dispatchEvent(new CustomEvent("finance-updated"));
 
       void swalSuccess(res.data?.message || t("contacts.saveSuccess"), {
@@ -8913,6 +9007,7 @@ export default function ContactPage() {
         contacts: nextContacts,
         permissions,
       });
+      skipNextFinanceEventRef.current = true;
       window.dispatchEvent(new CustomEvent("finance-updated"));
 
       void swalSuccess(res.data?.message || t("contacts.deleteSuccess"), {
