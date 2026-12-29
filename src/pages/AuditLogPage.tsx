@@ -2179,55 +2179,88 @@ export default function AuditLogPage() {
         setRefreshing(true);
       }
 
+      // setErrorMsg("");
+      // try {
+      //   const firstParams: Record<string, string | number> = { page: 1 };
+      //   if (targetDate) firstParams.date = targetDate;
+      //   if (forceRefresh) firstParams.refresh = 1;
+
+      //   const firstRes = await api.get("/audit-logs", { params: firstParams });
+      //   const d = firstRes.data?.data;
+
+      //   let allLogs: AuditLogRow[] = d?.logs ?? [];
+      //   const nextTables: string[] = d?.tables ?? [];
+      //   const nextActions: string[] = d?.actions ?? [];
+      //   const lastPage = Number(d?.pagination?.last_page ?? 1);
+
+      //   setLogs(allLogs);
+      //   setTables(nextTables);
+      //   setActions(nextActions);
+      //   setLoading(false);
+
+      //   if (lastPage > 1) {
+      //     const maxPages = targetDate ? 25 : 15;
+      //     const cappedLast = Math.min(lastPage, maxPages);
+      //     const pageNumbers = Array.from(
+      //       { length: cappedLast - 1 },
+      //       (_, i) => i + 2
+      //     );
+      //     const restResponses = await Promise.all(
+      //       pageNumbers.map((p) => {
+      //         const pParams: Record<string, string | number> = { page: p };
+      //         if (targetDate) pParams.date = targetDate;
+      //         if (forceRefresh) pParams.refresh = 1;
+      //         return api.get("/audit-logs", { params: pParams });
+      //       })
+      //     );
+
+      //     const seen = new Set(allLogs.map((l) => l.id));
+      //     const merged = [...allLogs];
+      //     for (const r of restResponses) {
+      //       const rows: AuditLogRow[] = r.data?.data?.logs ?? [];
+      //       for (const row of rows) {
+      //         if (!seen.has(row.id)) {
+      //           seen.add(row.id);
+      //           merged.push(row);
+      //         }
+      //       }
+      //     }
+      //     allLogs = merged;
+      //     setLogs(allLogs);
+      //   }
+
+      //   writeSwrCache<AuditLogCache>(key, {
+      //     logs: allLogs,
+      //     tables: nextTables,
+      //     actions: nextActions,
+      //   });
+      // } catch (err) {
+      //   setErrorMsg(extractApiError(err, t("auditLog.errLoad")));
+      //   if (!cached) setLogs([]);
+      // } finally {
+      //   setLoading(false);
+      //   setRefreshing(false);
+      // }
+
       setErrorMsg("");
       try {
-        const firstParams: Record<string, string | number> = { page: 1 };
-        if (targetDate) firstParams.date = targetDate;
-        if (forceRefresh) firstParams.refresh = 1;
+        const params: Record<string, string | number> = {
+          page: 1,
+          per_page: targetDate ? 500 : 300,
+        };
+        if (targetDate) params.date = targetDate;
+        if (forceRefresh) params.refresh = 1;
 
-        const firstRes = await api.get("/audit-logs", { params: firstParams });
-        const d = firstRes.data?.data;
+        const res = await api.get("/audit-logs", { params });
+        const d = res.data?.data;
 
-        let allLogs: AuditLogRow[] = d?.logs ?? [];
+        const allLogs: AuditLogRow[] = d?.logs ?? [];
         const nextTables: string[] = d?.tables ?? [];
         const nextActions: string[] = d?.actions ?? [];
-        const lastPage = Number(d?.pagination?.last_page ?? 1);
 
         setLogs(allLogs);
         setTables(nextTables);
         setActions(nextActions);
-        setLoading(false);
-
-        if (lastPage > 1) {
-          const maxPages = targetDate ? 25 : 15;
-          const cappedLast = Math.min(lastPage, maxPages);
-          const pageNumbers = Array.from(
-            { length: cappedLast - 1 },
-            (_, i) => i + 2
-          );
-          const restResponses = await Promise.all(
-            pageNumbers.map((p) => {
-              const pParams: Record<string, string | number> = { page: p };
-              if (targetDate) pParams.date = targetDate;
-              if (forceRefresh) pParams.refresh = 1;
-              return api.get("/audit-logs", { params: pParams });
-            })
-          );
-
-          const seen = new Set(allLogs.map((l) => l.id));
-          const merged = [...allLogs];
-          for (const r of restResponses) {
-            const rows: AuditLogRow[] = r.data?.data?.logs ?? [];
-            for (const row of rows) {
-              if (!seen.has(row.id)) {
-                seen.add(row.id);
-                merged.push(row);
-              }
-            }
-          }
-          allLogs = merged;
-          setLogs(allLogs);
-        }
 
         writeSwrCache<AuditLogCache>(key, {
           logs: allLogs,
@@ -2687,12 +2720,12 @@ export default function AuditLogPage() {
                   const userName = getLogUserName(log);
                   const hasDiff =
                     log.old_data !== null &&
-                    log.old_data !== undefined &&
-                    log.old_data !== ""
+                      log.old_data !== undefined &&
+                      log.old_data !== ""
                       ? true
                       : log.new_data !== null &&
-                        log.new_data !== undefined &&
-                        log.new_data !== "";
+                      log.new_data !== undefined &&
+                      log.new_data !== "";
 
                   return (
                     <tr
