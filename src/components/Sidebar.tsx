@@ -2987,14 +2987,6 @@ export default function Sidebar() {
           path: "/sales/order",
         },
         {
-          labelKey: "sidebar.salesApprovals",
-          fallbackLabel: "Persetujuan Penjualan",
-          path: "/sales/approvals",
-          permissionKey: "Persetujuan",
-          icon: CheckSquare,
-          accentClass: "font-bold text-emerald-400",
-        },
-        {
           labelKey: "sidebar.salesDelivery",
           fallbackLabel: "Pengiriman Penjualan",
           path: "/sales/delivery",
@@ -3003,6 +2995,14 @@ export default function Sidebar() {
           labelKey: "sidebar.salesBill",
           fallbackLabel: "Tagihan Penjualan",
           path: "/sales/bill",
+        },
+        {
+          labelKey: "sidebar.salesApprovals",
+          fallbackLabel: "Persetujuan Penjualan",
+          path: "/sales/approvals",
+          permissionKey: "Persetujuan",
+          icon: CheckSquare,
+          accentClass: "font-bold text-emerald-400",
         },
         {
           labelKey: "sidebar.salesAging",
@@ -3066,14 +3066,6 @@ export default function Sidebar() {
           path: "/purchase/order",
         },
         {
-          labelKey: "sidebar.purchaseApprovals",
-          fallbackLabel: "Persetujuan Pembelian",
-          path: "/purchase/approvals",
-          permissionKey: "Persetujuan",
-          icon: CheckSquare,
-          accentClass: "font-bold text-emerald-400",
-        },
-        {
           labelKey: "sidebar.purchaseDelivery",
           fallbackLabel: "Penerimaan Pembelian",
           path: "/purchase/delivery",
@@ -3082,6 +3074,14 @@ export default function Sidebar() {
           labelKey: "sidebar.purchaseBill",
           fallbackLabel: "Tagihan Pembelian",
           path: "/purchase/bill",
+        },
+        {
+          labelKey: "sidebar.purchaseApprovals",
+          fallbackLabel: "Persetujuan Pembelian",
+          path: "/purchase/approvals",
+          permissionKey: "Persetujuan",
+          icon: CheckSquare,
+          accentClass: "font-bold text-emerald-400",
         },
         {
           labelKey: "sidebar.purchaseAging",
