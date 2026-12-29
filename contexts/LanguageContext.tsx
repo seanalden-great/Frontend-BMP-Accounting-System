@@ -148,7 +148,9 @@ const translations: Record<Locale, Record<string, string>> = {
       "Sesi kerja Anda saat ini akan diakhiri dan Anda akan keluar dari sistem.",
     "sidebar.cancel": "Batal",
     "sidebar.confirmLogout": "Ya, Logout!",
-
+    "sidebar.salesApprovals": "Persetujuan Penjualan",
+    "sidebar.purchaseApprovals": "Persetujuan Pembelian",
+    
     // --- APPROVALS ---
     "approvals.title": "Pusat Persetujuan",
     "approvals.subtitle":
@@ -3039,6 +3041,8 @@ const translations: Record<Locale, Record<string, string>> = {
       "Your current work session will end and you will be logged out of the system.",
     "sidebar.cancel": "Cancel",
     "sidebar.confirmLogout": "Yes, Logout!",
+    "sidebar.salesApprovals": "Sales Approvals",
+    "sidebar.purchaseApprovals": "Purchase Approvals",
 
     // --- APPROVALS ---
     "approvals.title": "Approval Center",

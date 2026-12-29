@@ -927,7 +927,10 @@ export default function App() {
                 <Route
                   element={<PermissionRoute permissionKey="Persetujuan" />}
                 >
-                  <Route path="approvals" element={<ApprovalsPage />} />
+                  {/* <Route path="approvals" element={<ApprovalsPage />} /> */}
+                  <Route path="/approvals" element={<ApprovalsPage moduleFilter="all" />} />
+                  <Route path="/sales/approvals" element={<ApprovalsPage moduleFilter="sale" />} />
+                  <Route path="/purchase/approvals" element={<ApprovalsPage moduleFilter="purchase" />} />
                 </Route>
 
                 {/* Penjualan */}

@@ -2940,6 +2940,39 @@ export default function Sidebar() {
       permissionKey: "Penjualan",
       icon: ShoppingBag,
       hasSub: true,
+      // subItems: [
+      //   {
+      //     labelKey: "sidebar.analyticsOverview",
+      //     fallbackLabel: "Overview Analitik",
+      //     path: "/sales/overview",
+      //     icon: BarChart2,
+      //     accentClass: "font-bold text-indigo-400",
+      //   },
+      //   {
+      //     labelKey: "sidebar.salesOrder",
+      //     fallbackLabel: "Pesanan Penjualan",
+      //     path: "/sales/order",
+      //   },
+      //   {
+      //     labelKey: "sidebar.salesDelivery",
+      //     fallbackLabel: "Pengiriman Penjualan",
+      //     path: "/sales/delivery",
+      //   },
+      //   {
+      //     labelKey: "sidebar.salesBill",
+      //     fallbackLabel: "Tagihan Penjualan",
+      //     path: "/sales/bill",
+      //   },
+      //   {
+      //     labelKey: "sidebar.salesAging",
+      //     fallbackLabel: "Umur Piutang (AR)",
+      //     path: "/sales/aging",
+      //     icon: PieChart,
+      //     accentClass: "font-bold text-rose-400",
+      //     hasTopBorder: true,
+      //   },
+      // ],
+
       subItems: [
         {
           labelKey: "sidebar.analyticsOverview",
@@ -2952,6 +2985,14 @@ export default function Sidebar() {
           labelKey: "sidebar.salesOrder",
           fallbackLabel: "Pesanan Penjualan",
           path: "/sales/order",
+        },
+        {
+          labelKey: "sidebar.salesApprovals",
+          fallbackLabel: "Persetujuan Penjualan",
+          path: "/sales/approvals",
+          permissionKey: "Persetujuan",
+          icon: CheckSquare,
+          accentClass: "font-bold text-emerald-400",
         },
         {
           labelKey: "sidebar.salesDelivery",
@@ -2979,6 +3020,38 @@ export default function Sidebar() {
       permissionKey: "Pembelian",
       icon: ShoppingCart,
       hasSub: true,
+      // subItems: [
+      //   {
+      //     labelKey: "sidebar.analyticsOverview",
+      //     fallbackLabel: "Overview Analitik",
+      //     path: "/purchase/overview",
+      //     icon: BarChart2,
+      //     accentClass: "font-bold text-indigo-400",
+      //   },
+      //   {
+      //     labelKey: "sidebar.purchaseOrder",
+      //     fallbackLabel: "Pesanan Pembelian",
+      //     path: "/purchase/order",
+      //   },
+      //   {
+      //     labelKey: "sidebar.purchaseDelivery",
+      //     fallbackLabel: "Penerimaan Pembelian",
+      //     path: "/purchase/delivery",
+      //   },
+      //   {
+      //     labelKey: "sidebar.purchaseBill",
+      //     fallbackLabel: "Tagihan Pembelian",
+      //     path: "/purchase/bill",
+      //   },
+      //   {
+      //     labelKey: "sidebar.purchaseAging",
+      //     fallbackLabel: "Umur Hutang (AP)",
+      //     path: "/purchase/aging",
+      //     icon: PieChart,
+      //     accentClass: "font-bold text-orange-400",
+      //     hasTopBorder: true,
+      //   },
+      // ],
       subItems: [
         {
           labelKey: "sidebar.analyticsOverview",
@@ -2991,6 +3064,14 @@ export default function Sidebar() {
           labelKey: "sidebar.purchaseOrder",
           fallbackLabel: "Pesanan Pembelian",
           path: "/purchase/order",
+        },
+        {
+          labelKey: "sidebar.purchaseApprovals",
+          fallbackLabel: "Persetujuan Pembelian",
+          path: "/purchase/approvals",
+          permissionKey: "Persetujuan",
+          icon: CheckSquare,
+          accentClass: "font-bold text-emerald-400",
         },
         {
           labelKey: "sidebar.purchaseDelivery",
