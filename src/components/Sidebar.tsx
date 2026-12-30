@@ -2918,14 +2918,14 @@ export default function Sidebar() {
       path: "/",
       activeColorClass: "text-blue-400 font-medium",
     },
-    {
-      labelKey: "sidebar.approvals",
-      fallbackLabel: "Pusat Persetujuan",
-      permissionKey: "Persetujuan",
-      icon: CheckSquare,
-      path: "/approvals",
-      activeColorClass: "text-emerald-400 font-bold",
-    },
+    // {
+    //   labelKey: "sidebar.approvals",
+    //   fallbackLabel: "Pusat Persetujuan",
+    //   permissionKey: "Persetujuan",
+    //   icon: CheckSquare,
+    //   path: "/approvals",
+    //   activeColorClass: "text-emerald-400 font-bold",
+    // },
     {
       labelKey: "sidebar.workspace",
       fallbackLabel: "Workspace & Arsip",
